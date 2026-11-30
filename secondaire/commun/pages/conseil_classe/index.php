@@ -264,6 +264,7 @@ $options_decision = $type === 'annee'
        'Avertissement (travail)' => '⚠️ Avertissement', 'Blâme (travail)' => '🚫 Blâme', 'RAS' => 'RAS'];
 
 $titre_page = 'Conseil de Classe';
+$topbar_periode = sec_periode_topbar_classe($id_classe);   // APC -> trimestre, Matières -> séquence (école mixte)
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>

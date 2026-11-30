@@ -5408,6 +5408,45 @@ function sec_un_cycle_matieres(): bool {
     return $r;
 }
 
+/**
+ * Modèles de bulletin RÉELLEMENT utilisés par l'école (30/11/2026) : ceux des
+ * cycles qui ont au moins une classe non archivée (un cycle sans ligne dans
+ * bulletin_modele_cycle vaut APC, comme sec_modele_matieres()). Sans classe :
+ * les modèles réglés dans Paramètres, sinon APC. Technique : ['MATIERES']
+ * (notes par séquence). Lu par la topbar (noyau/layout/header.php).
+ * @return string[] sous-ensemble trié de ['APC', 'MATIERES']
+ */
+function sec_modeles_ecole(): array {
+    static $r = null;
+    if ($r !== null) return $r;
+    if (est_technique()) return $r = ['MATIERES'];
+    try {
+        $m = array_column(db_all(
+            "SELECT DISTINCT COALESCE(b.modele, 'APC') AS modele
+             FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau
+             LEFT JOIN bulletin_modele_cycle b ON b.id_cycle = n.id_cycle COLLATE utf8mb4_unicode_ci
+             WHERE c.archivee = 0"), 'modele');
+        if (!$m) $m = array_column(db_all("SELECT DISTINCT modele FROM bulletin_modele_cycle"), 'modele');
+    } catch (\Throwable $e) { $m = []; }   // migration v28 pas encore passée
+    $m = array_values(array_intersect(['APC', 'MATIERES'], $m));
+    return $r = $m ?: ['APC'];
+}
+
+/**
+ * Période à afficher dans la topbar pour une page commune où l'on a choisi
+ * une classe : 'trimestre' (classe APC) ou 'sequence' (classe Matières).
+ * null = laisser le header décider (pas au secondaire, aucune classe choisie,
+ * ou école à un seul modèle : l'affichage est alors déjà le bon partout).
+ * Usage, avant d'inclure noyau/layout/header.php :
+ *   $topbar_periode = sec_periode_topbar_classe($id_classe);
+ */
+function sec_periode_topbar_classe(int $id_classe): ?string {
+    if ($id_classe <= 0) return null;
+    if (!function_exists('type_enseignement_courant') || type_enseignement_courant() !== 'secondaire') return null;
+    if (count(sec_modeles_ecole()) < 2) return null;
+    return sec_modele_matieres($id_classe) ? 'sequence' : 'trimestre';
+}
+
 /** Envoie vers la version « Matières » ou APC d'une page selon le modèle de
  *  la classe demandée, en gardant toute la requête (rien au technique). */
 function sec_aiguiller_modele(int $id_classe, string $page_matieres, string $page_apc, bool $on_est_matieres): void {

@@ -33,6 +33,7 @@ arsort($moys);
 
 $qs = fn(array $x) => '?' . http_build_query(array_merge(['classe' => $id_classe, 'periode' => $periode['cle'], 'vue' => $vue], $x));
 $titre_page = 'Analyse des performances';
+$topbar_periode = sec_periode_topbar_classe($id_classe);   // null au primaire ; APC -> trimestre, Matières -> séquence (école mixte)
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <style>
