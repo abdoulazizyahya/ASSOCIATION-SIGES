@@ -571,6 +571,7 @@ foreach ($disciplines as $d) {
 
 // Grouper disciplines
 $grouped = [];
+$disciplines = sec_bulletin_regrouper($disciplines, (int) $id_classe);   // par groupe ou par catégorie (Paramètres, 30/11/2026)
 foreach ($disciplines as $d) $grouped[$d['groupe_lib']][] = $d;
 $ordre_g = ['ENSEIGNEMENT GÉNÉRAL', 'ENSEIGNEMENT PROFESSIONNEL', 'AUTRES ENSEIGNEMENTS'];
 $g_tries = [];
@@ -1046,22 +1047,22 @@ foreach ($eleves as $el) {
 
         // Total groupe
         $gm = $grp_coef > 0 ? $grp_pts / $grp_coef : null;
-        $pdf->SetFont('Arial', 'B', 6.5);
+        $pdf->SetFont('Arial', 'BI', 6.5);
         pdf_fill($pdf, 'ligne_total_groupe');
         $pdf->SetX($ml);
         $pdf->Cell($cD, $row_h, uc('TOTAL ' . strtoupper($glb)), 1, 0, 'L', true);
         $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->SetTextColor(0, 0, 180);
         $pdf->Cell($cTR, $row_h, $gm !== null ? $fmt($gm) : '', 1, 0, 'C', true);
         $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetFont('Arial', 'B', 6.5);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 6.5);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->Cell($cCF,  $row_h, (string)$grp_coef, 1, 0, 'C', true);
         $pdf->Cell($cNXC, $row_h, $grp_pts > 0 ? $fmt($grp_pts) : '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 6.5);
+        $pdf->SetFont('Arial', 'BI', 6.5);
         $pdf->Cell($cRG + $cMEN + $cMIN + $cMOY + $cMAX, $row_h, '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->Cell($cENS, $row_h, $lettre_grp($gm), 1, 1, 'C', true);
         $pdf->SetFillColor(255, 255, 255);
     }

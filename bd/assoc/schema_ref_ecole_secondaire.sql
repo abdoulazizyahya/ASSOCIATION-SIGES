@@ -488,6 +488,7 @@ CREATE TABLE `matiere` (
   `libelle_section` varchar(50) DEFAULT NULL,
   `ordre` tinyint DEFAULT '1',
   `actif` tinyint(1) NOT NULL DEFAULT '1',
+  `categorie` varchar(20) DEFAULT NULL,
   PRIMARY KEY (`id`),
   KEY `fk_matiere_section` (`libelle_section`),
   CONSTRAINT `fk_matiere_section` FOREIGN KEY (`libelle_section`) REFERENCES `section_classe` (`libelle_section`) ON DELETE SET NULL ON UPDATE CASCADE
@@ -1330,6 +1331,29 @@ CREATE TABLE IF NOT EXISTS `bulletin_modele_cycle` (
   `modele` enum('APC','MATIERES') NOT NULL DEFAULT 'APC',
   `maj_le` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_cycle`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Regroupement des matières au bulletin, par cycle : 'groupe' ou 'categorie' (migration secondaire v39)
+CREATE TABLE IF NOT EXISTS `bulletin_regroupement` (
+  `id_cycle` varchar(50) NOT NULL,
+  `mode` varchar(20) NOT NULL DEFAULT 'groupe',
+  PRIMARY KEY (`id_cycle`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- Modèle de matières par niveau + série (migration secondaire v39, 30/11/2026) :
+-- onglet « Matières par niveau ». id_mat = 0 : LANGUE VIVANTE II générique ;
+-- id_filiere : technique (niveau + filière), '' au général.
+CREATE TABLE IF NOT EXISTS `discipline_niveau` (
+  `code_niveau` varchar(25) NOT NULL,
+  `id_serie` int unsigned NOT NULL DEFAULT 0,
+  `id_filiere` varchar(30) NOT NULL DEFAULT '',
+  `libelle_section` varchar(50) NOT NULL DEFAULT 'Fr',
+  `id_mat` int unsigned NOT NULL,
+  `id_groupe` int NOT NULL,
+  `coef` int NOT NULL DEFAULT 1,
+  `ordre` int NOT NULL DEFAULT 1,
+  PRIMARY KEY (`code_niveau`, `id_serie`, `id_filiere`, `libelle_section`, `id_mat`),
+  KEY `idx_discniv_mat` (`id_mat`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;

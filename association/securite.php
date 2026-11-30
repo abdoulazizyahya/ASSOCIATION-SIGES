@@ -334,6 +334,8 @@ $url_ong = fn(string $o) => APP_URL . '/association/securite.php?onglet=' . $o;
 </div>
 <?php endif; ?>
 
+<?= localisation_reglage_html() /* Localisation facultative : activer / désactiver / réinitialiser (30/11/2026) */ ?>
+
 <?php elseif ($onglet === 'comptes' && $superadmin): ?>
 <!-- ═══════════════════ ONGLET « COMPTES » ═══════════════════ -->
 <div class="small text-muted2 mb-3" style="max-width:720px">

@@ -82,6 +82,7 @@ $total       = 0;
 $total_pages = 1;
 $offset      = 0;
 
+$cat_dispo = !est_technique() && sec_regroupement_dispo();   // colonne matiere.categorie (regroupement des bulletins, général seulement)
 if ($onglet === 'catalogue') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verifier();
@@ -101,7 +102,13 @@ if ($onglet === 'catalogue') {
                 } else {
                     db_exec("INSERT INTO matiere (libelle,libelle_en,code,ordre,libelle_section,actif) VALUES (?,?,?,?,?,?)",
                             [$lib,$lib_en?:null,$code?:null,$ord,$section,$actif]);
+                    $mid = (int) db_val("SELECT MAX(id) FROM matiere WHERE libelle=?", [$lib]);
                     flash_set('succes', 'Matière ajoutée.');
+                }
+                // Catégorie au bulletin (littéraire / scientifique / autre, 30/11/2026) ; vide = déduite du nom.
+                if ($mid && $cat_dispo) {
+                    $cat = post('categorie');
+                    db_exec("UPDATE matiere SET categorie=? WHERE id=?", [isset(SEC_CATEGORIES[$cat]) ? $cat : null, $mid]);
                 }
             }
             rediriger('secondaire/commun/pages/matieres/liste.php?onglet=catalogue' . ($q ? '&q='.urlencode($q) : ''));
@@ -245,6 +252,16 @@ if ($onglet === 'par_classe') {
                 flash_set('erreur', 'Choisissez un groupe valable pour cette classe.');
                 rediriger("secondaire/commun/pages/matieres/liste.php?onglet=par_classe&niveau_aff=" . urlencode($niveau_aff) . "&classe_aff=$id_cl_aff");
             }
+            // Changement de langue vivante II (ex. Espagnol -> Allemand), 30/11/2026
+            $id_mat_new = (int) post('id_mat_new');
+            if ($id_mat_new && $id_mat_new !== $id_mat_old && sec_est_lv2($id_mat_old) && sec_est_lv2($id_mat_new)) {
+                $res = sec_remplacer_matiere_classe($id_cl_aff, $id_mat_old, $id_mat_new);
+                if ($res !== true) {
+                    flash_set('erreur', $res);
+                    rediriger("secondaire/commun/pages/matieres/liste.php?onglet=par_classe&niveau_aff=" . urlencode($niveau_aff) . "&classe_aff=$id_cl_aff");
+                }
+                $id_mat_old = $id_mat_new;
+            }
             if ($id_groupe_new !== $id_groupe_old) {
                 db_exec("DELETE FROM discipline WHERE id_mat=? AND IDClasses=? AND id_groupe=?",
                         [$id_mat_old, $id_cl_aff, $id_groupe_old]);
@@ -310,6 +327,215 @@ if ($onglet === 'par_classe') {
                 }
             }
         }
+    }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ONGLET « Matières par niveau » (30/11/2026) — un modèle par NIVEAU +
+//  SÉRIE + section (ex. 2nde A4 Fr), appliqué d'un coup à toutes ses
+//  classes (2nde A4 ALL, ESP, ARA…) au lieu de régler chaque classe. La
+//  ligne « LANGUE VIVANTE II » (id_mat 0) devient la LV2 de chaque classe.
+// ══════════════════════════════════════════════════════════════
+$niv_dispo    = sec_modeles_niveau_dispo();
+$niv_tech     = est_technique();   // technique : niveau + FILIÈRE (pas de série, pas de LV2)
+$niv_code     = (string) ($_GET['niv'] ?? '');
+$niv_section  = (string) ($_GET['sec'] ?? ($niv_tech ? ($sections_dispo[0]['libelle_section'] ?? '') : 'Fr'));
+$niv_serie    = $niv_tech ? 0 : (int) ($_GET['serie'] ?? 0);
+$niv_filiere  = $niv_tech ? (string) ($_GET['fil'] ?? '') : '';
+$niv_modele   = [];
+$niv_classes  = [];
+$niv_groupes  = [];
+$niv_series   = [];
+$niv_filieres = [];
+$niv_officiel = false;
+if ($onglet === 'par_niveau' && $niv_dispo) {
+    if ($niv_tech) $niv_filieres = db_all("SELECT * FROM filiere ORDER BY 2");
+    else           $niv_series   = sec_series_modeles();
+    $url_niv = 'secondaire/commun/pages/matieres/liste.php?onglet=par_niveau&niv=' . urlencode($niv_code)
+             . '&sec=' . urlencode($niv_section) . '&serie=' . $niv_serie . '&fil=' . urlencode($niv_filiere);
+    if ($niv_code !== '') {
+        $niv_groupes = sec_groupes_niveau($niv_code, $niv_section);
+        $ids_grp_niv = array_map('intval', array_column($niv_groupes, 'id_groupe_comp'));
+    }
+    // Modèles recréés depuis les classes déjà configurées (30/11/2026) : tout
+    // modèle encore vide reprend la classe la plus complète de son groupe.
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' && !(function_exists('est_lecture_seule') && est_lecture_seule())) {
+        try {
+            $nb_gen = sec_modeles_generer_manquants();
+            if ($nb_gen) flash_set('succes', "$nb_gen modèle(s) de niveau créé(s) à partir des matières déjà réglées dans les classes.");
+        } catch (\Throwable $e) { /* licence / lecture seule : simple consultation */ }
+    }
+    // Toute modification du modèle s'applique AUSSITÔT à ses classes.
+    $niv_propager = function (?int $id_mat) use (&$niv_code, &$niv_serie, &$niv_section, &$niv_filiere): string {
+        $ids = array_column(sec_classes_du_modele($niv_code, $niv_serie, $niv_section, $niv_filiere), 'id');
+        if (!$ids) return ' Aucune classe liée à ce modèle.';
+        $rap = sec_appliquer_modele_niveau($niv_code, $niv_serie, $niv_section, $ids, $niv_filiere, $id_mat);
+        $lv = array_column(array_filter($rap, fn($r) => $r['lv2_a_choisir']), 'classe');
+        return ' Appliqué à ' . count($rap) . ' classe(s) : ' . implode(', ', array_column($rap, 'classe')) . '.'
+             . ($lv ? ' LV2 à choisir dans « Affectation par classe » pour : ' . implode(', ', $lv) . '.' : '');
+    };
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $niv_code !== '') {
+        csrf_verifier();
+        $action = post('action');
+        $cle = [$niv_code, $niv_serie, $niv_filiere, $niv_section];
+        if ($niv_tech && $niv_filiere === '') { flash_set('erreur', 'Choisissez une filière.'); rediriger($url_niv); }
+
+        if ($action === 'niv_ajouter') {
+            $n = 0; $ko = []; $ajoutees = [];
+            foreach (array_unique(array_map('intval', (array) ($_POST['mats'] ?? []))) as $id_mat) {
+                $g = (int) ($_POST['groupe'][$id_mat] ?? 0); $c = (int) ($_POST['coef'][$id_mat] ?? 0); $o = (int) ($_POST['ordre'][$id_mat] ?? 0);
+                if (!in_array($g, $ids_grp_niv, true) || $c < 1 || $c > 10 || $o < 1) {
+                    $ko[] = $id_mat === 0 ? 'LANGUE VIVANTE II' : (string) db_val("SELECT libelle FROM matiere WHERE id=?", [$id_mat]);
+                    continue;
+                }
+                db_exec("INSERT INTO discipline_niveau (code_niveau,id_serie,id_filiere,libelle_section,id_mat,id_groupe,coef,ordre) VALUES (?,?,?,?,?,?,?,?)
+                         ON DUPLICATE KEY UPDATE id_groupe=VALUES(id_groupe), coef=VALUES(coef), ordre=VALUES(ordre)",
+                        array_merge($cle, [$id_mat, $g, $c, $o]));
+                $n++; $ajoutees[] = $id_mat;
+            }
+            $prop = '';
+            foreach ($ajoutees as $id_mat) $prop = $niv_propager($id_mat);
+            flash_set($ko ? 'erreur' : 'succes', ($n ? "$n matière(s) ajoutée(s) au modèle." . $prop . ' ' : '')
+                . ($ko ? 'Coefficient / ordre / groupe manquant pour : ' . implode(', ', $ko) . '.' : ''));
+            rediriger($url_niv);
+        }
+        if ($action === 'niv_modifier') {
+            $id_mat = (int) post('id_mat'); $g = (int) post('id_groupe'); $c = (int) post('coef'); $o = (int) post('ordre');
+            if (in_array($g, $ids_grp_niv, true) && $c >= 1 && $c <= 10 && $o >= 1) {
+                db_exec("UPDATE discipline_niveau SET id_groupe=?, coef=?, ordre=? WHERE code_niveau=? AND id_serie=? AND id_filiere=? AND libelle_section=? AND id_mat=?",
+                        array_merge([$g, $c, $o], $cle, [$id_mat]));
+                flash_set('succes', 'Ligne du modèle mise à jour.' . $niv_propager($id_mat));
+            } else {
+                flash_set('erreur', 'Coefficient, ordre et groupe sont obligatoires.');
+            }
+            rediriger($url_niv);
+        }
+        if ($action === 'niv_retirer') {
+            [$faites, $gardees] = sec_modele_retirer_ligne($niv_code, $niv_serie, $niv_section, $niv_filiere, (int) post('id_mat'));
+            flash_set($gardees ? 'erreur' : 'succes', "Matière retirée du modèle et de $faites classe(s)."
+                . ($gardees ? ' Gardée (notes déjà saisies) dans : ' . implode(' ; ', $gardees) . '.' : ''));
+            rediriger($url_niv);
+        }
+        if ($action === 'niv_charger') {
+            [$nb, $manq] = sec_modele_charger($niv_code, $niv_serie, $niv_section, post('source'), (int) post('id_classe_src'), $niv_filiere);
+            flash_set($nb ? 'succes' : 'erreur', $nb
+                ? "Modèle rempli : $nb matière(s)." . $niv_propager(null) . ($manq ? ' Absentes du catalogue (ignorées) : ' . implode(', ', $manq) . '.' : '')
+                : 'Rien à charger pour ce niveau et cette série.');
+            rediriger($url_niv);
+        }
+        if ($action === 'niv_appliquer') {
+            $rapport = sec_appliquer_modele_niveau($niv_code, $niv_serie, $niv_section, (array) ($_POST['classes'] ?? []), $niv_filiere);
+            if (!$rapport) {
+                flash_set('erreur', 'Cochez au moins une classe.');
+            } else {
+                $lignes = [];
+                foreach ($rapport as $r) {
+                    $l = $r['classe'] . ' : ' . $r['ajout'] . ' ajoutée(s), ' . $r['maj'] . ' mise(s) à jour';
+                    if ($r['lv2_a_choisir']) $l .= ' — LV2 à choisir dans « Affectation par classe »';
+                    if ($r['hors_modele']) $l .= ' — gardées hors modèle : ' . implode(', ', $r['hors_modele']);
+                    $lignes[] = $l;
+                }
+                flash_set('succes', 'Modèle appliqué. ' . implode(' | ', $lignes));
+            }
+            rediriger($url_niv);
+        }
+    }
+    if ($niv_code !== '') {
+        $niv_modele = db_all(
+            "SELECT dn.*, m.libelle AS mat_libelle, g.libelle_groupe_comp AS groupe_libelle
+               FROM discipline_niveau dn
+               LEFT JOIN matiere m ON m.id = dn.id_mat
+               LEFT JOIN groupe g ON g.id_groupe_comp = dn.id_groupe
+              WHERE dn.code_niveau = ? AND dn.id_serie = ? AND dn.id_filiere = ? AND dn.libelle_section = ?
+              ORDER BY " . (sec_ordre_groupes_dispo() ? 'COALESCE(g.ordre, 999), ' : '') . "dn.id_groupe, dn.ordre",
+            [$niv_code, $niv_serie, $niv_filiere, $niv_section]);
+        $niv_classes = sec_classes_du_modele($niv_code, $niv_serie, $niv_section, $niv_filiere);
+        if (!$niv_tech) {   // programme officiel : 2nd cycle du général seulement
+            $serie_lib = (string) db_val("SELECT libelle FROM serie WHERE id=?", [$niv_serie]);
+            $f_ref = __DIR__ . '/../../../../bd/secondaire/reference_programme_2nd_cycle.php';
+            $ref = is_file($f_ref) ? (require $f_ref) : [];
+            $niv_officiel = $niv_section === 'Fr' && !empty($ref[$niv_code][$serie_lib === 'A' ? 'A4' : $serie_lib]);
+        }
+    }
+}
+
+// ══════════════════════════════════════════════════════════════
+//  ONGLET « Professeurs principaux » (30/11/2026) — affectation en masse sur
+//  une PORTÉE : tout l'établissement, un cycle, une section ou un niveau.
+//  Un sélecteur par classe (même règle que « Affectation enseignants » : le
+//  professeur principal doit enseigner dans la classe), un seul
+//  enregistrement, et « Proposer automatiquement » pour les classes sans
+//  professeur principal (l'enseignant au plus fort total de coefficients).
+// ══════════════════════════════════════════════════════════════
+$pp_portee   = in_array($_GET['portee'] ?? '', ['tout', 'cycle', 'section', 'niveau'], true) ? $_GET['portee'] : 'tout';
+$pp_val      = (string) ($_GET['val'] ?? '');
+$pp_classes  = [];
+$pp_actuels  = [];
+$pp_cands    = [];
+$pp_valeurs  = [];
+if ($onglet === 'pp') {
+    $pp_valeurs = [
+        'cycle'   => array_column(db_all("SELECT DISTINCT id_cycle FROM niveau WHERE id_cycle IS NOT NULL AND id_cycle <> '' ORDER BY id_cycle"), 'id_cycle', 'id_cycle'),
+        'section' => array_column($sections_dispo, 'libelle_section', 'libelle_section'),
+        'niveau'  => array_column($niveaux, 'libelle_niv', 'code_niveau'),
+    ];
+    if ($pp_portee !== 'tout' && !isset($pp_valeurs[$pp_portee][$pp_val])) $pp_val = '';
+    $url_pp = 'secondaire/commun/pages/matieres/liste.php?onglet=pp&portee=' . $pp_portee . '&val=' . urlencode($pp_val);
+
+    $cond = ''; $par = [];
+    if ($pp_portee === 'cycle' && $pp_val !== '')   { $cond = ' AND n.id_cycle = ?';        $par[] = $pp_val; }
+    if ($pp_portee === 'section' && $pp_val !== '') { $cond = ' AND c.libelle_section = ?'; $par[] = $pp_val; }
+    if ($pp_portee === 'niveau' && $pp_val !== '')  { $cond = ' AND c.code_niveau = ?';     $par[] = $pp_val; }
+    $portee_ok = $pp_portee === 'tout' || $pp_val !== '';
+    $pp_classes = $portee_ok ? db_all(
+        "SELECT c.id, c.designation, c.libelle_section, c.code_niveau, n.libelle_niv, n.id_cycle
+           FROM classe c LEFT JOIN niveau n ON n.code_niveau = c.code_niveau
+          WHERE c.archivee = 0$cond
+          ORDER BY n.id_cycle, n.ordre_niveau, c.libelle_section, c.ordre, c.designation", $par) : [];
+    $ids_pp = array_map('intval', array_column($pp_classes, 'id'));
+
+    // Candidats : enseignants de chaque classe cette année, du plus fort total de coefficients au plus faible.
+    foreach (db_all(
+        "SELECT disp.IDClasses AS id_classe, e.matricule_ens, TRIM(CONCAT(e.nom_ens, ' ', COALESCE(e.prenom_ens, ''))) AS nom,
+                COUNT(*) AS nb_mat, COALESCE(SUM(d.coef), 0) AS coef
+           FROM dispenser disp
+           JOIN enseignant e ON e.matricule_ens = disp.matricule_ens
+           LEFT JOIN discipline d ON d.IDClasses = disp.IDClasses AND d.id_mat = disp.id_mat
+          WHERE disp.val_annee = ?
+          GROUP BY disp.IDClasses, e.matricule_ens, e.nom_ens, e.prenom_ens
+          ORDER BY coef DESC, nb_mat DESC, nom", [$val_annee]) as $r) {
+        $pp_cands[(int) $r['id_classe']][(int) $r['matricule_ens']] = $r;
+    }
+    $pp_actuels = array_map('intval', array_column(db_all("SELECT IDClasses, matricule_ens FROM enseignat_principal WHERE val_annee = ?", [$val_annee]), 'matricule_ens', 'IDClasses'));
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verifier();
+        $action = post('action');
+        $a_poser = [];   // [id_classe => matricule (0 = aucun)]
+        if ($action === 'pp_enregistrer') {
+            foreach ((array) ($_POST['pp'] ?? []) as $id_c => $mat) {
+                $id_c = (int) $id_c; $mat = (int) $mat;
+                if (!in_array($id_c, $ids_pp, true) || $mat === (int) ($pp_actuels[$id_c] ?? 0)) continue;
+                $a_poser[$id_c] = $mat;
+            }
+        } elseif ($action === 'pp_auto') {
+            foreach ($ids_pp as $id_c) {
+                if (!empty($pp_actuels[$id_c]) || empty($pp_cands[$id_c])) continue;
+                $a_poser[$id_c] = (int) array_key_first($pp_cands[$id_c]);
+            }
+        }
+        $n = 0; $refus = [];
+        $noms_cl = array_column($pp_classes, 'designation', 'id');
+        foreach ($a_poser as $id_c => $mat) {
+            if ($mat && !isset($pp_cands[$id_c][$mat])) { $refus[] = $noms_cl[$id_c] ?? "classe $id_c"; continue; }   // doit enseigner dans la classe
+            db_exec("DELETE FROM enseignat_principal WHERE IDClasses=? AND val_annee=?", [$id_c, $val_annee]);
+            if ($mat) db_exec("INSERT INTO enseignat_principal (matricule_ens, IDClasses, val_annee) VALUES (?,?,?)", [$mat, $id_c, $val_annee]);
+            $n++;
+        }
+        flash_set($refus ? 'erreur' : 'succes',
+            ($n ? "$n professeur(s) principal(aux) enregistré(s)." : ($action === 'pp_auto' ? 'Aucune classe sans professeur principal à compléter.' : 'Aucune modification.'))
+            . ($refus ? ' Refusé (l\'enseignant ne fait pas cours dans la classe) : ' . implode(', ', $refus) . '.' : ''));
+        rediriger($url_pp);
     }
 }
 
@@ -536,6 +762,14 @@ function grp_style(string $lib, string $part): string {
       <i class="bi bi-journal-bookmark me-1"></i>Catalogue
     </a>
   </li>
+  <?php if ($niv_dispo): ?>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='par_niveau'?'active':'' ?>"
+       href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=par_niveau<?= $niv_code !== '' ? '&niv=' . urlencode($niv_code) . '&sec=' . urlencode($niv_section) . '&serie=' . $niv_serie . '&fil=' . urlencode($niv_filiere) : '' ?>">
+      <i class="bi bi-layers me-1"></i>Matières par niveau
+    </a>
+  </li>
+  <?php endif; ?>
   <li class="nav-item">
     <a class="nav-link <?= $onglet==='par_classe'?'active':'' ?>"
        href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=par_classe<?= $id_cl_aff?"&classe_aff=$id_cl_aff":'' ?>">
@@ -554,6 +788,12 @@ function grp_style(string $lib, string $part): string {
     <a class="nav-link <?= $onglet==='enseignants'?'active':'' ?>"
        href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=enseignants<?= $id_cl_ens?"&classe_ens=$id_cl_ens":'' ?>">
       <i class="bi bi-person-badge me-1"></i>Affectation enseignants
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='pp'?'active':'' ?>"
+       href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=pp">
+      <i class="bi bi-person-check me-1"></i>Professeurs principaux
     </a>
   </li>
   <li class="nav-item">
@@ -627,6 +867,17 @@ async function ajaxSelectReload(selectEl, containerId) {
           <?php endforeach; ?>
         </select>
       </div>
+      <?php if ($cat_dispo): ?>
+      <div class="col-md-2">
+        <label class="form-label" title="Utilisée quand le bulletin regroupe les matières par catégorie (Paramètres → Modèle de bulletin)">Catégorie <i class="bi bi-question-circle text-muted" style="font-size:.7rem"></i></label>
+        <select name="categorie" id="f_categorie" class="form-select">
+          <option value="">Automatique (selon le nom)</option>
+          <option value="LITTERAIRE">Littéraire</option>
+          <option value="SCIENTIFIQUE">Scientifique</option>
+          <option value="AUTRE">Autre</option>
+        </select>
+      </div>
+      <?php endif; ?>
       <div class="col-md-1">
         <label class="form-label" title="Rang de la matière au bulletin, proposé par défaut quand on l'affecte à une classe (modifiable ensuite classe par classe)">Ordre <i class="bi bi-question-circle text-muted" style="font-size:.7rem"></i></label>
         <input type="number" name="ordre" id="f_ordre" class="form-control" value="1" min="1" max="30" title="Rang au bulletin proposé par défaut lors de l'affectation à une classe">
@@ -674,6 +925,7 @@ async function ajaxSelectReload(selectEl, containerId) {
           <th>Libellé (FR)</th>
           <th>Libellé (EN)</th>
           <th style="width:70px" class="text-center">Section</th>
+          <?php if ($cat_dispo): ?><th style="width:110px" class="text-center">Catégorie</th><?php endif; ?>
           <th style="width:60px" class="text-center">Ordre</th>
           <th style="width:80px" class="text-center">Statut</th>
           <th class="text-end" style="width:110px">Actions</th>
@@ -681,7 +933,7 @@ async function ajaxSelectReload(selectEl, containerId) {
       </thead>
       <tbody>
         <?php if (empty($matieres)): ?>
-          <tr><td colspan="8" class="text-center text-muted py-4">Aucune matière trouvée.</td></tr>
+          <tr><td colspan="<?= $cat_dispo ? 9 : 8 ?>" class="text-center text-muted py-4">Aucune matière trouvée.</td></tr>
         <?php else: $num = $offset + 1; foreach ($matieres as $m): $inactif = !$m['actif']; ?>
           <tr style="<?= $inactif ? 'opacity:.55' : '' ?>">
             <td class="text-muted"><?= $num++ ?></td>
@@ -695,6 +947,17 @@ async function ajaxSelectReload(selectEl, containerId) {
                 </span>
               <?php else: ?>—<?php endif; ?>
             </td>
+            <?php if ($cat_dispo):
+              $cat_m = isset(SEC_CATEGORIES[$m['categorie'] ?? '']) ? $m['categorie'] : null;
+              $cat_aff = $cat_m ?? sec_categorie_auto((string) $m['libelle']);
+              $cat_coul = ['LITTERAIRE' => ['#fef3c7', '#92400e'], 'SCIENTIFIQUE' => ['#dcfce7', '#166534'], 'AUTRE' => ['#f3f4f6', '#374151']][$cat_aff]; ?>
+              <td class="text-center">
+                <span class="badge" style="background:<?= $cat_coul[0] ?>;color:<?= $cat_coul[1] ?>;font-size:.66rem<?= $cat_m ? '' : ';opacity:.7;font-style:italic' ?>"
+                      title="<?= $cat_m ? 'Choisie' : 'Déduite du nom (automatique)' ?>">
+                  <?= ['LITTERAIRE' => 'Littéraire', 'SCIENTIFIQUE' => 'Scientifique', 'AUTRE' => 'Autre'][$cat_aff] ?>
+                </span>
+              </td>
+            <?php endif; ?>
             <td class="text-center text-muted"><?= $m['ordre'] ?></td>
             <td class="text-center">
               <form method="post" style="display:inline">
@@ -709,7 +972,7 @@ async function ajaxSelectReload(selectEl, containerId) {
             </td>
             <td class="text-end">
               <button class="btn btn-sm btn-light" style="padding:3px 7px" title="Modifier"
-                      onclick="editerMat(<?= $m['id'] ?>,<?= h(json_encode($m['libelle'])) ?>,<?= h(json_encode($m['libelle_en']??'')) ?>,<?= h(json_encode($m['code']??'')) ?>,<?= (int)$m['ordre'] ?>,<?= h(json_encode($m['libelle_section']??'')) ?>,<?= (int)$m['actif'] ?>)">
+                      onclick="editerMat(<?= $m['id'] ?>,<?= h(json_encode($m['libelle'])) ?>,<?= h(json_encode($m['libelle_en']??'')) ?>,<?= h(json_encode($m['code']??'')) ?>,<?= (int)$m['ordre'] ?>,<?= h(json_encode($m['libelle_section']??'')) ?>,<?= (int)$m['actif'] ?>,<?= h(json_encode($m['categorie']??'')) ?>)">
                 <i class="bi bi-pencil" style="font-size:.78rem"></i>
               </button>
               <a href="<?= APP_URL ?>/secondaire/commun/pages/matieres/supprimer.php?id=<?= $m['id'] ?>&csrf=<?= csrf_generer() ?>"
@@ -729,7 +992,9 @@ async function ajaxSelectReload(selectEl, containerId) {
 <?php endif; ?>
 
 <script>
-function editerMat(id, lib, libEn, code, ordre, section, actif) {
+function editerMat(id, lib, libEn, code, ordre, section, actif, categorie) {
+    var fc = document.getElementById('f_categorie');
+    if (fc) fc.value = categorie || '';
     document.getElementById('f_id').value      = id;
     document.getElementById('f_lib').value     = lib;
     document.getElementById('f_lib_en').value  = libEn;
@@ -750,6 +1015,270 @@ function reinitForm() {
     document.getElementById('btn-annuler').classList.add('d-none');
 }
 </script>
+
+<?php elseif ($onglet === 'par_niveau'): ?>
+<!-- ══════════════════════════════════════════════════
+     ONGLET — Matières par niveau (modèle niveau + série)
+══════════════════════════════════════════════════ -->
+<?php
+  $mats_section = array_values(array_filter($all_matieres, fn($m) => (($m['libelle_section'] ?? '') === $niv_section || trim((string) ($m['libelle_section'] ?? '')) === '')   // sans section = commune
+                                                                     && stripos($m['libelle'], 'LVII') !== 0));
+  $dans_modele  = array_map('intval', array_column($niv_modele, 'id_mat'));
+  $grp_unique_n = count($niv_groupes) === 1 ? (int) $niv_groupes[0]['id_groupe_comp'] : 0;
+  $total_niv    = array_sum(array_column($niv_modele, 'coef'));
+  $grille_niv   = 'display:grid;grid-template-columns:20px minmax(0,1fr) 54px 54px 124px;gap:4px;';
+  $classes_niv_toutes = $niv_code !== '' ? array_values(array_filter($classes, fn($c) => $c['code_niveau'] === $niv_code && ($c['libelle_section'] ?? '') === $niv_section)) : [];
+?>
+<div class="alert alert-light border py-2" style="font-size:.8rem">
+  <i class="bi bi-info-circle me-1"></i>
+  <?php if ($niv_tech): ?>
+  Réglez une seule fois les matières d'un <strong>niveau + filière</strong> (ex. <em>2ème A ELEQ</em>), puis appliquez-les à toutes ses classes
+  (ex. <em>1ère A GCGB - A</em> et <em>GCGB - B</em>).
+  <?php else: ?>
+  Réglez une seule fois les matières d'un <strong>niveau + série</strong> (ex. <em>2nde A4</em>), puis appliquez-les à toutes ses classes
+  (<em>2nde A4 ALL, ESP, ARA…</em>). La ligne <strong>LANGUE VIVANTE II</strong> devient la langue de chaque classe (Allemand, Espagnol, Arabe…),
+  modifiable ensuite classe par classe dans « Affectation par classe ».
+  <?php endif; ?>
+</div>
+
+<form method="get" class="d-flex align-items-end gap-2 flex-wrap mb-3">
+  <input type="hidden" name="onglet" value="par_niveau">
+  <div>
+    <label class="form-label mb-1" style="font-size:.72rem">Section</label>
+    <select name="sec" class="form-select form-select-sm" onchange="this.form.submit()">
+      <?php foreach ($sections_dispo as $s): ?>
+        <option value="<?= h($s['libelle_section']) ?>" <?= $niv_section === $s['libelle_section'] ? 'selected' : '' ?>><?= h($s['libelle_section']) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <div style="min-width:180px">
+    <label class="form-label mb-1" style="font-size:.72rem">Niveau</label>
+    <select name="niv" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="">— Choisir —</option>
+      <?php foreach ($niveaux as $n): ?>
+        <option value="<?= h($n['code_niveau']) ?>" <?= $niv_code === $n['code_niveau'] ? 'selected' : '' ?>><?= h($n['libelle_niv']) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php if ($niv_tech): ?>
+  <div style="min-width:220px">
+    <label class="form-label mb-1" style="font-size:.72rem">Filière</label>
+    <select name="fil" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="">— Choisir —</option>
+      <?php foreach ($niv_filieres as $f): ?>
+        <option value="<?= h($f['id']) ?>" <?= $niv_filiere === (string) $f['id'] ? 'selected' : '' ?>><?= h($f['id'] . ' — ' . ($f['libelle'] ?? '')) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php else: ?>
+  <div style="min-width:160px">
+    <label class="form-label mb-1" style="font-size:.72rem">Série</label>
+    <select name="serie" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="0" <?= $niv_serie === 0 ? 'selected' : '' ?>>— Sans série —</option>
+      <?php foreach ($niv_series as $s): ?>
+        <option value="<?= (int) $s['id'] ?>" <?= $niv_serie === (int) $s['id'] ? 'selected' : '' ?>><?= h($s['libelle']) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php endif; ?>
+  <?php if ($niv_code !== ''): ?>
+    <div class="ms-auto d-flex gap-2 align-items-center" style="font-size:.72rem">
+      <span class="badge" style="background:#eef2ff;color:#3730a3"><i class="bi bi-collection me-1"></i><?= count($niv_classes) ?> classe(s) concernée(s)</span>
+      <span class="badge" style="background:#f0fdf4;color:#166534"><?= count($niv_modele) ?> matière(s) · Σ coef <?= $total_niv ?></span>
+    </div>
+  <?php endif; ?>
+</form>
+
+<?php if ($niv_code === '' || ($niv_tech && $niv_filiere === '')): ?>
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-layers" style="font-size:2.5rem;display:block;opacity:.15;margin-bottom:.5rem"></i>
+    Choisissez un niveau et <?= $niv_tech ? 'une filière' : 'une série' ?> pour régler leur modèle de matières.
+  </div>
+<?php else: ?>
+
+<div class="row g-2" style="align-items:flex-start">
+  <!-- Ajouter au modèle -->
+  <div class="col-xl-6 col-lg-6">
+    <div class="card h-100" style="border:1px solid #c7d2fe;overflow:hidden">
+      <div class="card-header py-2 px-3 d-flex align-items-center gap-2" style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border-bottom:1px solid #c7d2fe">
+        <i class="bi bi-plus-circle-fill" style="color:#4338ca"></i>
+        <span class="fw-bold" style="font-size:.8rem;color:#312e81">Ajouter au modèle</span>
+      </div>
+      <div class="card-body p-0">
+        <form method="post" id="form-niv" novalidate>
+          <?= csrf_champ() ?>
+          <input type="hidden" name="action" value="niv_ajouter">
+          <div class="px-2 py-1" style="font-size:.68rem;color:#4338ca;background:#f5f7ff;border-bottom:1px solid #e5e7eb">
+            Cochez une matière puis renseignez <strong>coefficient</strong>, <strong>ordre</strong> et <strong>groupe</strong> (obligatoires).
+            Groupes : <strong><?= h(implode(' / ', array_column($niv_groupes, 'libelle_groupe_comp'))) ?></strong>.
+          </div>
+          <div style="<?= $grille_niv ?>padding:4px 8px;font-size:.62rem;font-weight:700;color:#6b7280;background:#f8faff;border-bottom:1px solid #e9ecef;text-transform:uppercase">
+            <div></div><div>Matière</div><div class="text-center">Coef *</div><div class="text-center">Ordre *</div><div class="text-center">Groupe *</div>
+          </div>
+          <div style="max-height:420px;overflow-y:auto">
+            <?php
+              $lignes_add = [];
+              if (!$niv_tech && $niv_section === 'Fr' && !in_array(0, $dans_modele, true)) $lignes_add[] =['id' => 0, 'libelle' => 'LANGUE VIVANTE II (au choix par classe)', 'ordre' => 5];
+              foreach ($mats_section as $m) if (!in_array((int) $m['id'], $dans_modele, true)) $lignes_add[] = $m;
+            ?>
+            <?php if (!$lignes_add): ?>
+              <div class="text-muted text-center py-4" style="font-size:.78rem">Toutes les matières de la section sont déjà dans le modèle.</div>
+            <?php endif; ?>
+            <?php foreach ($lignes_add as $m): $mid = (int) $m['id']; ?>
+            <div class="niv-row" style="<?= $grille_niv ?>align-items:center;padding:4px 8px;border-bottom:1px solid #f3f4f6">
+              <div class="text-center"><input type="checkbox" name="mats[]" value="<?= $mid ?>" class="form-check-input niv-cb" style="width:13px;height:13px;margin:0"></div>
+              <div style="font-size:.75rem;font-weight:<?= $mid === 0 ? '700' : '500' ?>;color:<?= $mid === 0 ? '#7c3aed' : '#111827' ?>;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="<?= h($m['libelle']) ?>">
+                <?php if ($mid === 0): ?><i class="bi bi-translate me-1"></i><?php endif; ?><?= h($m['libelle']) ?>
+              </div>
+              <div><select name="coef[<?= $mid ?>]" class="form-select form-select-sm text-center niv-champ" disabled style="font-size:.78rem;padding:3px 4px">
+                <option value="">—</option><?php for ($c = 1; $c <= 10; $c++): ?><option value="<?= $c ?>"><?= $c ?></option><?php endfor; ?>
+              </select></div>
+              <div><select name="ordre[<?= $mid ?>]" class="form-select form-select-sm text-center niv-champ" disabled style="font-size:.78rem;padding:3px 4px">
+                <option value="">—</option><?php $od = max(1, min(30, (int) ($m['ordre'] ?? 1))); for ($o = 1; $o <= 30; $o++): ?><option value="<?= $o ?>"<?= $o === $od ? ' selected' : '' ?>><?= $o ?></option><?php endfor; ?>
+              </select></div>
+              <div><select name="groupe[<?= $mid ?>]" class="form-select form-select-sm niv-champ" disabled style="font-size:.72rem;padding:3px 4px">
+                <option value="">— Groupe —</option>
+                <?php foreach ($niv_groupes as $g): ?><option value="<?= (int) $g['id_groupe_comp'] ?>"<?= $grp_unique_n === (int) $g['id_groupe_comp'] ? ' selected' : '' ?>><?= h($g['libelle_groupe_comp']) ?></option><?php endforeach; ?>
+              </select></div>
+            </div>
+            <?php endforeach; ?>
+          </div>
+          <div id="niv-erreur" class="d-none px-2 py-1" style="font-size:.72rem;color:#991b1b;background:#fef2f2;border-top:1px solid #fecaca"></div>
+          <div class="px-2 py-2 border-top" style="background:#f8faff">
+            <button class="btn btn-primary btn-sm px-3"><i class="bi bi-plus-lg me-1"></i>Ajouter au modèle</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modèle -->
+  <div class="col-xl-6 col-lg-6">
+    <div class="card h-100" style="border:1px solid #c7d2fe;overflow:hidden">
+      <div class="card-header py-2 px-3 d-flex align-items-center gap-2" style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border-bottom:1px solid #c7d2fe">
+        <i class="bi bi-layers" style="color:#4338ca"></i>
+        <span class="fw-bold" style="font-size:.8rem;color:#312e81">
+          Modèle — <?= h((string) db_val("SELECT libelle_niv FROM niveau WHERE code_niveau=?", [$niv_code])) ?>
+          <?= $niv_tech ? h($niv_filiere) : ($niv_serie ? h((string) db_val("SELECT libelle FROM serie WHERE id=?", [$niv_serie])) : '(sans série)') ?> · <?= h($niv_section) ?>
+        </span>
+        <span class="ms-auto badge" style="background:#c7d2fe;color:#3730a3;font-size:.65rem">Σ coef <?= $total_niv ?></span>
+      </div>
+      <div class="card-body p-0">
+        <?php if (!$niv_modele): ?>
+          <div class="text-center text-muted py-5" style="font-size:.8rem">
+            <i class="bi bi-inbox" style="font-size:2rem;display:block;opacity:.15"></i>
+            Modèle vide : ajoutez des matières, ou remplissez-le ci-dessous (programme officiel / copie d'une classe).
+          </div>
+        <?php else: ?>
+        <table class="table table-sm mb-0" style="font-size:.76rem">
+          <tbody>
+          <?php $gp = null; foreach ($niv_modele as $d): $mid = (int) $d['id_mat']; $fid = 'fniv' . $mid; ?>
+            <?php if ((int) $d['id_groupe'] !== $gp): $gp = (int) $d['id_groupe']; ?>
+              <tr style="background:#e0e7ff"><td colspan="5" class="fw-bold text-uppercase" style="font-size:.7rem;color:#312e81">
+                <i class="bi bi-collection-fill me-1"></i><?= h($d['groupe_libelle'] ?? 'Sans groupe') ?>
+                <span class="badge bg-light text-dark border ms-2" style="font-size:.6rem">Σ coef <?= array_sum(array_map(fn($x) => (int) $x['id_groupe'] === $gp ? (int) $x['coef'] : 0, $niv_modele)) ?></span>
+              </td></tr>
+            <?php endif; ?>
+            <tr>
+              <td class="fw-semibold" style="color:<?= $mid === 0 ? '#7c3aed' : '#111827' ?>">
+                <?= $mid === 0 ? '<i class="bi bi-translate me-1"></i>LANGUE VIVANTE II' : h($d['mat_libelle'] ?? '?') ?>
+                <form method="post" id="<?= $fid ?>" class="d-none"><?= csrf_champ() ?><input type="hidden" name="action" value="niv_modifier"><input type="hidden" name="id_mat" value="<?= $mid ?>"></form>
+              </td>
+              <td style="width:64px"><select name="coef" form="<?= $fid ?>" class="form-select form-select-sm" style="font-size:.74rem;padding:2px 4px" title="Coefficient">
+                <?php for ($c = 1; $c <= 10; $c++): ?><option value="<?= $c ?>" <?= $c === (int) $d['coef'] ? 'selected' : '' ?>><?= $c ?></option><?php endfor; ?></select></td>
+              <td style="width:64px"><select name="ordre" form="<?= $fid ?>" class="form-select form-select-sm" style="font-size:.74rem;padding:2px 4px" title="Ordre">
+                <?php for ($o = 1; $o <= 30; $o++): ?><option value="<?= $o ?>" <?= $o === (int) $d['ordre'] ? 'selected' : '' ?>><?= $o ?></option><?php endfor; ?></select></td>
+              <td style="width:120px"><select name="id_groupe" form="<?= $fid ?>" class="form-select form-select-sm" style="font-size:.72rem;padding:2px 4px" title="Groupe" required>
+                <option value="">— Groupe —</option>
+                <?php foreach ($niv_groupes as $g): ?><option value="<?= (int) $g['id_groupe_comp'] ?>" <?= (int) $g['id_groupe_comp'] === (int) $d['id_groupe'] ? 'selected' : '' ?>><?= h($g['libelle_groupe_comp']) ?></option><?php endforeach; ?>
+              </select></td>
+              <td style="width:72px;white-space:nowrap" class="text-end">
+                <button form="<?= $fid ?>" class="btn btn-light btn-sm" style="padding:2px 6px" title="Enregistrer"><i class="bi bi-check-lg text-success"></i></button>
+                <form method="post" class="d-inline" onsubmit="return confirm('Retirer cette matière du modèle ET de toutes ses classes ? (une classe où des notes existent déjà la garde)')"><?= csrf_champ() ?><input type="hidden" name="action" value="niv_retirer"><input type="hidden" name="id_mat" value="<?= $mid ?>">
+                  <button class="btn btn-light btn-sm" style="padding:2px 6px" title="Retirer du modèle et des classes"><i class="bi bi-x-lg text-danger"></i></button></form>
+              </td>
+            </tr>
+          <?php endforeach; ?>
+          </tbody>
+        </table>
+        <?php endif; ?>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Remplir le modèle -->
+<div class="card mt-3" style="border:1px solid #e5e7eb">
+  <div class="card-body py-2 px-3 d-flex flex-wrap align-items-center gap-2" style="font-size:.78rem">
+    <span class="fw-semibold"><i class="bi bi-magic me-1 text-primary"></i>Remplir le modèle</span>
+    <span class="text-muted">(remplace les lignes actuelles du modèle, puis l'applique aussitôt à toutes ses classes)</span>
+    <?php if ($niv_officiel): ?>
+      <form method="post" class="m-0"><?= csrf_champ() ?><input type="hidden" name="action" value="niv_charger"><input type="hidden" name="source" value="officiel">
+        <button class="btn btn-outline-primary btn-sm"><i class="bi bi-file-earmark-text me-1"></i>Programme officiel (arrêté 92/22/MINESEC)</button></form>
+    <?php endif; ?>
+    <?php if ($classes_niv_toutes): ?>
+      <form method="post" class="m-0 d-flex gap-1 align-items-center"><?= csrf_champ() ?><input type="hidden" name="action" value="niv_charger"><input type="hidden" name="source" value="classe">
+        <select name="id_classe_src" class="form-select form-select-sm" style="width:auto" required>
+          <option value="">Copier depuis la classe…</option>
+          <?php foreach ($classes_niv_toutes as $c): ?><option value="<?= (int) $c['id'] ?>"><?= h($c['designation']) ?></option><?php endforeach; ?>
+        </select>
+        <button class="btn btn-outline-secondary btn-sm"><i class="bi bi-copy me-1"></i>Copier</button></form>
+    <?php endif; ?>
+  </div>
+</div>
+
+<!-- Appliquer aux classes -->
+<div class="card mt-3" style="border:1px solid #bbf7d0">
+  <div class="card-header py-2 px-3" style="background:#f0fdf4;border-bottom:1px solid #bbf7d0">
+    <span class="fw-bold" style="font-size:.8rem;color:#166534"><i class="bi bi-link-45deg me-1"></i>Classes liées à ce modèle</span>
+  </div>
+  <div class="card-body py-2 px-3" style="font-size:.78rem">
+    <?php if (!$niv_classes): ?>
+      <div class="text-muted">Aucune classe de ce niveau, de cette section et de cette <?= $niv_tech ? 'filière' : 'série' ?>.</div>
+    <?php else: ?>
+      <p class="text-muted mb-2">
+        <strong>Synchronisation automatique</strong> : chaque ajout, modification ou retrait dans le modèle est appliqué
+        aussitôt à ces classes (« Affectation par classe »). Une matière ayant déjà des notes n'est jamais retirée d'une classe.
+        Le bouton ci-dessous réaligne en plus toutes les matières du modèle sur les classes cochées (après des retouches classe par classe, par exemple).
+      </p>
+      <form method="post" class="d-flex flex-wrap gap-3 align-items-center" onsubmit="return confirm('Réaligner toutes les matières du modèle sur les classes cochées ?')">
+        <?= csrf_champ() ?><input type="hidden" name="action" value="niv_appliquer">
+        <?php foreach ($niv_classes as $c): $lv = sec_lv2_de_serie((int) ($c['id_serie'] ?? 0)); ?>
+          <label class="d-flex align-items-center gap-1" style="cursor:pointer">
+            <input type="checkbox" name="classes[]" value="<?= (int) $c['id'] ?>" class="form-check-input m-0" checked>
+            <?= h($c['designation']) ?>
+            <?php if (in_array(0, $dans_modele, true)): ?>
+              <span class="badge" style="background:<?= $lv ? '#ede9fe' : '#fef3c7' ?>;color:<?= $lv ? '#5b21b6' : '#92400e' ?>;font-size:.6rem">
+                <?= $lv ? h((string) db_val("SELECT libelle FROM matiere WHERE id=?", [$lv])) : 'LV2 à choisir' ?>
+              </span>
+            <?php endif; ?>
+          </label>
+        <?php endforeach; ?>
+        <button class="btn btn-success btn-sm ms-auto" <?= $niv_modele ? '' : 'disabled' ?>><i class="bi bi-arrow-repeat me-1"></i>Tout resynchroniser</button>
+      </form>
+    <?php endif; ?>
+  </div>
+</div>
+
+<script>
+// Lignes « Ajouter au modèle » : champs actifs et obligatoires une fois cochés.
+(function () {
+  document.querySelectorAll('#form-niv .niv-cb').forEach(function (cb) {
+    cb.addEventListener('change', function () {
+      cb.closest('.niv-row').querySelectorAll('.niv-champ').forEach(function (s) { s.disabled = !cb.checked; s.classList.remove('is-invalid'); });
+      cb.closest('.niv-row').style.background = cb.checked ? '#eef2ff' : '';
+    });
+  });
+  var f = document.getElementById('form-niv');
+  if (f) f.addEventListener('submit', function (e) {
+    var cochees = f.querySelectorAll('.niv-cb:checked'), ko = 0;
+    cochees.forEach(function (cb) { cb.closest('.niv-row').querySelectorAll('.niv-champ').forEach(function (s) { if (!s.value) { s.classList.add('is-invalid'); ko++; } }); });
+    var msg = document.getElementById('niv-erreur'), t = !cochees.length ? 'Cochez au moins une matière.' : (ko ? 'Complétez les cases en rouge (coefficient, ordre, groupe).' : '');
+    if (t) { e.preventDefault(); msg.textContent = t; msg.classList.remove('d-none'); } else { msg.classList.add('d-none'); }
+  });
+})();
+</script>
+<?php endif; // niv_code ?>
 
 <?php elseif ($onglet === 'par_classe'): ?>
 <!-- ══════════════════════════════════════════════════
@@ -796,6 +1325,13 @@ function reinitForm() {
         if (edit) {
             champ(m, 'coef').value   = b.dataset.coef;
             champ(m, 'ordre').value  = b.dataset.ordre;
+            var lvBloc = champ(m, 'lv-bloc'), lv = champ(m, 'lv');
+            if (lvBloc && lv) {
+                var estLv = b.dataset.lv === '1';
+                lvBloc.classList.toggle('d-none', !estLv);
+                lv.disabled = !estLv;          // non envoyé pour une matière ordinaire
+                if (estLv) lv.value = b.dataset.mat;
+            }
             var sg = champ(m, 'groupe');
             sg.value = b.dataset.groupe;
             // Groupe actuel non valable pour la classe : absent de la liste -> « — Choisir — », à corriger.
@@ -952,8 +1488,11 @@ function reinitForm() {
     // Seules les matières de la section (Fr/An) du niveau de la classe
     // choisie sont proposables ici — une matière Fr ne doit pas apparaître
     // pour une classe anglophone et inversement.
+    // Une matière SANS section (catalogue du technique : presque toutes) est
+    // commune : proposée à toutes les sections (30/11/2026 — avant, la liste
+    // restait vide au technique, « tout est déjà affecté »).
     $all_matieres_section = array_values(array_filter(
-        $all_matieres, fn($m) => ($m['libelle_section'] ?? '') === $section
+        $all_matieres, fn($m) => ($m['libelle_section'] ?? '') === $section || trim((string) ($m['libelle_section'] ?? '')) === ''
     ));
   ?>
   <div class="col-xl-6 col-lg-6">
@@ -1184,7 +1723,8 @@ function reinitForm() {
                   <button type="button" class="btn btn-sm btn-light btn-edit-disc" style="padding:3px 5px;margin-right:20px"
                           title="Modifier"
                           data-mat="<?= (int) $d['id_mat'] ?>" data-groupe="<?= (int) $d['id_groupe'] ?>"
-                          data-coef="<?= (int) $d['coef'] ?>" data-ordre="<?= (int) $d['ordre'] ?>" data-nom="<?= h($d['mat_libelle']) ?>">
+                          data-coef="<?= (int) $d['coef'] ?>" data-ordre="<?= (int) $d['ordre'] ?>" data-nom="<?= h($d['mat_libelle']) ?>"
+                          data-lv="<?= stripos((string) $d['mat_libelle'], 'LVII') === 0 ? '1' : '' ?>">
                     <i class="bi bi-pencil" style="font-size:.7rem;color:#2563eb"></i>
                   </button>
                   <button type="button" class="btn btn-sm btn-light text-danger btn-del-disc" style="padding:3px 5px"
@@ -1394,6 +1934,16 @@ function reinitForm() {
           <div class="mb-3 p-2 rounded" style="background:#f8faff;border:1px solid #e0e7ff">
             <span style="font-size:.72rem;color:#6b7280;display:block">Matière</span>
             <span class="fw-bold" data-champ="nom" style="font-size:.88rem;color:#1e40af"></span>
+          </div>
+          <?php // Langue vivante II de la classe (30/11/2026) : visible seulement pour une matière « LVII - … ». ?>
+          <div class="mb-3 d-none" data-champ="lv-bloc">
+            <label class="form-label" style="font-size:.78rem"><i class="bi bi-translate me-1"></i>Langue vivante II</label>
+            <select name="id_mat_new" data-champ="lv" class="form-select form-select-sm" disabled>
+              <?php foreach (sec_matieres_lv2() as $id_lv => $lib_lv): ?>
+                <option value="<?= (int) $id_lv ?>"><?= h($lib_lv) ?></option>
+              <?php endforeach; ?>
+            </select>
+            <div class="form-text" style="font-size:.7rem">Refusé si des notes sont déjà saisies dans la langue actuelle cette année.</div>
           </div>
           <div class="row g-2">
             <div class="col-6">
@@ -1930,6 +2480,123 @@ document.addEventListener('input', function(e) {
 });
 
 </script>
+
+<?php elseif ($onglet === 'pp'): ?>
+<!-- ══════════════════════════════════════════════════
+     ONGLET — Professeurs principaux (affectation en masse)
+══════════════════════════════════════════════════ -->
+<div class="alert alert-light border py-2" style="font-size:.8rem">
+  <i class="bi bi-info-circle me-1"></i>
+  Choisissez la portée (tout l'établissement, un cycle, une section ou un niveau), puis le professeur principal de chaque classe.
+  Seuls les <strong>enseignants qui font cours dans la classe</strong> cette année sont proposés (classés du plus fort total de coefficients au plus faible).
+  <strong>Proposer automatiquement</strong> complète les classes sans professeur principal, sans toucher à celles qui en ont déjà un.
+</div>
+
+<form method="get" class="d-flex align-items-end gap-2 flex-wrap mb-3">
+  <input type="hidden" name="onglet" value="pp">
+  <div>
+    <label class="form-label mb-1" style="font-size:.72rem">Portée</label>
+    <select name="portee" class="form-select form-select-sm" onchange="this.form.val.value='';this.form.submit()">
+      <?php foreach (['tout' => "Tout l'établissement", 'cycle' => 'Par cycle', 'section' => 'Par section', 'niveau' => 'Par niveau'] as $k => $lib): ?>
+        <option value="<?= $k ?>" <?= $pp_portee === $k ? 'selected' : '' ?>><?= h($lib) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php if ($pp_portee !== 'tout'): ?>
+  <div style="min-width:200px">
+    <label class="form-label mb-1" style="font-size:.72rem"><?= ['cycle' => 'Cycle', 'section' => 'Section', 'niveau' => 'Niveau'][$pp_portee] ?></label>
+    <select name="val" class="form-select form-select-sm" onchange="this.form.submit()">
+      <option value="">— Choisir —</option>
+      <?php foreach ($pp_valeurs[$pp_portee] as $k => $lib): ?>
+        <option value="<?= h($k) ?>" <?= $pp_val === (string) $k ? 'selected' : '' ?>><?= h($lib) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+  <?php else: ?><input type="hidden" name="val" value=""><?php endif; ?>
+  <?php if ($pp_classes):
+    $nb_sans = count(array_filter($pp_classes, fn($c) => empty($pp_actuels[(int) $c['id']]))); ?>
+    <div class="ms-auto d-flex gap-2" style="font-size:.72rem">
+      <span class="badge" style="background:#eef2ff;color:#3730a3"><?= count($pp_classes) ?> classe(s)</span>
+      <span class="badge" style="background:<?= $nb_sans ? '#fef3c7' : '#dcfce7' ?>;color:<?= $nb_sans ? '#92400e' : '#166534' ?>"><?= $nb_sans ?> sans professeur principal</span>
+    </div>
+  <?php endif; ?>
+</form>
+
+<?php if ($pp_portee !== 'tout' && $pp_val === ''): ?>
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-person-check" style="font-size:2.5rem;display:block;opacity:.15;margin-bottom:.5rem"></i>
+    Choisissez <?= ['cycle' => 'un cycle', 'section' => 'une section', 'niveau' => 'un niveau'][$pp_portee] ?>.
+  </div>
+<?php elseif (!$pp_classes): ?>
+  <div class="text-center text-muted py-5">Aucune classe dans cette portée.</div>
+<?php else: ?>
+<form method="post" id="form-pp">
+  <?= csrf_champ() ?>
+  <input type="hidden" name="action" value="pp_enregistrer">
+  <div class="card">
+    <div class="table-responsive" style="max-height:560px;overflow-y:auto">
+      <table class="table table-sm table-hover align-middle mb-0" style="font-size:.8rem">
+        <thead style="position:sticky;top:0;background:#f8faff;z-index:1">
+          <tr><th>Classe</th><th>Niveau</th><th>Section</th><th style="width:42%">Professeur principal</th><th class="text-center" style="width:90px">État</th></tr>
+        </thead>
+        <tbody>
+        <?php $cyc_prec = null; foreach ($pp_classes as $c):
+          $id_c = (int) $c['id']; $act = (int) ($pp_actuels[$id_c] ?? 0); $cands = $pp_cands[$id_c] ?? []; ?>
+          <?php if ($pp_portee === 'tout' && $c['id_cycle'] !== $cyc_prec): $cyc_prec = $c['id_cycle']; ?>
+            <tr style="background:#e0e7ff"><td colspan="5" class="fw-bold text-uppercase" style="font-size:.7rem;color:#312e81"><i class="bi bi-diagram-3 me-1"></i><?= h($c['id_cycle'] ?: 'Sans cycle') ?></td></tr>
+          <?php endif; ?>
+          <tr>
+            <td class="fw-semibold"><?= h($c['designation']) ?></td>
+            <td class="text-muted"><?= h($c['libelle_niv'] ?? '') ?></td>
+            <td class="text-muted"><?= h($c['libelle_section'] ?? '') ?></td>
+            <td>
+              <?php if (!$cands && !$act): ?>
+                <span class="text-muted fst-italic" style="font-size:.74rem">Aucun enseignant affecté à cette classe (onglet « Affectation enseignants »)</span>
+              <?php else: ?>
+                <select name="pp[<?= $id_c ?>]" class="form-select form-select-sm pp-select" data-avant="<?= $act ?>" style="font-size:.78rem">
+                  <option value="0">— Aucun —</option>
+                  <?php foreach ($cands as $mat => $e): ?>
+                    <option value="<?= $mat ?>" <?= $mat === $act ? 'selected' : '' ?>><?= h($e['nom']) ?> — <?= (int) $e['nb_mat'] ?> matière(s), coef <?= (int) $e['coef'] ?></option>
+                  <?php endforeach; ?>
+                  <?php if ($act && !isset($cands[$act])): ?>
+                    <option value="<?= $act ?>" selected disabled>Actuel : ne fait plus cours dans la classe</option>
+                  <?php endif; ?>
+                </select>
+              <?php endif; ?>
+            </td>
+            <td class="text-center">
+              <?php if ($act): ?><span class="badge bg-success" style="font-size:.62rem">Affecté</span>
+              <?php else: ?><span class="badge bg-warning text-dark" style="font-size:.62rem">À choisir</span><?php endif; ?>
+            </td>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+    </div>
+    <div class="card-body py-2 border-top d-flex gap-2 flex-wrap align-items-center">
+      <button class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Enregistrer</button>
+      <span class="text-muted" id="pp-modifs" style="font-size:.74rem"></span>
+      <button type="submit" form="form-pp-auto" class="btn btn-outline-primary btn-sm ms-auto"
+              onclick="return confirm('Proposer automatiquement un professeur principal pour les classes qui n\'en ont pas (enseignant au plus fort total de coefficients) ?')">
+        <i class="bi bi-magic me-1"></i>Proposer automatiquement (classes sans professeur principal)
+      </button>
+    </div>
+  </div>
+</form>
+<form method="post" id="form-pp-auto" class="d-none"><?= csrf_champ() ?><input type="hidden" name="action" value="pp_auto"></form>
+<script>
+// Compteur de changements non enregistrés (Professeurs principaux).
+(function () {
+  var f = document.getElementById('form-pp'), info = document.getElementById('pp-modifs');
+  if (!f) return;
+  f.addEventListener('change', function () {
+    var n = 0;
+    f.querySelectorAll('.pp-select').forEach(function (s) { if (s.value !== s.dataset.avant) n++; });
+    info.textContent = n ? n + ' modification(s) à enregistrer' : '';
+  });
+})();
+</script>
+<?php endif; ?>
 
 <?php elseif ($onglet === 'traductions'): ?>
 <!-- ══════════════════════════════════════════════════

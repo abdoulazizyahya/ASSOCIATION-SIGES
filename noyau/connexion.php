@@ -132,6 +132,8 @@ if (function_exists('type_enseignement_courant')) {
     // téléphone pas encore connecté (contexte primaire par défaut) serait
     // renvoyé au tableau de bord avant d'atteindre la connexion.
     $_commun = in_array($_rel, ['compte/login.php', 'compte/logout.php', 'noyau/dashboard.php', 'compte/profil.php', 'compte/configurer_securite.php', 'compte/mot_de_passe_oublie.php', 'compte/questions_securite_reporter.php',
+                                'compte/localisation.php',   // réglage localisation de Mon compte (cookie seul, sans requête BD) — 30/11/2026
+                                'compte/langue.php',
                                 'primaire/pages/eleves/photos_seance.php', 'secondaire/commun/pages/eleves/photos_seance.php',
                                 // Vérification publique du certificat de scolarité (QR) : type-aware
                                 // — sans cela, un QR d'école secondaire tombait sur « En construction ».

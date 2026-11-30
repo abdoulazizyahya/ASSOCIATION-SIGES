@@ -576,6 +576,7 @@ foreach ($disciplines as $d) {
 
 // Grouper disciplines
 $grouped = [];
+$disciplines = sec_bulletin_regrouper($disciplines, (int) $id_classe);   // par groupe ou par catégorie (Paramètres, 30/11/2026)
 foreach ($disciplines as $d) $grouped[$d['groupe_lib']][] = $d;
 $ordre_g = ['ENSEIGNEMENT GÉNÉRAL', 'ENSEIGNEMENT PROFESSIONNEL', 'AUTRES ENSEIGNEMENTS'];
 $g_tries = [];
@@ -995,22 +996,22 @@ foreach ($eleves as $el) {
 
         // Total groupe
         $gm = $grp_coef > 0 ? $grp_pts / $grp_coef : null;
-        $pdf->SetFont('Arial', 'B', 6.5);
+        $pdf->SetFont('Arial', 'BI', 6.5);
         pdf_fill($pdf, 'ligne_total_groupe');
         $pdf->SetX($ml);
         $pdf->Cell($cD, $row_h, uc('TOTAL ' . strtoupper($glb)), 1, 0, 'L', true);
         $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->SetTextColor(0, 0, 180);
         $pdf->Cell($cTR, $row_h, $gm !== null ? $fmt($gm) : '', 1, 0, 'C', true);
         $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetFont('Arial', 'B', 6.5);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 6.5);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->Cell($cCF,  $row_h, (string)$grp_coef, 1, 0, 'C', true);
         $pdf->Cell($cNXC, $row_h, $grp_pts > 0 ? $fmt($grp_pts) : '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 6.5);
+        $pdf->SetFont('Arial', 'BI', 6.5);
         $pdf->Cell($cRG + $cMEN + $cMIN + $cMOY + $cMAX, $row_h, '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->Cell($cENS, $row_h, $lettre_grp($gm), 1, 1, 'C', true);
         $pdf->SetFillColor(255, 255, 255);
         $tot_pts_g += $grp_pts; $tot_coef_g += $grp_coef;
@@ -1019,16 +1020,16 @@ foreach ($eleves as $el) {
     // coefficients, points (somme des MxC) et moyenne de toutes les matières.
     if (count($tot_groupes) > 1) {
         $tg_moy = $tot_coef_g > 0 ? $tot_pts_g / $tot_coef_g : null;
-        $pdf->SetFont('Arial', 'B', 7);
-        $pdf->SetFillColor(214, 222, 240);
+        $pdf->SetFont('Arial', 'BI', 7);
+        pdf_fill($pdf, 'ligne_total_groupe');   // même fond que les totaux de groupe
         $pdf->SetX($ml);
         $pdf->Cell($cD, $row_h, uc(bt('TOTAL GÉNÉRAL', 'GENERAL TOTAL')), 1, 0, 'L', true);
         $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->SetTextColor(0, 0, 180);
         $pdf->Cell($cTR, $row_h, $tg_moy !== null ? $fmt($tg_moy) : '', 1, 0, 'C', true);
         $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'BI', 8);
         $pdf->Cell($cCF,  $row_h, (string) $tot_coef_g, 1, 0, 'C', true);
         $pdf->Cell($cNXC, $row_h, $tot_pts_g > 0 ? $fmt($tot_pts_g) : '', 1, 0, 'C', true);
         $pdf->Cell($cRG + $cMEN + $cMIN + $cMOY + $cMAX, $row_h, '', 1, 0, 'C', true);

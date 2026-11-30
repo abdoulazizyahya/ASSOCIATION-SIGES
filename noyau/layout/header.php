@@ -60,7 +60,8 @@ $role      = role_connecte();
 // Pédagogie ne s'affichent à un Agent financier que s'il est EN MÊME TEMPS
 // enseignant). N'affecte que l'affichage du menu — les pages elles-mêmes
 // gardent leurs propres exiger_role()/exiger_connexion().
-// Localisation obligatoire après connexion (31/10/2026) — voir audit_gps_exiger().
+// Localisation : obligatoire le 31/10/2026, facultative depuis le 30/11/2026 —
+// audit_gps_exiger() n'a plus d'effet (voir audit_gps_script(), pied de page).
 audit_gps_exiger(APP_URL . '/compte/logout.php');
 
 $roles_effectifs = [$role];

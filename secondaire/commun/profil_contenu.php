@@ -194,6 +194,8 @@ $rc = $role_colors[$compte['role'] ?? ''] ?? ['bg' => '#f3f4f6', 'txt' => '#3741
         <?php endforeach; endif; ?>
       </div>
     </div>
+
+    <?= localisation_reglage_html() /* Localisation facultative : activer / désactiver / réinitialiser (30/11/2026) */ ?>
   </div>
 </div>
 

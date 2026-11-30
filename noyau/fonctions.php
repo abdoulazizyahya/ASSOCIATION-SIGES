@@ -1430,118 +1430,346 @@ function post(string $key, string $default = ''): string {
 }
 
 // Jeton CSRF
-// Demande de position GPS juste après la connexion (bd/lib/audit.php,
-// audit_gps_enregistrer — 31/10/2026). Une seule fois par connexion : la
-// réponse (position, refus ou échec) libère l'attente côté serveur.
+// ── Localisation après connexion (bd/lib/audit.php, audit_gps_enregistrer) ──
+// 31/10/2026 : position GPS demandée à la connexion, d'abord OBLIGATOIRE.
+// 30/11/2026 : devenue FACULTATIVE (demande explicite) :
+//  - après connexion, petite carte « Autoriser / Plus tard » ;
+//  - « Plus tard » : plus jamais redemandé sur ce navigateur (cookie
+//    LOCALISATION_COOKIE = 'non', 5 ans) ; se réactive dans Mon compte
+//    (compte/profil.php, secondaire/commun/profil_contenu.php,
+//    association/securite.php) via localisation_reglage_html() ;
+//  - « Réinitialiser » (Mon compte) : redemande une position FRAÎCHE
+//    (maximumAge 0 — certains navigateurs resservaient une ancienne position
+//    en cache) et remplace celle de la connexion en cours.
+const LOCALISATION_COOKIE = 'siges_localisation';
+
+/** Localisation désactivée sur ce navigateur (« Plus tard » ou Mon compte) ? */
+function localisation_desactivee(): bool {
+    return ($_COOKIE[LOCALISATION_COOKIE] ?? '') === 'non';
+}
+/** Écrit (true = désactivée) ou efface (false = réactivée) la préférence du navigateur. */
+function localisation_definir_desactivee(bool $desactivee): void {
+    $opts = [
+        'expires'  => $desactivee ? time() + 5 * 365 * 86400 : time() - 3600,
+        'path'     => '/',
+        'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ];
+    if (!headers_sent()) setcookie(LOCALISATION_COOKIE, $desactivee ? 'non' : '', $opts);
+    if ($desactivee) $_COOKIE[LOCALISATION_COOKIE] = 'non'; else unset($_COOKIE[LOCALISATION_COOKIE]);
+}
+
+// Demande facultative, une fois par connexion (pied de page). Rien si
+// « Plus tard » a été choisi sur ce navigateur. Position déjà autorisée par
+// le navigateur : prise sans rien afficher ; refusée : rien n'est affiché
+// (réactivation depuis Mon compte) ; sinon carte « Autoriser / Plus tard ».
 function audit_gps_script(): string {
     $g = $_SESSION['audit_gps'] ?? null;
     if (!is_array($g) || empty($g['jeton'])) return '';
+    if (localisation_desactivee()) { unset($_SESSION['audit_gps']); return ''; }
     $url = APP_URL . '/noyau/ajax/geo_position.php';
     return '<script>(function(){var u=' . json_encode($url) . ',t=' . json_encode($g['jeton']) . ';'
-         . 'function env(d){d.jeton=t;d.facultatif=1;var f=new FormData();for(var k in d)f.append(k,d[k]);'
+         . 'function env(d){d.jeton=t;var f=new FormData();for(var k in d)f.append(k,d[k]);'
          . 'fetch(u,{method:"POST",body:f,credentials:"same-origin"}).catch(function(){});}'
          . 'if(!navigator.geolocation||!window.isSecureContext){env({refus:"indisponible"});return;}'
-         . 'navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0)});},'
-         . 'function(e){env({refus:e&&e.code===1?"refus":"echec"});},{enableHighAccuracy:true,timeout:20000,maximumAge:600000});})();</script>';
+         . 'function pos(){navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0)});},'
+         . 'function(e){env({refus:e&&e.code===1?"refus":"echec"});},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}'
+         . 'function carte(){var c=document.createElement("div");c.setAttribute("role","dialog");c.setAttribute("aria-label","Localisation");'
+         . 'c.style.cssText="position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:#fff;border:1px solid #dbe2ef;border-radius:14px;box-shadow:0 10px 30px rgba(15,26,58,.25);padding:14px 16px;font:13px/1.45 system-ui,sans-serif;color:#1e2a3a";'
+         . 'c.innerHTML=\'<div style="display:flex;gap:10px;align-items:flex-start"><div style="font-size:22px;color:#c9a227;line-height:1">&#9873;</div><div>'
+         . '<div style="font-weight:700;margin-bottom:2px">Partager votre position ?</div>'
+         . '<div style="color:#6b7280;font-size:12px">Facultatif. Elle sert uniquement au journal des connexions (sécurité du compte). Vous pourrez changer ce choix dans Mon compte.</div>'
+         . '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" data-r="oui" class="btn btn-primary btn-sm">Autoriser</button>'
+         . '<button type="button" data-r="non" class="btn btn-light btn-sm border">Plus tard</button></div></div></div>\';'
+         . 'c.addEventListener("click",function(e){var b=e.target.closest("button[data-r]");if(!b)return;c.remove();'
+         . 'if(b.getAttribute("data-r")==="oui")pos();else env({plus_tard:1});});document.body.appendChild(c);}'
+         . 'if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:"geolocation"}).then(function(s){'
+         . 'if(s.state==="granted")pos();else if(s.state==="denied")env({refus:"refus"});else carte();}).catch(carte);}else{carte();}'
+         . '})();</script>';
 }
 
-// Position OBLIGATOIRE (demande du 31/10/2026) : tant que le navigateur n'a
-// pas transmis sa position pour la connexion en cours, aucune page ne
-// s'ouvre — écran de blocage avec instructions. Un navigateur ne donne
-// JAMAIS la position sans l'accord de la personne : on ne peut qu'empêcher
-// d'utiliser l'application sans cet accord.
-// Exceptions (sinon blocage définitif possible) :
-//  - comptes propriétaires (école ou association) : jamais bloqués ;
-//  - page en HTTP hors localhost (WAMP ouvert par l'IP du réseau local) :
-//    les navigateurs y désactivent la géolocalisation ;
-//  - appareil sans localisation possible (pas de GPS/Wi-Fi, service coupé) :
-//    accès rendu après 3 essais infructueux, la ligne garde la localisation IP.
-function audit_gps_contexte_sur(): bool {
-    if (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') return true;
-    if (strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https') return true;
-    $hote = strtolower(explode(':', (string) ($_SERVER['HTTP_HOST'] ?? ''))[0]);
-    return in_array($hote, ['localhost', '127.0.0.1', '[::1]'], true) || str_ends_with($hote, '.localhost');
-}
-
+// Ancien écran de blocage « Localisation obligatoire » (31/10/2026) :
+// supprimé le 30/11/2026, la localisation est facultative. Fonction gardée
+// sans effet pour les appels existants (noyau/layout/header.php,
+// association/_layout.php).
 function audit_gps_exiger(string $url_deconnexion): void {
-    $g = $_SESSION['audit_gps'] ?? null;
-    if (!is_array($g) || empty($g['jeton'])) return;
-    $exempt = !empty($_SESSION['user']['compte_systeme'])
-        || (function_exists('est_proprietaire_ecole') && est_proprietaire_ecole())
-        || (function_exists('est_proprietaire_association') && est_proprietaire_association());
-    if ($exempt || !audit_gps_contexte_sur()) return;   // demande facultative (audit_gps_script, pied de page)
-    if (isset($_GET['partiel']) || strtolower($_SERVER['HTTP_X_REQUESTED_WITH'] ?? '') === 'xmlhttprequest') {
-        http_response_code(403);
-        exit('Localisation requise : rechargez la page.');
-    }
-    $url = APP_URL . '/noyau/ajax/geo_position.php';
-    http_response_code(200);
-    header('Cache-Control: no-store');
-    ?><!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Localisation requise</title>
-<link rel="stylesheet" href="<?= APP_URL ?>/assets/vendor/bootstrap/css/bootstrap.min.css">
-<link rel="stylesheet" href="<?= APP_URL ?>/assets/vendor/bootstrap-icons/bootstrap-icons.min.css">
-<style>body{background:#0f1a3a;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif}
-.carte{background:#fff;border-radius:16px;padding:2rem 1.6rem;max-width:460px;width:92%;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.35)}
-.ic{font-size:3rem;color:#c9a227}</style></head>
-<body><div class="carte">
-  <div class="ic"><i class="bi bi-geo-alt-fill"></i></div>
-  <h4 class="mt-2">Localisation obligatoire</h4>
-  <p class="text-muted mb-3" id="msg">Pour accéder à l'application, autorisez votre position lorsque le navigateur vous la demande.</p>
-  <div id="attente" class="mb-3"><div class="spinner-border spinner-border-sm text-primary me-2"></div>Demande de la position…</div>
-  <div id="aide" class="text-start small d-none mb-3">
-    <strong>Pour autoriser la position :</strong>
-    <ul class="mb-0 ps-3">
-      <li>Cliquez sur l'icône <i class="bi bi-sliders"></i> ou <i class="bi bi-lock"></i> à gauche de l'adresse du site, puis mettez <em>Position</em> sur <em>Autoriser</em>.</li>
-      <li>Sur téléphone : activez aussi la <em>Localisation</em> du téléphone (paramètres rapides).</li>
-      <li>Sur ordinateur Windows : <em>Paramètres → Confidentialité et sécurité → Localisation</em> : activez <em>Services de localisation</em> et l'accès pour les applications de bureau, et allumez le <em>Wi-Fi</em> (même sans vous y connecter) — sans cela, la position n'est qu'une estimation à ± 50 km.</li>
-      <li>Puis appuyez sur « Réessayer ».</li>
-    </ul>
+}
+
+/**
+ * Bloc « Localisation » de Mon compte (30/11/2026) : état sur ce navigateur,
+ * activer / désactiver la demande à la connexion, et « Réinitialiser » —
+ * redemande une position fraîche au navigateur (sans cache) et l'enregistre
+ * sur la connexion en cours. Rendu en carte Bootstrap (école et association).
+ */
+function localisation_reglage_html(): string {
+    $desact  = localisation_desactivee();
+    $retour  = (string) ($_SERVER['REQUEST_URI'] ?? '');
+    $act     = APP_URL . '/compte/localisation.php';
+    $geo     = APP_URL . '/noyau/ajax/geo_position.php';
+    $csrf    = csrf_generer();
+    ob_start(); ?>
+<div class="card mt-3" id="carte-localisation">
+  <div class="card-header py-2 d-flex align-items-center gap-2" style="background:#f8faff">
+    <i class="bi bi-geo-alt text-primary"></i>
+    <span class="fw-semibold" style="font-size:.82rem">Localisation</span>
+    <span class="ms-auto badge <?= $desact ? 'bg-secondary' : 'bg-success' ?>" id="loc-badge-pref" style="font-size:.65rem">
+      <?= $desact ? 'Désactivée sur ce navigateur' : 'Demandée à la connexion' ?>
+    </span>
   </div>
-  <button type="button" class="btn btn-primary btn-sm d-none" id="reessayer" onclick="demander()"><i class="bi bi-arrow-repeat me-1"></i>Réessayer</button>
-  <a href="<?= h($url_deconnexion) ?>" class="btn btn-outline-secondary btn-sm ms-1">Se déconnecter</a>
+  <div class="card-body" style="font-size:.78rem">
+    <p class="text-muted mb-2">
+      Facultative. Votre position est seulement notée dans le journal des connexions (sécurité du compte).
+      Ce réglage vaut pour <strong>ce navigateur</strong>.
+    </p>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+      <form method="post" action="<?= h($act) ?>" class="m-0" id="loc-form-pref">
+        <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
+        <input type="hidden" name="retour" value="<?= h($retour) ?>">
+        <input type="hidden" name="action" value="<?= $desact ? 'activer' : 'desactiver' ?>">
+        <button class="btn btn-sm <?= $desact ? 'btn-primary' : 'btn-outline-secondary' ?>">
+          <i class="bi bi-<?= $desact ? 'toggle-on' : 'toggle-off' ?> me-1"></i>
+          <?= $desact ? 'Réactiver la demande à la connexion' : 'Ne plus me demander' ?>
+        </button>
+      </form>
+      <button type="button" class="btn btn-sm btn-outline-primary" id="loc-reinit">
+        <i class="bi bi-arrow-clockwise me-1"></i>Réinitialiser ma position
+      </button>
+      <span class="text-muted" id="loc-etat-nav" style="font-size:.72rem"></span>
+    </div>
+    <div id="loc-resultat" class="mt-2 d-none"></div>
+    <details class="mt-2">
+      <summary class="text-primary" style="cursor:pointer;font-size:.74rem">Le navigateur garde une ancienne position ou a mémorisé un refus ?</summary>
+      <ul class="mb-0 mt-1 ps-3 text-muted" style="font-size:.74rem">
+        <li>Cliquez sur l'icône <i class="bi bi-lock"></i> ou <i class="bi bi-sliders"></i> à gauche de l'adresse du site, puis
+          <em>Réinitialiser les autorisations</em> (Chrome / Edge) ou retirez l'autorisation <em>Position</em> (Firefox), puis rechargez la page.</li>
+        <li>Téléphone : activez la <em>Localisation</em> de l'appareil. Ordinateur Windows : <em>Paramètres → Confidentialité et sécurité →
+          Localisation</em> et allumez le <em>Wi-Fi</em>, sinon la position n'est qu'une estimation à ± 50 km.</li>
+        <li>Ensuite, cliquez sur « Réinitialiser ma position ».</li>
+      </ul>
+    </details>
+  </div>
+</div>
+<!-- Confirmation « Réinitialiser ma position » (30/11/2026). Contenu adapté à
+     ce que le navigateur a retenu : position refusée -> marche à suivre pour
+     lever le blocage (un site ne peut PAS effacer lui-même un refus mémorisé
+     par le navigateur), statut mis à jour en direct, reprise automatique dès
+     que le blocage est levé ; sinon simple confirmation. -->
+<div class="modal fade" id="modalLocReinit" tabindex="-1" aria-labelledby="modalLocReinitTitre">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header py-2" style="background:#f8faff">
+        <h6 class="modal-title fw-bold d-flex align-items-center gap-2" id="modalLocReinitTitre" style="font-size:.9rem">
+          <i class="bi bi-geo-alt text-primary"></i><span data-loc="titre">Réinitialiser ma position</span>
+        </h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Fermer"></button>
+      </div>
+      <div class="modal-body" style="font-size:.82rem">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <span class="text-muted">Statut du navigateur :</span>
+          <span class="badge" data-loc="statut">—</span>
+        </div>
+        <div data-loc="corps-ok">
+          Une nouvelle position va être demandée au navigateur (sans utiliser son cache). Elle remplacera celle enregistrée
+          pour votre connexion en cours, et la demande à la connexion sera réactivée.
+          <div class="text-muted mt-2" data-loc="note-prompt" style="font-size:.76rem">
+            <i class="bi bi-info-circle me-1"></i>Le navigateur va vous demander l'autorisation : choisissez <em>Autoriser</em>.
+          </div>
+        </div>
+        <div data-loc="corps-refus" class="d-none">
+          <div class="alert alert-warning py-2 px-2 mb-2" style="font-size:.78rem">
+            <i class="bi bi-shield-exclamation me-1"></i>Le navigateur a <strong>mémorisé un refus</strong> pour ce site : tant qu'il n'est pas levé,
+            il ne demandera plus rien. Seul vous pouvez le lever, dans le navigateur :
+          </div>
+          <ol class="ps-3 mb-2" data-loc="etapes" style="font-size:.78rem"></ol>
+          <div class="text-muted" style="font-size:.74rem">
+            <i class="bi bi-arrow-repeat me-1"></i>Dès que le statut passe à « demandera l'autorisation » ou « autorisée », la demande repart toute seule.
+            Sinon, cliquez sur « Vérifier à nouveau ».
+          </div>
+        </div>
+        <?php // Le site est autorisé dans le navigateur, mais l'APPAREIL bloque la position
+              // (Windows : services de localisation coupés / applis de bureau interdites) :
+              // Chrome renvoie alors la même erreur qu'un refus (« User denied Geolocation »). ?>
+        <div data-loc="corps-systeme" class="d-none">
+          <div class="alert alert-warning py-2 px-2 mb-2" style="font-size:.78rem">
+            <i class="bi bi-pc-display me-1"></i>Votre navigateur <strong>autorise</strong> bien ce site, mais <strong>l'appareil</strong>
+            ne lui donne pas la position : la localisation est coupée au niveau du système.
+          </div>
+          <ol class="ps-3 mb-2" data-loc="etapes-systeme" style="font-size:.78rem"></ol>
+          <div class="text-muted" style="font-size:.74rem">Puis cliquez sur « Réessayer ».</div>
+        </div>
+      </div>
+      <div class="modal-footer py-2">
+        <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Annuler</button>
+        <button type="button" class="btn btn-outline-primary btn-sm d-none" data-loc="verifier"><i class="bi bi-arrow-repeat me-1"></i>Vérifier à nouveau</button>
+        <button type="button" class="btn btn-primary btn-sm" data-loc="confirmer"><i class="bi bi-check-lg me-1"></i>Confirmer</button>
+      </div>
+    </div>
+  </div>
 </div>
 <script>
-var U = <?= json_encode($url) ?>, T = <?= json_encode($g['jeton']) ?>;
-function envoyer(d, suite) {
-  d.jeton = T; var f = new FormData(); for (var k in d) f.append(k, d[k]);
-  fetch(U, {method: 'POST', body: f, credentials: 'same-origin'}).then(function (r) { return r.json(); })
-    .then(function (j) { suite(j); }).catch(function () { suite({}); });
-}
-function echec(texte) {
-  document.getElementById('attente').classList.add('d-none');
-  document.getElementById('msg').textContent = texte;
-  document.getElementById('aide').classList.remove('d-none');
-  document.getElementById('reessayer').classList.remove('d-none');
-}
-function demander() {
-  document.getElementById('attente').classList.remove('d-none');
-  document.getElementById('reessayer').classList.add('d-none');
-  if (!navigator.geolocation) { envoyer({refus: 'echec'}, function (j) { if (j.libre) location.reload(); else echec("Ce navigateur ne fournit pas la position."); }); return; }
-  navigator.geolocation.getCurrentPosition(function (p) {
-    envoyer({lat: p.coords.latitude, lon: p.coords.longitude, precision: Math.round(p.coords.accuracy || 0)},
-            function (j) {
-              if (j.libre) { location.reload(); return; }
-              var km = Math.round((p.coords.accuracy || 0) / 1000);
-              echec(j.imprecis
-                ? "Position trop imprécise (± " + km + " km) : l'appareil n'a donné qu'une estimation d'après l'adresse internet. Activez la localisation de l'appareil puis réessayez."
-                : "La position n'a pas pu être enregistrée. Réessayez.");
-            });
-  }, function (e) {
-    var refus = e && e.code === 1;
-    envoyer({refus: refus ? 'refus' : 'echec'}, function (j) {
-      if (j.libre) { location.reload(); return; }
-      echec(refus ? "Vous avez refusé la localisation : l'accès à l'application reste bloqué tant qu'elle n'est pas autorisée."
-                  : "Votre position n'a pas pu être déterminée. Activez la localisation de l'appareil puis réessayez.");
+(function () {
+  var btn = document.getElementById('loc-reinit'), res = document.getElementById('loc-resultat'), nav = document.getElementById('loc-etat-nav');
+  var modalEl = document.getElementById('modalLocReinit');
+  var U = <?= json_encode($geo) ?>, C = <?= json_encode($csrf) ?>;
+  var etats = {granted: 'position autorisée', denied: 'position refusée', prompt: 'demandera l\'autorisation'};
+  var couleurs = {granted: 'bg-success', denied: 'bg-danger', prompt: 'bg-secondary'};
+  var perm = null, etat = '';   // PermissionStatus et dernier état connu
+  function q(n) { return modalEl.querySelector('[data-loc="' + n + '"]'); }
+
+  // Étapes pour lever un refus, selon le navigateur.
+  (function () {
+    var ua = navigator.userAgent, e;
+    if (/Firefox\//.test(ua)) e = ["Cliquez sur l'icône <i class='bi bi-sliders'></i> ou <i class='bi bi-lock'></i> à gauche de l'adresse.",
+      "Dans <em>Permissions</em>, cliquez sur la croix à côté de <em>Accéder à votre position</em> (bloqué).", "Revenez ici : la demande repartira."];
+    else if (/Safari\//.test(ua) && !/Chrome|Chromium|Edg\//.test(ua)) e = ["Menu <em>Safari → Réglages pour ce site web</em> (iPhone : <em>aA</em> dans la barre d'adresse).",
+      "Mettez <em>Position</em> sur <em>Demander</em>.", "Revenez ici et cliquez sur « Vérifier à nouveau »."];
+    else e = ["Cliquez sur l'icône <i class='bi bi-sliders'></i> ou <i class='bi bi-lock'></i> à gauche de l'adresse du site.",
+      "Mettez <em>Position</em> sur <em>Autoriser</em>, ou cliquez sur <em>Réinitialiser les autorisations</em>.",
+      "Revenez ici : la demande repartira (sinon « Vérifier à nouveau »)."];
+    e.push("Téléphone : la <em>Localisation</em> de l'appareil doit aussi être activée.");
+    q('etapes').innerHTML = '<li>' + e.join('</li><li>') + '</li>';
+    // Étapes « appareil » selon le système.
+    var s;
+    if (/Windows/.test(ua)) s = ["Ouvrez <em>Paramètres Windows → Confidentialité et sécurité → Localisation</em> (ou tapez « localisation » dans le menu Démarrer).",
+      "Activez <em>Services de localisation</em>.", "Activez aussi <em>Autoriser les applications à accéder à votre position</em> et, plus bas, <em>Autoriser les applications de bureau à accéder à votre position</em> (Chrome en fait partie).",
+      "Allumez le <em>Wi-Fi</em> (même sans vous connecter) : sans lui, la position n'est qu'une estimation à ± 50 km.",
+      "Si besoin, fermez complètement Chrome puis rouvrez-le."];
+    else if (/Mac OS X|Macintosh/.test(ua) && !/Mobile/.test(ua)) s = ["Menu Pomme → <em>Réglages Système → Confidentialité et sécurité → Service de localisation</em>.",
+      "Activez le service, puis cochez votre navigateur (Chrome, Safari…) dans la liste.", "Fermez puis rouvrez le navigateur si besoin."];
+    else if (/Android/.test(ua)) s = ["Activez la <em>Localisation</em> du téléphone (paramètres rapides).",
+      "<em>Paramètres → Applications → Chrome → Autorisations → Position</em> : <em>Autoriser</em>."];
+    else if (/iPhone|iPad/.test(ua)) s = ["<em>Réglages → Confidentialité et sécurité → Service de localisation</em> : activé.",
+      "Dans la même liste, ouvrez votre navigateur et choisissez <em>Lorsque l'app est active</em>."];
+    else s = ["Activez la localisation dans les réglages de votre appareil et autorisez-y votre navigateur."];
+    q('etapes-systeme').innerHTML = '<li>' + s.join('</li><li>') + '</li>';
+  })();
+  // Vrai après un « refus » alors que le navigateur dit « autorisée » : c'est
+  // l'appareil qui bloque. Levé dès qu'une position est obtenue.
+  var bloqueSysteme = false;
+
+  // Affiche l'état partout (carte + fenêtre) et adapte la fenêtre.
+  function majEtat(s) {
+    var avant = etat; etat = s || '';
+    var systeme = bloqueSysteme && etat !== 'denied';   // navigateur OK, appareil bloque
+    nav.textContent = systeme ? 'Navigateur : site autorisé — localisation de l\'appareil désactivée'
+                              : (etats[etat] ? 'Navigateur : ' + etats[etat] : '');
+    var b = q('statut');
+    b.className = 'badge ' + (systeme ? 'bg-warning text-dark' : (couleurs[etat] || 'bg-light text-dark border'));
+    b.textContent = systeme ? 'site autorisé, appareil bloqué' : (etats[etat] || 'inconnu');
+    var refus = etat === 'denied';
+    q('titre').textContent = refus ? 'Position bloquée par le navigateur'
+                           : (systeme ? 'Localisation désactivée sur l\'appareil' : 'Réinitialiser ma position');
+    q('corps-ok').classList.toggle('d-none', refus || systeme);
+    q('corps-refus').classList.toggle('d-none', !refus);
+    q('corps-systeme').classList.toggle('d-none', !systeme);
+    q('note-prompt').classList.toggle('d-none', etat !== 'prompt');
+    q('confirmer').classList.toggle('d-none', refus || systeme);
+    q('verifier').classList.toggle('d-none', !(refus || systeme));
+    q('verifier').innerHTML = systeme ? '<i class="bi bi-arrow-repeat me-1"></i>Réessayer' : '<i class="bi bi-arrow-repeat me-1"></i>Vérifier à nouveau';
+    // Blocage levé pendant que la fenêtre est ouverte : on enchaîne directement.
+    if (avant === 'denied' && !refus && etat && modalEl.classList.contains('show')) lancer();
+  }
+  function lireEtat() {
+    if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve('');
+    return navigator.permissions.query({name: 'geolocation'}).then(function (s) {
+      if (perm !== s) { perm = s; s.onchange = function () { majEtat(s.state); }; }
+      majEtat(s.state);
+      return s.state;
+    }).catch(function () { return ''; });
+  }
+  lireEtat();
+  // Certains navigateurs ne signalent pas le changement : relecture au retour sur l'onglet.
+  window.addEventListener('focus', lireEtat);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) lireEtat(); });
+
+  function afficher(ok, texte) {
+    res.className = 'mt-2 alert py-1 px-2 mb-0 ' + (ok ? 'alert-success' : 'alert-warning');
+    res.style.fontSize = '.76rem';
+    res.textContent = texte;
+  }
+  function fenetre() {
+    if (modalEl.parentNode !== document.body) document.body.appendChild(modalEl);   // jamais sous le fond assombri
+    return bootstrap.Modal.getOrCreateInstance(modalEl);
+  }
+
+  btn.addEventListener('click', function () {
+    if (!navigator.geolocation || !window.isSecureContext) { afficher(false, "Ce navigateur (ou cette adresse non sécurisée) ne permet pas la localisation."); return; }
+    lireEtat().then(function () { fenetre().show(); });
+  });
+  q('confirmer').addEventListener('click', lancer);
+  q('verifier').addEventListener('click', function () {
+    if (bloqueSysteme && etat !== 'denied') { lancer(); return; }   // appareil : on retente directement
+    var b = q('verifier'); b.disabled = true;
+    lireEtat().then(function (s) {
+      b.disabled = false;
+      if (s === 'denied') { q('statut').animate && q('statut').animate([{transform: 'scale(1.15)'}, {transform: 'scale(1)'}], 300); }
+      else if (!s) lancer();   // navigateur sans API Permissions : on tente directement
     });
-  }, {enableHighAccuracy: true, timeout: 20000, maximumAge: 600000});
-}
-demander();
+  });
+
+  function lancer() {
+    fenetre().hide();
+    btn.disabled = true; afficher(true, 'Demande d\'une nouvelle position…');
+    navigator.geolocation.getCurrentPosition(function (p) {
+      var f = new FormData();
+      f.append('mode', 'actualiser'); f.append('csrf', C);
+      f.append('lat', p.coords.latitude); f.append('lon', p.coords.longitude);
+      f.append('precision', Math.round(p.coords.accuracy || 0));
+      fetch(U, {method: 'POST', body: f, credentials: 'same-origin'}).then(function (r) { return r.json(); }).then(function (j) {
+        btn.disabled = false;
+        var prec = Math.round(p.coords.accuracy || 0);
+        var txt = 'Nouvelle position obtenue (précision ± ' + (prec >= 1000 ? Math.round(prec / 1000) + ' km' : prec + ' m') + ')';
+        if (j.ok) txt += (j.ville ? ' — ' + j.ville : '') + ', enregistrée pour cette connexion. La demande à la connexion est réactivée.';
+        else txt += j.sans_ligne ? ' ; pas de connexion en cours à mettre à jour (déconnectez-vous puis reconnectez-vous).' : ', mais elle n\'a pas pu être enregistrée.';
+        if (prec > 5000) txt += ' Précision faible : activez la localisation de l\'appareil / le Wi-Fi.';
+        afficher(!!j.ok && prec <= 5000, txt);
+        bloqueSysteme = false;
+        reactivee();
+        lireEtat();
+      }).catch(function () { btn.disabled = false; afficher(false, "Erreur réseau : réessayez."); });
+    }, function (e) {
+      btn.disabled = false;
+      if (e && e.code === 1) {
+        // « Refus » : soit le navigateur bloque le site (état denied), soit le
+        // site est autorisé mais l'appareil coupe la localisation (état granted
+        // + même erreur — cas de Chrome sous Windows). La fenêtre se rouvre
+        // avec la bonne marche à suivre.
+        lireEtat().then(function (s) {
+          if (s === 'granted') {
+            bloqueSysteme = true;
+            afficher(false, "Le site est autorisé dans le navigateur, mais la localisation de l'appareil est désactivée : suivez les étapes de la fenêtre.");
+            majEtat('granted');
+          } else {
+            afficher(false, "Le navigateur refuse la position : suivez les étapes de la fenêtre pour lever le blocage.");
+            majEtat('denied');
+          }
+          fenetre().show();
+        });
+      } else {
+        afficher(false, "La position n'a pas pu être déterminée : activez la localisation de l'appareil puis réessayez.");
+        lireEtat();
+      }
+    }, {enableHighAccuracy: true, timeout: 20000, maximumAge: 0});
+  }
+
+  // Après une réinitialisation réussie, la demande à la connexion est
+  // réactivée côté serveur : la carte le reflète sans recharger la page.
+  function reactivee() {
+    var badge = document.getElementById('loc-badge-pref');
+    if (badge) { badge.className = 'ms-auto badge bg-success'; badge.textContent = 'Demandée à la connexion'; }
+    var f = document.getElementById('loc-form-pref');
+    if (f) {
+      f.querySelector('input[name="action"]').value = 'desactiver';
+      var b = f.querySelector('button');
+      b.className = 'btn btn-sm btn-outline-secondary';
+      b.innerHTML = '<i class="bi bi-toggle-off me-1"></i>Ne plus me demander';
+    }
+  }
+})();
 </script>
-</body></html>
 <?php
-    exit;
+    return (string) ob_get_clean();
 }
 
 function csrf_generer(): string {
@@ -1791,14 +2019,432 @@ function sec_classe_est_2nd_cycle(int $id_classe): bool {
     return (bool) preg_match('/^\s*(2|second)/iu', (string) ($c['id_cycle'] ?? ''));
 }
 function sec_groupes_classe(int $id_classe): array {
-    $tous = db_all("SELECT * FROM groupe ORDER BY " . sec_tri_groupes());
     $section = (string) db_val("SELECT libelle_section FROM classe WHERE id = ?", [$id_classe]);
+    return sec_groupes_section_cycle($section, sec_classe_est_2nd_cycle($id_classe));
+}
+/** Même filtre pour un niveau (onglet « Matières par niveau ») — 30/11/2026. */
+function sec_niveau_est_2nd_cycle(string $code_niveau): bool {
+    if (in_array($code_niveau, ['2nde', '1ere', 'Tle'], true)) return true;
+    return (bool) preg_match('/^\s*(2|second)/iu', (string) db_val("SELECT id_cycle FROM niveau WHERE code_niveau = ?", [$code_niveau]));
+}
+function sec_groupes_niveau(string $code_niveau, string $section): array {
+    return sec_groupes_section_cycle($section, sec_niveau_est_2nd_cycle($code_niveau));
+}
+function sec_groupes_section_cycle(string $section, bool $deuxieme): array {
+    $tous = db_all("SELECT * FROM groupe ORDER BY " . sec_tri_groupes());
     $sect = $section !== '' ? array_values(array_filter($tous, fn($g) => ($g['id_section'] ?? '') === $section)) : $tous;
     if (!$sect) $sect = $tous;
     if (est_technique()) return $sect;
-    $deuxieme = sec_classe_est_2nd_cycle($id_classe);
     $f = array_values(array_filter($sect, fn($g) => sec_groupe_est_numerote((string) $g['libelle_groupe_comp']) === $deuxieme));
     return $f ?: $sect;
+}
+
+// ── Regroupement des matières sur les bulletins (30/11/2026) ──────────
+// Deux modes, au choix par cycle (Paramètres → Modèle de bulletin, table
+// bulletin_regroupement) :
+//  - 'groupe'    : par groupe de matières (1er / 2e / 3e GROUPE…) — l'existant ;
+//  - 'categorie' : MATIÈRES LITTÉRAIRES / MATIÈRES SCIENTIFIQUES / AUTRES
+//    MATIÈRES (libellés FR / EN), selon la catégorie de chaque matière
+//    (matiere.categorie, réglable dans le Catalogue ; vide = devinée d'après
+//    le nom, sec_categorie_auto()).
+// Les 8 bulletins par matière (général + technique) appellent
+// sec_bulletin_regrouper() juste avant de grouper sur « groupe_lib » : en mode
+// catégorie, ce libellé est remplacé par celui de la catégorie et les
+// matières sont réordonnées catégorie par catégorie (ordre interne gardé).
+const SEC_CATEGORIES = [
+    'LITTERAIRE'   => ['MATIÈRES LITTÉRAIRES', 'Literary subjects'],
+    'SCIENTIFIQUE' => ['MATIÈRES SCIENTIFIQUES', 'Scientific subjects'],
+    'AUTRE'        => ['AUTRES MATIÈRES', 'Other subjects'],
+];
+
+/** Colonne matiere.categorie + table bulletin_regroupement (créées si absentes, comme la migration v39). */
+function sec_regroupement_dispo(): bool {
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    try {
+        global $link;
+        if (!db_colonne_existe('matiere', 'categorie')) {
+            mysqli_query($link, "ALTER TABLE `matiere` ADD COLUMN `categorie` varchar(20) DEFAULT NULL");
+        }
+        if (!db_colonne_existe('bulletin_regroupement', 'mode')) {
+            mysqli_query($link, "CREATE TABLE IF NOT EXISTS `bulletin_regroupement` (
+                `id_cycle` varchar(50) NOT NULL,
+                `mode` varchar(20) NOT NULL DEFAULT 'groupe',
+                PRIMARY KEY (`id_cycle`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        }
+        return $ok = true;
+    } catch (\Throwable $e) {
+        return $ok = false;
+    }
+}
+
+/** Catégorie devinée d'après le nom (FR ou EN) — utilisée tant que l'école n'a rien choisi. */
+function sec_categorie_auto(string $libelle): string {
+    $l = mb_strtoupper(sans_accents($libelle), 'UTF-8');
+    $sci = ['MATH', 'PHYSI', 'CHIMI', 'CHEMIS', 'SVT', 'BIOLOG', 'SCIENCE', 'INFORMATIQ', 'COMPUTER', 'PCT', 'GEOLOG',
+            'TECHNOLOG', 'ELECTR', 'MECANIQ', 'MECHANIC', 'DESSIN TECHN', 'TECHNICAL DRAW', 'STATISTI'];
+    $aut = ['EPS', 'SPORT', 'PHYSICAL EDUCATION', 'TRAVAIL MANUEL', 'MANUAL', 'ARTISTIQ', 'ART AND', 'ARTS ', 'MUSIQ', 'MUSIC',
+            'ESF', 'HOME ECONOMIC', 'ECONOMIE SOCIALE', 'CONDUITE', 'RELIGI'];
+    foreach ($aut as $k) if (str_contains($l, $k)) return 'AUTRE';
+    foreach ($sci as $k) if (str_contains($l, $k)) return 'SCIENTIFIQUE';
+    $lit = ['LITT', 'LITERAT', 'LANGUE', 'LANGUAGE', 'FRANCAIS', 'FRENCH', 'ANGLAIS', 'ENGLISH', 'LVII', 'ALLEMAND', 'ESPAGNOL',
+            'ARABE', 'CHINOIS', 'ITALIEN', 'GERMAN', 'SPANISH', 'PHILO', 'LOGIC', 'HISTOIRE', 'HISTORY', 'GEOGRAPH', 'CITOYEN',
+            'CITIZEN', 'ECM', 'LATIN', 'GREC', 'GREEK', 'CULTURE', 'LETTRES', 'ECONOMI'];
+    foreach ($lit as $k) if (str_contains($l, $k)) return 'LITTERAIRE';
+    return 'AUTRE';
+}
+
+/** Mode de regroupement des bulletins d'une classe ('groupe' par défaut). */
+function sec_bulletin_regroupement(int $id_classe): string {
+    static $cache = [];
+    if (!array_key_exists($id_classe, $cache)) {
+        $cache[$id_classe] = 'groupe';
+        // Technique : toujours par groupe (Enseignement général / professionnel / autres).
+        if (!est_technique() && sec_regroupement_dispo()) {
+            $m = db_val("SELECT r.mode FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau
+                          JOIN bulletin_regroupement r ON r.id_cycle = n.id_cycle COLLATE utf8mb4_unicode_ci WHERE c.id = ?", [$id_classe]);
+            if ($m === 'categorie') $cache[$id_classe] = 'categorie';
+        }
+    }
+    return $cache[$id_classe];
+}
+
+/** Libellé bulletin d'une catégorie (« FR / EN », ordre inversé sur un bulletin anglophone). */
+function sec_categorie_libelle(string $cat): string {
+    [$fr, $en] = SEC_CATEGORIES[$cat] ?? SEC_CATEGORIES['AUTRE'];
+    return (function_exists('bulletin_en') && bulletin_en()) ? "$en / $fr" : "$fr / $en";
+}
+
+/**
+ * Disciplines d'un bulletin, prêtes à être groupées sur « groupe_lib » :
+ * inchangées en mode 'groupe' ; en mode 'categorie', groupe_lib = libellé de
+ * la catégorie de la matière, et lignes réordonnées (littéraires,
+ * scientifiques, autres), l'ordre d'origine restant celui de chaque catégorie.
+ */
+function sec_bulletin_regrouper(array $disciplines, int $id_classe): array {
+    if (!$disciplines || sec_bulletin_regroupement($id_classe) !== 'categorie') return $disciplines;
+    $ids = array_values(array_unique(array_map(fn($d) => (int) $d['id_mat'], $disciplines)));
+    $cats = [];
+    foreach (db_all("SELECT id, libelle, categorie FROM matiere WHERE id IN (" . implode(',', $ids) . ")") as $m) {
+        $c = (string) ($m['categorie'] ?? '');
+        $cats[(int) $m['id']] = isset(SEC_CATEGORIES[$c]) ? $c : sec_categorie_auto((string) $m['libelle']);
+    }
+    $rang = array_flip(array_keys(SEC_CATEGORIES));
+    foreach ($disciplines as $i => &$d) {
+        $c = $cats[(int) $d['id_mat']] ?? 'AUTRE';
+        $d['groupe_lib'] = sec_categorie_libelle($c);
+        $d['_tri'] = [$rang[$c], $i];
+    }
+    unset($d);
+    usort($disciplines, fn($a, $b) => $a['_tri'] <=> $b['_tri']);
+    foreach ($disciplines as &$d) unset($d['_tri']);
+    unset($d);
+    return $disciplines;
+}
+
+// ── Langue vivante II et modèles de matières par niveau (30/11/2026) ──
+// Les classes littéraires portent leur LV2 comme série (« 2nde A4 ALL » :
+// série « Allemand ») ; les matières LV2 du catalogue s'appellent
+// « LVII - ALLEMAND », « LVII - ESPAGNOL »… Le modèle d'un niveau se règle
+// pour la série « A4 » (ligne générique « LANGUE VIVANTE II », id_mat = 0) et
+// chaque classe reçoit SA langue (sec_appliquer_modele_niveau()), modifiable
+// ensuite dans « Affectation par classe » (sec_remplacer_matiere_classe()).
+
+/** Matières LV2 actives du catalogue : [id => libellé]. */
+function sec_matieres_lv2(): array {
+    return array_column(db_all("SELECT id, libelle FROM matiere WHERE actif = 1 AND libelle LIKE 'LVII%' ORDER BY libelle"), 'libelle', 'id');
+}
+function sec_est_lv2(int $id_mat): bool {
+    return $id_mat > 0 && stripos((string) db_val("SELECT libelle FROM matiere WHERE id = ?", [$id_mat]), 'LVII') === 0;
+}
+/** Matière LV2 d'une série-langue (« Allemand » -> id de « LVII - ALLEMAND »), 0 sinon. */
+function sec_lv2_de_serie(int $id_serie): int {
+    static $cache = [];
+    if ($id_serie <= 0) return 0;
+    if (!array_key_exists($id_serie, $cache)) {
+        $lib = mb_strtoupper(sans_accents(trim((string) db_val("SELECT libelle FROM serie WHERE id = ?", [$id_serie]))), 'UTF-8');
+        $cache[$id_serie] = 0;
+        if ($lib !== '') {
+            foreach (sec_matieres_lv2() as $id => $l) {
+                $langue = mb_strtoupper(sans_accents(trim(preg_replace('/^LVII\s*-?\s*/iu', '', $l))), 'UTF-8');
+                if ($langue === $lib) { $cache[$id_serie] = (int) $id; break; }
+            }
+        }
+    }
+    return $cache[$id_serie];
+}
+/** Série du MODÈLE d'une classe : une série-langue (Allemand…) relève du modèle « A4 ». */
+function sec_serie_modele(int $id_serie): int {
+    if ($id_serie > 0 && sec_lv2_de_serie($id_serie)) {
+        $a4 = (int) db_val("SELECT id FROM serie WHERE libelle IN ('A4','A') ORDER BY libelle = 'A4' DESC LIMIT 1");
+        if ($a4) return $a4;
+    }
+    return max(0, $id_serie);
+}
+/** Séries proposées pour un modèle (hors séries-langues, regroupées sous A4). */
+function sec_series_modeles(): array {
+    return array_values(array_filter(db_all("SELECT id, libelle FROM serie ORDER BY libelle"), fn($s) => !sec_lv2_de_serie((int) $s['id'])));
+}
+
+/**
+ * Remplace la matière $ancien par $nouveau dans une classe : affectation
+ * (même groupe, coef, ordre), séries, enseignants, emploi du temps.
+ * Refusé si des notes de l'année en cours existent déjà pour $ancien dans
+ * cette classe (elles seraient perdues). Retour : true ou message d'erreur.
+ */
+function sec_remplacer_matiere_classe(int $id_classe, int $ancien, int $nouveau) {
+    if ($ancien === $nouveau) return true;
+    if (!$id_classe || !$ancien || !$nouveau) return 'Paramètres incomplets.';
+    if (db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses = ? AND id_mat = ?", [$id_classe, $nouveau])) {
+        return 'Cette matière est déjà affectée à la classe.';
+    }
+    $annee = get_annee_active();
+    $id_annee = (int) ($annee['id'] ?? 0);
+    $nb_notes = (int) db_val(
+        "SELECT COUNT(*) FROM note n
+           JOIN inscription i ON i.id_eleve = n.id_eleve AND i.id_classe = ? AND i.id_annee = ?
+           JOIN sequence s ON s.id = n.id_seq JOIN trimestre t ON t.id = s.id_trim AND t.id_annee = i.id_annee
+          WHERE n.id_matiere = ?", [$id_classe, $id_annee, $ancien]);
+    if ($nb_notes) return "$nb_notes note(s) déjà saisie(s) dans cette matière pour cette classe : changement refusé pour ne pas les perdre.";
+    db_exec("UPDATE discipline SET id_mat = ? WHERE IDClasses = ? AND id_mat = ?", [$nouveau, $id_classe, $ancien]);
+    if (db_colonne_existe('discipline_serie', 'id_serie')) db_exec("DELETE FROM discipline_serie WHERE IDClasses = ? AND id_mat = ?", [$id_classe, $ancien]);
+    db_exec("UPDATE IGNORE dispenser SET id_mat = ? WHERE IDClasses = ? AND id_mat = ?", [$nouveau, $id_classe, $ancien]);
+    if (function_exists('sec_periodes_dispo') && sec_periodes_dispo()) {
+        db_exec("UPDATE IGNORE dispenser_periode SET id_mat = ? WHERE IDClasses = ? AND id_mat = ?", [$nouveau, $id_classe, $ancien]);
+    }
+    if (db_colonne_existe('edt_service', 'id_mat')) {
+        db_exec("UPDATE edt_service SET id_mat = ? WHERE id_classe = ? AND id_mat = ?", [$nouveau, $id_classe, $ancien]);
+        db_exec("UPDATE edt_seance SET id_mat = ? WHERE id_classe = ? AND id_mat = ?", [$nouveau, $id_classe, $ancien]);
+    }
+    return true;
+}
+
+/**
+ * Table des modèles (migration secondaire v39) : créée ici si elle manque,
+ * pour que l'onglet « Matières par niveau » marche sans attendre la
+ * migration (même DDL que bd/secondaire/migration_v39.sql). Clé : niveau +
+ * série (général) ou filière (technique) + section + matière.
+ */
+function sec_modeles_niveau_dispo(): bool {
+    static $ok = null;
+    if ($ok !== null) return $ok;
+    if (db_colonne_existe('discipline_niveau', 'id_filiere')) return $ok = true;
+    try {
+        global $link;
+        mysqli_query($link, "CREATE TABLE IF NOT EXISTS `discipline_niveau` (
+            `code_niveau` varchar(25) NOT NULL,
+            `id_serie` int unsigned NOT NULL DEFAULT 0,
+            `id_filiere` varchar(30) NOT NULL DEFAULT '',
+            `libelle_section` varchar(50) NOT NULL DEFAULT 'Fr',
+            `id_mat` int unsigned NOT NULL,
+            `id_groupe` int NOT NULL,
+            `coef` int NOT NULL DEFAULT 1,
+            `ordre` int NOT NULL DEFAULT 1,
+            PRIMARY KEY (`code_niveau`, `id_serie`, `id_filiere`, `libelle_section`, `id_mat`),
+            KEY `idx_discniv_mat` (`id_mat`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        return $ok = true;
+    } catch (\Throwable $e) {
+        return $ok = false;
+    }
+}
+
+/**
+ * Classes non archivées concernées par un modèle : même niveau et section,
+ * et même filière (technique) ou même série de modèle (général : les
+ * séries-langues relèvent de A4, voir sec_serie_modele()).
+ */
+function sec_classes_du_modele(string $code_niveau, int $id_serie, string $section, string $id_filiere = ''): array {
+    $classes = db_all("SELECT id, designation, id_serie, id_filiere FROM classe WHERE archivee = 0 AND code_niveau = ? AND COALESCE(libelle_section,'') = ? ORDER BY ordre, designation",
+                      [$code_niveau, $section]);
+    if (est_technique()) return array_values(array_filter($classes, fn($c) => (string) ($c['id_filiere'] ?? '') === $id_filiere));
+    return array_values(array_filter($classes, fn($c) => sec_serie_modele((int) ($c['id_serie'] ?? 0)) === $id_serie));
+}
+
+/**
+ * Applique un modèle niveau + série aux classes données (« compléter et
+ * mettre à jour ») : chaque matière du modèle est ajoutée à la classe ou y
+ * prend le coefficient, l'ordre et le groupe du modèle ; RIEN n'est retiré
+ * (une matière en plus dans la classe y reste, ses notes aussi). Ligne
+ * générique LV2 (id_mat 0) : la LV2 de la série de la classe ; classe sans
+ * série-langue : ses LV2 déjà présentes sont mises à jour, sinon à choisir.
+ * Retour : [id_classe => ['classe', 'ajout', 'maj', 'lv2_a_choisir', 'hors_modele' => [libellés]]].
+ */
+function sec_appliquer_modele_niveau(string $code_niveau, int $id_serie, string $section, array $ids_classes, string $id_filiere = '', ?int $seul_id_mat = null): array {
+    $modele = db_all("SELECT * FROM discipline_niveau WHERE code_niveau = ? AND id_serie = ? AND id_filiere = ? AND libelle_section = ? ORDER BY ordre",
+                     [$code_niveau, $id_serie, $id_filiere, $section]);
+    // Propagation d'UNE ligne modifiée (ajout / modification dans le modèle) :
+    // les autres matières des classes ne sont pas touchées.
+    if ($seul_id_mat !== null) $modele = array_values(array_filter($modele, fn($m) => (int) $m['id_mat'] === $seul_id_mat));
+    $ok_ids = array_map('intval', array_column(sec_classes_du_modele($code_niveau, $id_serie, $section, $id_filiere), 'id'));
+    $rapport = [];
+    foreach (array_map('intval', $ids_classes) as $id_classe) {
+        if (!in_array($id_classe, $ok_ids, true)) continue;
+        $cl = db_one("SELECT id, designation, id_serie FROM classe WHERE id = ?", [$id_classe]);
+        $r = ['classe' => $cl['designation'], 'ajout' => 0, 'maj' => 0, 'lv2_a_choisir' => false, 'hors_modele' => []];
+        $presentes = array_column(db_all("SELECT id_mat, id_groupe FROM discipline WHERE IDClasses = ?", [$id_classe]), 'id_groupe', 'id_mat');
+        $vues = [];
+        foreach ($modele as $m) {
+            $cibles = [(int) $m['id_mat']];
+            if ((int) $m['id_mat'] === 0) {
+                $lv = sec_lv2_de_serie((int) ($cl['id_serie'] ?? 0));
+                if ($lv) $cibles = [$lv];
+                else {
+                    $cibles = array_values(array_filter(array_keys($presentes), fn($id) => sec_est_lv2((int) $id)));
+                    if (!$cibles) { $r['lv2_a_choisir'] = true; continue; }
+                }
+            }
+            foreach ($cibles as $id_mat) {
+                $id_mat = (int) $id_mat;
+                $vues[$id_mat] = true;
+                if (array_key_exists($id_mat, $presentes)) {
+                    db_exec("UPDATE discipline SET id_groupe = ?, coef = ?, ordre = ? WHERE IDClasses = ? AND id_mat = ?",
+                            [(int) $m['id_groupe'], (int) $m['coef'], (string) (int) $m['ordre'], $id_classe, $id_mat]);
+                    $r['maj']++;
+                } else {
+                    db_exec("INSERT IGNORE INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
+                            [$id_mat, $id_classe, (int) $m['id_groupe'], (int) $m['coef'], (string) (int) $m['ordre']]);
+                    $r['ajout']++;
+                }
+            }
+        }
+        if ($seul_id_mat === null) {
+            foreach (array_keys($presentes) as $id_mat) {
+                if (!isset($vues[(int) $id_mat])) $r['hors_modele'][] = (string) db_val("SELECT libelle FROM matiere WHERE id = ?", [(int) $id_mat]);
+            }
+        }
+        sec_renumeroter_disciplines($id_classe);
+        $rapport[$id_classe] = $r;
+    }
+    return $rapport;
+}
+
+/**
+ * Retire une matière d'une classe (affectation, séries, enseignants), comme
+ * « Retirer » dans Affectation par classe — refusé si des notes de l'année
+ * en cours existent pour cette matière dans la classe. true ou message.
+ */
+function sec_retirer_matiere_classe(int $id_classe, int $id_mat) {
+    $annee = get_annee_active();
+    $nb_notes = (int) db_val(
+        "SELECT COUNT(*) FROM note n
+           JOIN inscription i ON i.id_eleve = n.id_eleve AND i.id_classe = ? AND i.id_annee = ?
+           JOIN sequence s ON s.id = n.id_seq JOIN trimestre t ON t.id = s.id_trim AND t.id_annee = i.id_annee
+          WHERE n.id_matiere = ?", [$id_classe, (int) ($annee['id'] ?? 0), $id_mat]);
+    if ($nb_notes) return "$nb_notes note(s) déjà saisie(s)";
+    db_exec("DELETE FROM discipline WHERE IDClasses = ? AND id_mat = ?", [$id_classe, $id_mat]);
+    if (db_colonne_existe('discipline_serie', 'id_serie')) db_exec("DELETE FROM discipline_serie WHERE IDClasses = ? AND id_mat = ?", [$id_classe, $id_mat]);
+    $val_annee = (string) ($annee['val_annee'] ?? '');
+    db_exec("DELETE FROM dispenser WHERE IDClasses = ? AND id_mat = ? AND val_annee = ?", [$id_classe, $id_mat, $val_annee]);
+    if (function_exists('sec_periodes_dispo') && sec_periodes_dispo()) {
+        db_exec("DELETE FROM dispenser_periode WHERE IDClasses = ? AND id_mat = ? AND val_annee = ?", [$id_classe, $id_mat, $val_annee]);
+    }
+    sec_renumeroter_disciplines($id_classe);
+    return true;
+}
+
+/**
+ * Retire une ligne du modèle ET la matière correspondante de toutes les
+ * classes du modèle (ligne LV2 générique : la LV2 de chaque classe). Une
+ * classe où des notes existent déjà la garde. Retour : [nb classes
+ * modifiées, [« classe : motif »…]].
+ */
+function sec_modele_retirer_ligne(string $code_niveau, int $id_serie, string $section, string $id_filiere, int $id_mat): array {
+    $faites = 0; $gardees = [];
+    foreach (sec_classes_du_modele($code_niveau, $id_serie, $section, $id_filiere) as $c) {
+        $id_classe = (int) $c['id'];
+        $cibles = [$id_mat];
+        if ($id_mat === 0) {
+            $lv = sec_lv2_de_serie((int) ($c['id_serie'] ?? 0));
+            $cibles = $lv ? [$lv] : array_map('intval', array_filter(
+                array_column(db_all("SELECT id_mat FROM discipline WHERE IDClasses = ?", [$id_classe]), 'id_mat'),
+                fn($id) => sec_est_lv2((int) $id)));
+        }
+        foreach ($cibles as $cible) {
+            if (!db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses = ? AND id_mat = ?", [$id_classe, $cible])) continue;
+            $res = sec_retirer_matiere_classe($id_classe, (int) $cible);
+            if ($res === true) $faites++; else $gardees[] = $c['designation'] . ' : ' . $res;
+        }
+    }
+    db_exec("DELETE FROM discipline_niveau WHERE code_niveau = ? AND id_serie = ? AND id_filiere = ? AND libelle_section = ? AND id_mat = ?",
+            [$code_niveau, $id_serie, $id_filiere, $section, $id_mat]);
+    return [$faites, $gardees];
+}
+
+/**
+ * Crée les modèles qui manquent à partir des classes existantes (30/11/2026) :
+ * pour chaque niveau + série (général) ou filière (technique) + section
+ * ayant des classes, si le modèle est vide, il reprend la configuration de
+ * la classe la plus complète du groupe (LV2 -> ligne générique). Ne touche
+ * jamais un modèle déjà rempli. Retour : nombre de modèles créés.
+ */
+function sec_modeles_generer_manquants(): int {
+    if (!sec_modeles_niveau_dispo()) return 0;
+    $tech = est_technique();
+    $groupes = [];
+    foreach (db_all("SELECT c.id, c.code_niveau, COALESCE(c.libelle_section,'') AS sec, c.id_serie, COALESCE(c.id_filiere,'') AS fil,
+                            (SELECT COUNT(*) FROM discipline d WHERE d.IDClasses = c.id) AS nb
+                       FROM classe c WHERE c.archivee = 0 AND c.code_niveau IS NOT NULL ORDER BY c.id") as $c) {
+        if (!(int) $c['nb']) continue;
+        $serie = $tech ? 0 : sec_serie_modele((int) ($c['id_serie'] ?? 0));
+        $fil   = $tech ? (string) $c['fil'] : '';
+        if ($tech && $fil === '') continue;
+        $k = $c['code_niveau'] . '|' . $serie . '|' . $fil . '|' . $c['sec'];
+        if (!isset($groupes[$k]) || (int) $c['nb'] > $groupes[$k]['nb']) {
+            $groupes[$k] = ['niv' => $c['code_niveau'], 'serie' => $serie, 'fil' => $fil, 'sec' => $c['sec'], 'id' => (int) $c['id'], 'nb' => (int) $c['nb']];
+        }
+    }
+    $crees = 0;
+    foreach ($groupes as $g) {
+        $existe = db_val("SELECT COUNT(*) FROM discipline_niveau WHERE code_niveau = ? AND id_serie = ? AND id_filiere = ? AND libelle_section = ?",
+                         [$g['niv'], $g['serie'], $g['fil'], $g['sec']]);
+        if ($existe) continue;
+        [$nb] = sec_modele_charger($g['niv'], $g['serie'], $g['sec'], 'classe', $g['id'], $g['fil']);
+        if ($nb) $crees++;
+    }
+    return $crees;
+}
+
+/**
+ * Remplit le modèle niveau + série depuis le programme officiel
+ * (bd/secondaire/reference_programme_2nd_cycle.php) ou depuis une classe.
+ * Remplace le modèle existant. Retour : [nb lignes, [matières introuvables]].
+ */
+function sec_modele_charger(string $code_niveau, int $id_serie, string $section, string $source, int $id_classe_src = 0, string $id_filiere = ''): array {
+    $lignes = []; $manquantes = [];
+    $groupes = sec_groupes_niveau($code_niveau, $section);
+    $grp_par_rang = [];
+    foreach ($groupes as $g) {
+        if (preg_match('/^\s*(\d+)/', (string) $g['libelle_groupe_comp'], $mm)) $grp_par_rang[(int) $mm[1]] = (int) $g['id_groupe_comp'];
+    }
+    $grp_defaut = (int) ($groupes[0]['id_groupe_comp'] ?? 0);
+    if ($source === 'officiel') {
+        $f = __DIR__ . '/../bd/secondaire/reference_programme_2nd_cycle.php';
+        $prog = is_file($f) ? (require $f) : [];
+        $serie = (string) db_val("SELECT libelle FROM serie WHERE id = ?", [$id_serie]);
+        if ($serie === 'A') $serie = 'A4';
+        $mats = array_column(db_all("SELECT id, libelle FROM matiere WHERE actif = 1 AND COALESCE(libelle_section,'') = ?", [$section]), 'id', 'libelle');
+        foreach ($prog[$code_niveau][$serie] ?? [] as $lib => [$coef, $ordre, $grp]) {
+            $id_mat = $lib === 'LVII' ? 0 : (int) ($mats[$lib] ?? 0);
+            if ($lib !== 'LVII' && !$id_mat) { $manquantes[] = $lib; continue; }
+            $lignes[$id_mat] = [$id_mat, $grp_par_rang[$grp] ?? $grp_defaut, (int) $coef, (int) $ordre];
+        }
+    } elseif ($source === 'classe' && $id_classe_src) {
+        foreach (db_all("SELECT d.id_mat, d.id_groupe, d.coef, d.ordre FROM discipline d WHERE d.IDClasses = ? ORDER BY d.ordre + 0", [$id_classe_src]) as $d) {
+            $id_mat = (!est_technique() && sec_est_lv2((int) $d['id_mat'])) ? 0 : (int) $d['id_mat'];   // général : la LV2 de la classe devient la ligne générique
+            if (isset($lignes[$id_mat])) continue;
+            $lignes[$id_mat] = [$id_mat, (int) $d['id_groupe'], (int) $d['coef'], (int) $d['ordre']];
+        }
+    }
+    if ($lignes) {
+        db_exec("DELETE FROM discipline_niveau WHERE code_niveau = ? AND id_serie = ? AND id_filiere = ? AND libelle_section = ?", [$code_niveau, $id_serie, $id_filiere, $section]);
+        foreach ($lignes as [$id_mat, $id_groupe, $coef, $ordre]) {
+            db_exec("INSERT INTO discipline_niveau (code_niveau, id_serie, id_filiere, libelle_section, id_mat, id_groupe, coef, ordre) VALUES (?,?,?,?,?,?,?,?)",
+                    [$code_niveau, $id_serie, $id_filiere, $section, $id_mat, $id_groupe, $coef, $ordre]);
+        }
+    }
+    return [count($lignes), $manquantes];
 }
 
 /**
@@ -2151,6 +2797,10 @@ function couleur_pdf(string $cle): array {
     // « entete_tableau_classe » (bulletins de classe, technique) n'existe dans aucune
     // table : même couleur que l'en-tête du bulletin individuel.
     if ($cle === 'entete_tableau_classe') return couleur_pdf('entete_tableau_individuel');
+    // Lignes « TOTAL 1er / 2e / 3e GROUPE » et « TOTAL GÉNÉRAL » des bulletins
+    // par matière (30/11/2026) : même fond bleu-gris pour toutes, pour les
+    // distinguer des lignes de matières (blanches) — avant : blanc par défaut.
+    if ($cle === 'ligne_total_groupe') return [214, 222, 240];
     $d = (function_exists('type_enseignement_courant') && type_enseignement_courant() === 'secondaire' ? pdf_couleurs_defaut_secondaire() : [])[$cle] ?? null;
     return $d ? [(int) $d['r'], (int) $d['g'], (int) $d['b']] : [255, 255, 255];
 }
@@ -5535,7 +6185,7 @@ function secondaire_auto_matieres_2nd_cycle(int $id_classe, string $code_niveau)
     $liste = $prog[$code_niveau][$serie] ?? [];
     $premier = (int) db_val("SELECT id_groupe_comp FROM groupe WHERE id_section = ? ORDER BY id_groupe_comp LIMIT 1", [$section])
             ?: (int) db_val("SELECT id_groupe_comp FROM groupe ORDER BY id_groupe_comp LIMIT 1");
-    $noms = $section === 'An' ? [1 => '1st GROUP', 2 => '2nd GROUP'] : [1 => '1er GROUPE', 2 => '2e GROUPE'];
+    $noms = $section === 'An' ? [1 => '1st GROUP', 2 => '2nd GROUP', 3 => '3rd GROUP'] : [1 => '1er GROUPE', 2 => '2e GROUPE', 3 => '3e GROUPE'];
     $groupes = [];
     foreach ($noms as $k => $lib) {
         $groupes[$k] = (int) db_val("SELECT id_groupe_comp FROM groupe WHERE libelle_groupe_comp = ? AND id_section = ? LIMIT 1", [$lib, $section]) ?: $premier;
