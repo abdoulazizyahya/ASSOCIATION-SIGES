@@ -494,19 +494,35 @@ if ($onglet === 'pp') {
           ORDER BY n.id_cycle, n.ordre_niveau, c.libelle_section, c.ordre, c.designation", $par) : [];
     $ids_pp = array_map('intval', array_column($pp_classes, 'id'));
 
-    // Candidats : enseignants de chaque classe cette année, du plus fort total de coefficients au plus faible.
+    // Candidats : enseignants de chaque classe cette année, avec la ou les
+    // matières qu'ils y enseignent (libellé affiché), du plus fort total de
+    // coefficients au plus faible (tri seulement, le coefficient n'est pas affiché).
     foreach (db_all(
         "SELECT disp.IDClasses AS id_classe, e.matricule_ens, TRIM(CONCAT(e.nom_ens, ' ', COALESCE(e.prenom_ens, ''))) AS nom,
-                COUNT(*) AS nb_mat, COALESCE(SUM(d.coef), 0) AS coef
+                GROUP_CONCAT(CASE WHEN CHAR_LENGTH(m.libelle) > 20 AND COALESCE(m.code, '') <> '' THEN m.code ELSE m.libelle END
+                             ORDER BY d.coef DESC, m.libelle SEPARATOR '||') AS matieres,
+                COALESCE(SUM(d.coef), 0) AS coef
            FROM dispenser disp
            JOIN enseignant e ON e.matricule_ens = disp.matricule_ens
+           JOIN matiere m ON m.id = disp.id_mat
            LEFT JOIN discipline d ON d.IDClasses = disp.IDClasses AND d.id_mat = disp.id_mat
           WHERE disp.val_annee = ?
           GROUP BY disp.IDClasses, e.matricule_ens, e.nom_ens, e.prenom_ens
-          ORDER BY coef DESC, nb_mat DESC, nom", [$val_annee]) as $r) {
+          ORDER BY coef DESC, nom", [$val_annee]) as $r) {
+        // Une seule matière affichée : la principale (plus fort coefficient),
+        // abrégée si son nom est long (code court ci-dessus, sinon coupée).
+        $principale = trim(explode('||', (string) $r['matieres'])[0]);
+        if (mb_strlen($principale) > 22) $principale = rtrim(mb_substr($principale, 0, 20)) . '…';
+        $r['matiere'] = $principale;
         $pp_cands[(int) $r['id_classe']][(int) $r['matricule_ens']] = $r;
     }
     $pp_actuels = array_map('intval', array_column(db_all("SELECT IDClasses, matricule_ens FROM enseignat_principal WHERE val_annee = ?", [$val_annee]), 'matricule_ens', 'IDClasses'));
+    // Un enseignant n'est professeur principal que d'UNE classe : ceux déjà
+    // PP d'une classe HORS de la portée affichée ne sont pas proposés ici.
+    $pp_ailleurs = [];   // [matricule => classe]
+    foreach ($pp_actuels as $id_c => $mat) {
+        if ($mat && !in_array((int) $id_c, $ids_pp, true)) $pp_ailleurs[$mat] = (int) $id_c;
+    }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verifier();
@@ -519,22 +535,32 @@ if ($onglet === 'pp') {
                 $a_poser[$id_c] = $mat;
             }
         } elseif ($action === 'pp_auto') {
+            $pris = array_flip(array_filter($pp_actuels));   // déjà PP quelque part
             foreach ($ids_pp as $id_c) {
                 if (!empty($pp_actuels[$id_c]) || empty($pp_cands[$id_c])) continue;
-                $a_poser[$id_c] = (int) array_key_first($pp_cands[$id_c]);
+                foreach (array_keys($pp_cands[$id_c]) as $mat) {   // le mieux classé encore libre
+                    if (isset($pris[$mat])) continue;
+                    $a_poser[$id_c] = (int) $mat; $pris[$mat] = true; break;
+                }
             }
         }
-        $n = 0; $refus = [];
+        // Une seule classe par enseignant : état final (actuels + changements)
+        // vérifié avant d'écrire quoi que ce soit.
+        $final = array_replace($pp_actuels, $a_poser);
+        $compte = array_count_values(array_filter($final));
+        $n = 0; $refus = []; $doublons = [];
         $noms_cl = array_column($pp_classes, 'designation', 'id');
         foreach ($a_poser as $id_c => $mat) {
             if ($mat && !isset($pp_cands[$id_c][$mat])) { $refus[] = $noms_cl[$id_c] ?? "classe $id_c"; continue; }   // doit enseigner dans la classe
+            if ($mat && ($compte[$mat] ?? 0) > 1) { $doublons[] = $noms_cl[$id_c] ?? "classe $id_c"; continue; }   // déjà PP d'une autre classe
             db_exec("DELETE FROM enseignat_principal WHERE IDClasses=? AND val_annee=?", [$id_c, $val_annee]);
             if ($mat) db_exec("INSERT INTO enseignat_principal (matricule_ens, IDClasses, val_annee) VALUES (?,?,?)", [$mat, $id_c, $val_annee]);
             $n++;
         }
-        flash_set($refus ? 'erreur' : 'succes',
+        flash_set(($refus || $doublons) ? 'erreur' : 'succes',
             ($n ? "$n professeur(s) principal(aux) enregistré(s)." : ($action === 'pp_auto' ? 'Aucune classe sans professeur principal à compléter.' : 'Aucune modification.'))
-            . ($refus ? ' Refusé (l\'enseignant ne fait pas cours dans la classe) : ' . implode(', ', $refus) . '.' : ''));
+            . ($refus ? ' Refusé (l\'enseignant ne fait pas cours dans la classe) : ' . implode(', ', $refus) . '.' : '')
+            . ($doublons ? ' Refusé (enseignant déjà professeur principal d\'une autre classe) : ' . implode(', ', $doublons) . '.' : ''));
         rediriger($url_pp);
     }
 }
@@ -2488,7 +2514,8 @@ document.addEventListener('input', function(e) {
 <div class="alert alert-light border py-2" style="font-size:.8rem">
   <i class="bi bi-info-circle me-1"></i>
   Choisissez la portée (tout l'établissement, un cycle, une section ou un niveau), puis le professeur principal de chaque classe.
-  Seuls les <strong>enseignants qui font cours dans la classe</strong> cette année sont proposés (classés du plus fort total de coefficients au plus faible).
+  Seuls les <strong>enseignants qui font cours dans la classe</strong> cette année sont proposés, avec leur matière principale dans la classe.
+  Un enseignant n'est professeur principal que d'<strong>une seule classe</strong> : dès qu'il est choisi, il disparaît des autres listes.
   <strong>Proposer automatiquement</strong> complète les classes sans professeur principal, sans toucher à celles qui en ont déjà un.
 </div>
 
@@ -2555,8 +2582,9 @@ document.addEventListener('input', function(e) {
               <?php else: ?>
                 <select name="pp[<?= $id_c ?>]" class="form-select form-select-sm pp-select" data-avant="<?= $act ?>" style="font-size:.78rem">
                   <option value="0">— Aucun —</option>
-                  <?php foreach ($cands as $mat => $e): ?>
-                    <option value="<?= $mat ?>" <?= $mat === $act ? 'selected' : '' ?>><?= h($e['nom']) ?> — <?= (int) $e['nb_mat'] ?> matière(s), coef <?= (int) $e['coef'] ?></option>
+                  <?php foreach ($cands as $mat => $e):
+                    if (isset($pp_ailleurs[$mat]) && $mat !== $act) continue;   // déjà PP d'une classe hors portée ?>
+                    <option value="<?= $mat ?>" <?= $mat === $act ? 'selected' : '' ?>><?= h($e['nom']) ?> — <?= h($e['matiere']) ?></option>
                   <?php endforeach; ?>
                   <?php if ($act && !isset($cands[$act])): ?>
                     <option value="<?= $act ?>" selected disabled>Actuel : ne fait plus cours dans la classe</option>
@@ -2585,13 +2613,31 @@ document.addEventListener('input', function(e) {
 </form>
 <form method="post" id="form-pp-auto" class="d-none"><?= csrf_champ() ?><input type="hidden" name="action" value="pp_auto"></form>
 <script>
-// Compteur de changements non enregistrés (Professeurs principaux).
+// Professeurs principaux : un enseignant choisi pour une classe disparaît des
+// listes des autres classes (il réapparaît si on le retire) + compteur de
+// changements non enregistrés.
 (function () {
   var f = document.getElementById('form-pp'), info = document.getElementById('pp-modifs');
   if (!f) return;
+  var selects = f.querySelectorAll('.pp-select');
+  function majListes() {
+    var pris = {};
+    selects.forEach(function (s) { if (s.value !== '0') pris[s.value] = s; });
+    selects.forEach(function (s) {
+      for (var i = 0; i < s.options.length; i++) {
+        var o = s.options[i];
+        if (o.value === '0' || o.disabled && o.selected) continue;
+        var ailleurs = pris[o.value] && pris[o.value] !== s;
+        o.hidden = !!ailleurs;
+        o.disabled = !!ailleurs;
+      }
+    });
+  }
+  majListes();
   f.addEventListener('change', function () {
+    majListes();
     var n = 0;
-    f.querySelectorAll('.pp-select').forEach(function (s) { if (s.value !== s.dataset.avant) n++; });
+    selects.forEach(function (s) { if (s.value !== s.dataset.avant) n++; });
     info.textContent = n ? n + ' modification(s) à enregistrer' : '';
   });
 })();
