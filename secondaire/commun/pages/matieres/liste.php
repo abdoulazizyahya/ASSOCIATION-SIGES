@@ -141,28 +141,41 @@ $series_dispo   = db_colonne_existe('discipline_serie', 'id_serie');
 
 if ($onglet === 'par_classe') {
     $groupes = db_all("SELECT * FROM groupe ORDER BY " . sec_tri_groupes());
+    // Groupes autorisés pour la classe choisie (section + cycle, 30/11/2026) :
+    // seuls ceux-ci sont proposés ET acceptés à l'enregistrement.
+    $groupes_filtre = $id_cl_aff ? sec_groupes_classe($id_cl_aff) : $groupes;
+    $ids_groupes_ok = array_map('intval', array_column($groupes_filtre, 'id_groupe_comp'));
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verifier();
         $action = post('action');
 
+        // Chaque matière cochée porte SON coefficient, SON ordre et SON groupe,
+        // tous trois obligatoires (30/11/2026 — avant : un seul groupe pour
+        // tout le lot, choisi en bas du panneau, et coef 1 implicite).
         if ($action === 'add_disc' && $id_cl_aff) {
-            $selected      = $_POST['mats'] ?? [];
-            $id_groupe_lot = (int)post('groupe_batch');
-            $added = 0;
+            $selected = array_unique(array_map('intval', (array) ($_POST['mats'] ?? [])));
+            $added = 0; $incomplets = [];
             foreach ($selected as $id_mat) {
-                $id_mat    = (int)$id_mat;
-                $id_groupe = $id_groupe_lot;
-                $coef      = (int)($_POST['coef'][$id_mat] ?? 1);
-                $ordre     = (int)($_POST['ordre'][$id_mat] ?? 1);
-                if ($id_mat && $id_groupe) {
-                    db_exec("INSERT IGNORE INTO discipline (id_mat,IDClasses,id_groupe,coef,ordre) VALUES (?,?,?,?,?)",
-                            [$id_mat, $id_cl_aff, $id_groupe, $coef, (string)$ordre]);
-                    sec_renumeroter_disciplines($id_cl_aff, [$id_mat, $id_groupe], $ordre);   // ordre 1..n (12/11/2026)
-                    $added++;
+                $id_groupe = (int) ($_POST['groupe'][$id_mat] ?? 0);
+                $coef      = (int) ($_POST['coef'][$id_mat] ?? 0);
+                $ordre     = (int) ($_POST['ordre'][$id_mat] ?? 0);
+                if (!$id_mat) continue;
+                if (!in_array($id_groupe, $ids_groupes_ok, true) || $coef < 1 || $coef > 10 || $ordre < 1) {
+                    $incomplets[] = (string) db_val("SELECT libelle FROM matiere WHERE id=?", [$id_mat]);
+                    continue;
                 }
+                db_exec("INSERT IGNORE INTO discipline (id_mat,IDClasses,id_groupe,coef,ordre) VALUES (?,?,?,?,?)",
+                        [$id_mat, $id_cl_aff, $id_groupe, $coef, (string)$ordre]);
+                sec_renumeroter_disciplines($id_cl_aff, [$id_mat, $id_groupe], $ordre);   // ordre 1..n (12/11/2026)
+                $added++;
             }
-            flash_set('succes', "$added matière(s) affectée(s).");
+            if ($incomplets) {
+                flash_set('erreur', ($added ? "$added matière(s) affectée(s). " : '')
+                    . 'Non affectée(s), coefficient / ordre / groupe manquant ou non valide : ' . implode(', ', $incomplets) . '.');
+            } else {
+                flash_set('succes', "$added matière(s) affectée(s).");
+            }
             rediriger("secondaire/commun/pages/matieres/liste.php?onglet=par_classe&niveau_aff=" . urlencode($niveau_aff) . "&classe_aff=$id_cl_aff");
         }
 
@@ -228,6 +241,10 @@ if ($onglet === 'par_classe') {
             $id_groupe_new = (int)post('id_groupe_new');
             $coef_new      = (int)post('coef_new') ?: 1;
             $ordre_new     = (int)post('ordre_new') ?: 1;
+            if (!in_array($id_groupe_new, $ids_groupes_ok, true)) {
+                flash_set('erreur', 'Choisissez un groupe valable pour cette classe.');
+                rediriger("secondaire/commun/pages/matieres/liste.php?onglet=par_classe&niveau_aff=" . urlencode($niveau_aff) . "&classe_aff=$id_cl_aff");
+            }
             if ($id_groupe_new !== $id_groupe_old) {
                 db_exec("DELETE FROM discipline WHERE id_mat=? AND IDClasses=? AND id_groupe=?",
                         [$id_mat_old, $id_cl_aff, $id_groupe_old]);
@@ -246,9 +263,7 @@ if ($onglet === 'par_classe') {
     if ($id_cl_aff) {
         $classe_info    = db_one("SELECT * FROM classe WHERE id=?", [$id_cl_aff]);
         $section        = $classe_info['libelle_section'] ?? '';
-        $groupes_filtre = $section
-            ? db_all("SELECT * FROM groupe WHERE id_section=? ORDER BY " . sec_tri_groupes(), [$section])
-            : $groupes;
+        // $groupes_filtre : déjà calculé plus haut (sec_groupes_classe — section + cycle)
 
         // Classe sans AUCUNE matière : affectation automatique — d'abord
         // depuis une classe sœur du même niveau déjà affectée, sinon depuis
@@ -740,6 +755,135 @@ function reinitForm() {
 <!-- ══════════════════════════════════════════════════
      ONGLET 2 — Affectation par classe
 ══════════════════════════════════════════════════ -->
+<script>
+// Script placé HORS de #par-classe-dynamic (30/11/2026) : ce bloc est
+// reconstruit par ajaxSelectReload() (innerHTML) à chaque changement de
+// niveau/classe, ce qui n'exécute pas les <script> qu'il contient. Quand on
+// arrivait sur l'onglet SANS classe puis qu'on en choisissait une, les
+// fonctions Modifier/Retirer n'existaient donc jamais : clic sans effet
+// (« parfois la fenêtre n'apparaît pas »). Ici, exécuté une seule fois, avec
+// délégation sur document : survit à tous les rechargements.
+(function () {
+    // Modale de la zone courante : déplacée sous <body> avant affichage (le
+    // fond assombri de Bootstrap y est ajouté ; une modale restée dans un
+    // conteneur à contexte d'empilement peut s'afficher SOUS ce fond, donc
+    // invisible/inerte). L'ancienne copie déplacée est retirée à chaque
+    // rechargement de la zone pour ne jamais avoir deux id identiques.
+    function modaleZone(id) {
+        var zone = document.querySelector('#par-classe-dynamic #' + id);
+        if (zone) {
+            document.querySelectorAll('body > #' + id).forEach(function (ancien) {
+                var inst = bootstrap.Modal.getInstance(ancien);
+                if (inst) inst.dispose();
+                ancien.remove();
+            });
+            document.body.appendChild(zone);
+            return zone;
+        }
+        return document.querySelector('body > #' + id);
+    }
+    function champ(modal, nom) { return modal.querySelector('[data-champ="' + nom + '"]'); }
+
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('.btn-edit-disc, .btn-del-disc');
+        if (!b) return;
+        var edit = b.classList.contains('btn-edit-disc');
+        var m = modaleZone(edit ? 'modalEditDisc' : 'modalDelDisc');
+        if (!m) return;
+        champ(m, 'id_mat').value    = b.dataset.mat;
+        champ(m, 'id_groupe').value = b.dataset.groupe;
+        champ(m, 'nom').textContent = b.dataset.nom;
+        if (edit) {
+            champ(m, 'coef').value   = b.dataset.coef;
+            champ(m, 'ordre').value  = b.dataset.ordre;
+            var sg = champ(m, 'groupe');
+            sg.value = b.dataset.groupe;
+            // Groupe actuel non valable pour la classe : absent de la liste -> « — Choisir — », à corriger.
+            if (sg.value !== b.dataset.groupe) sg.value = '';
+            sg.classList.toggle('is-invalid', !sg.value);
+        } else {
+            champ(m, 'groupe_nom').textContent = b.dataset.groupeNom ? '(' + b.dataset.groupeNom + ')' : '';
+        }
+        bootstrap.Modal.getOrCreateInstance(m).show();
+    });
+
+    // Filtre rapide + compteur de sélection (panneau « Ajouter »)
+    document.addEventListener('input', function (e) {
+        if (e.target.id !== 'filtre-mat') return;
+        var q = e.target.value.toLowerCase();
+        document.querySelectorAll('.mat-row').forEach(function (row) {
+            row.style.display = (row.dataset.lib || '').includes(q) ? '' : 'none';
+        });
+    });
+    function majCount() {
+        var n  = document.querySelectorAll('.mat-cb:checked').length;
+        var el = document.getElementById('sel-count');
+        if (el) el.textContent = n + ' sélectionnée(s)';
+    }
+    // Ligne cochée : coef / ordre / groupe activés et requis ; décochée :
+    // désactivés (donc non envoyés) et remis en état neutre.
+    function majLigne(cb) {
+        var row = cb.closest('.mat-row');
+        if (!row) return;
+        row.querySelectorAll('.mat-champ').forEach(function (s) {
+            s.disabled = !cb.checked;
+            s.required = cb.checked;
+            s.classList.remove('is-invalid');
+        });
+        row.style.background = cb.checked ? '#eef2ff' : '#fff';
+    }
+    document.addEventListener('change', function (e) {
+        if (e.target.id === 'chk-all') {
+            document.querySelectorAll('.mat-cb').forEach(function (cb) { cb.checked = e.target.checked; majLigne(cb); });
+            majCount();
+        } else if (e.target.classList.contains('mat-cb')) {
+            majLigne(e.target);
+            majCount();
+            if (e.target.checked) {   // place le curseur sur le premier champ à renseigner
+                var vide = Array.prototype.find.call(e.target.closest('.mat-row').querySelectorAll('.mat-champ'), function (s) { return !s.value; });
+                if (vide) vide.focus();
+            }
+        } else if (e.target.classList.contains('mat-champ') && e.target.value) {
+            e.target.classList.remove('is-invalid');
+        }
+    });
+
+    // Contrôle avant envoi (le formulaire est en novalidate : une ligne
+    // masquée par le filtre rapide ferait échouer la validation native sans
+    // message visible). Le serveur revérifie de toute façon.
+    document.addEventListener('submit', function (e) {
+        if (e.target.id !== 'form-disc') return;
+        var cochees = document.querySelectorAll('#form-disc .mat-cb:checked');
+        var msg = document.getElementById('add-erreur');
+        var manquants = [];
+        cochees.forEach(function (cb) {
+            var row = cb.closest('.mat-row');
+            var ko = false;
+            row.querySelectorAll('.mat-champ').forEach(function (s) {
+                if (!s.value) { s.classList.add('is-invalid'); ko = true; }
+            });
+            if (ko) manquants.push(row);
+        });
+        var texte = '';
+        if (!cochees.length) texte = 'Cochez au moins une matière.';
+        else if (manquants.length) texte = manquants.length + ' matière(s) sans coefficient, ordre ou groupe : complétez les cases en rouge.';
+        if (texte) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+            if (msg) { msg.textContent = texte; msg.classList.remove('d-none'); }
+            if (manquants.length) {
+                var f = document.getElementById('filtre-mat');
+                if (f && f.value) { f.value = ''; document.querySelectorAll('.mat-row').forEach(function (r) { r.style.display = ''; }); }
+                manquants[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+                var champ = manquants[0].querySelector('.mat-champ.is-invalid');
+                if (champ) champ.focus({ preventScroll: true });
+            }
+        } else if (msg) {
+            msg.classList.add('d-none');
+        }
+    }, true);
+})();
+</script>
 <div id="par-classe-dynamic">
 <?php
   // Sélection en cascade niveau → classe : le niveau détermine la section
@@ -812,7 +956,7 @@ function reinitForm() {
         $all_matieres, fn($m) => ($m['libelle_section'] ?? '') === $section
     ));
   ?>
-  <div class="col-xl-5 col-lg-6">
+  <div class="col-xl-6 col-lg-6">
     <div class="card h-100" style="border:1px solid #c7d2fe;overflow:hidden">
       <div class="card-header py-2 px-3 d-flex align-items-center gap-2"
            style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border-bottom:1px solid #c7d2fe">
@@ -823,7 +967,7 @@ function reinitForm() {
         </span>
       </div>
       <div class="card-body p-0">
-        <form method="post" id="form-disc">
+        <form method="post" id="form-disc" novalidate>
           <?= csrf_champ() ?>
           <input type="hidden" name="action" value="add_disc">
 
@@ -836,22 +980,38 @@ function reinitForm() {
             </div>
           </div>
 
+          <?php
+            // Groupe par matière, obligatoire (30/11/2026) : liste limitée aux
+            // groupes de la classe (sec_groupes_classe : section + cycle). Un
+            // seul groupe possible (ex. 1er cycle APC) -> présélectionné.
+            $grp_unique = count($groupes_filtre) === 1 ? (int) $groupes_filtre[0]['id_groupe_comp'] : 0;
+            $est_2nd    = sec_classe_est_2nd_cycle($id_cl_aff);
+            $grille_add = 'display:grid;grid-template-columns:20px minmax(0,1fr) 54px 54px 124px;gap:4px;';
+          ?>
+          <div class="px-2 py-1" style="font-size:.68rem;color:#4338ca;background:#f5f7ff;border-bottom:1px solid #e5e7eb">
+            <i class="bi bi-info-circle me-1"></i>Cochez une matière puis renseignez son <strong>coefficient</strong>,
+            son <strong>ordre</strong> et son <strong>groupe</strong> (obligatoires).
+            <?= $est_2nd ? 'Classe du 2nd cycle : groupes ' : 'Groupes de la classe : ' ?>
+            <strong><?= h(implode(' / ', array_column($groupes_filtre, 'libelle_groupe_comp'))) ?></strong>.
+          </div>
+
           <!-- En-têtes colonnes -->
-          <div style="display:grid;grid-template-columns:20px 1fr 56px 56px;gap:3px;
+          <div style="<?= $grille_add ?>
                       padding:4px 8px;font-size:.62rem;font-weight:700;color:#6b7280;
                       background:#f8faff;border-bottom:1px solid #e9ecef;text-transform:uppercase;letter-spacing:.04em">
             <div></div>
             <div>Matière</div>
-            <div class="text-center">Coef</div>
-            <div class="text-center">Ordre</div>
+            <div class="text-center">Coef <span class="text-danger">*</span></div>
+            <div class="text-center">Ordre <span class="text-danger">*</span></div>
+            <div class="text-center">Groupe <span class="text-danger">*</span></div>
           </div>
 
-          <div style="max-height:420px;overflow-y:auto">
+          <div style="max-height:420px;overflow-y:auto" id="liste-mat-add">
             <?php foreach ($all_matieres_section as $m):
               $deja = in_array($m['id'], $assigned_ids);
             ?>
             <div class="mat-row" data-lib="<?= strtolower(h($m['libelle'])) ?>"
-                 style="display:grid;grid-template-columns:20px 1fr 56px 56px;gap:3px;
+                 style="<?= $grille_add ?>
                         align-items:center;padding:4px 8px;border-bottom:1px solid #f3f4f6;
                         background:<?= $deja?'#f8fffe':'#fff' ?>">
               <div style="text-align:center">
@@ -869,22 +1029,36 @@ function reinitForm() {
                 <?= h($m['libelle']) ?>
               </div>
               <?php if (!$deja): ?>
+              <?php // Champs désactivés tant que la matière n'est pas cochée (non envoyés) ; requis une fois cochée. ?>
               <div>
-                <select name="coef[<?= $m['id'] ?>]" class="form-select form-select-sm text-center"
+                <select name="coef[<?= $m['id'] ?>]" class="form-select form-select-sm text-center mat-champ" disabled
                         style="font-size:.78rem;padding:3px 4px">
+                  <option value="">—</option>
                   <?php for ($c=1;$c<=10;$c++): ?><option value="<?= $c ?>"><?= $c ?></option><?php endfor; ?>
                 </select>
               </div>
               <div>
-                <select name="ordre[<?= $m['id'] ?>]" class="form-select form-select-sm text-center"
+                <select name="ordre[<?= $m['id'] ?>]" class="form-select form-select-sm text-center mat-champ" disabled
                         style="font-size:.78rem;padding:3px 4px">
+                  <option value="">—</option>
                   <?php // Ordre du catalogue proposé par défaut (08/11/2026) — rang au bulletin
                         $o_def = max(1, min(30, (int) ($m['ordre'] ?? 1)));
                         for ($o=1;$o<=30;$o++): ?><option value="<?= $o ?>"<?= $o === $o_def ? ' selected' : '' ?>><?= $o ?></option><?php endfor; ?>
                 </select>
               </div>
+              <div>
+                <select name="groupe[<?= $m['id'] ?>]" class="form-select form-select-sm mat-champ" disabled
+                        style="font-size:.72rem;padding:3px 4px" title="Groupe de la matière">
+                  <option value="">— Groupe —</option>
+                  <?php foreach ($groupes_filtre as $g): ?>
+                    <option value="<?= (int) $g['id_groupe_comp'] ?>"<?= $grp_unique === (int) $g['id_groupe_comp'] ? ' selected' : '' ?>>
+                      <?= h($g['libelle_groupe_comp']) ?>
+                    </option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
               <?php else: ?>
-              <div style="color:#10b981;font-size:.65rem;text-align:center;grid-column:3/5">
+              <div style="color:#10b981;font-size:.65rem;text-align:center;grid-column:3/6">
                 <i class="bi bi-check2-all"></i> affectée
               </div>
               <?php endif; ?>
@@ -892,16 +1066,8 @@ function reinitForm() {
             <?php endforeach; ?>
           </div>
 
+          <div id="add-erreur" class="d-none px-2 py-1" style="font-size:.72rem;color:#991b1b;background:#fef2f2;border-top:1px solid #fecaca"></div>
           <div class="d-flex align-items-center gap-2 px-2 py-2 border-top flex-wrap" style="background:#f8faff">
-            <div style="min-width:150px">
-              <select name="groupe_batch" class="form-select form-select-sm" style="font-size:.7rem">
-                <?php foreach ($groupes_filtre as $g): ?>
-                  <option value="<?= $g['id_groupe_comp'] ?>">
-                    <?= h($g['libelle_groupe_comp']) ?>
-                  </option>
-                <?php endforeach; ?>
-              </select>
-            </div>
             <button type="submit" class="btn btn-primary btn-sm px-3">
               <i class="bi bi-save me-1"></i>Affecter
             </button>
@@ -917,7 +1083,7 @@ function reinitForm() {
   </div>
 
   <!-- ══ Panneau droit : Matières affectées ══ -->
-  <div class="col-xl-7 col-lg-6">
+  <div class="col-xl-6 col-lg-6">
     <div class="card h-100" style="border:1px solid #c7d2fe;overflow:hidden">
       <div class="card-header py-2 px-3 d-flex align-items-center gap-2"
            style="background:linear-gradient(135deg,#eef2ff,#e0e7ff);border-bottom:1px solid #c7d2fe">
@@ -942,7 +1108,7 @@ function reinitForm() {
               <tr style="position:sticky;top:0;z-index:2;background:#f8faff;border-bottom:1px solid #e9ecef">
                 <th style="width:24px;padding:5px 4px 5px 12px;border-right:1px solid #e5e7eb"></th>
                 <th style="padding:5px 6px;width:184px;text-align:left;font-size:.62rem;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;border-right:1px solid #e5e7eb">
-                  Groupe de compétence
+                  Matière
                 </th>
                 <th style="width:10px;padding:5px 2px;text-align:center;font-size:.62rem;font-weight:700;color:#6b7280;text-transform:uppercase;letter-spacing:.04em;border-right:1px solid #e5e7eb">
                   Coef
@@ -956,11 +1122,38 @@ function reinitForm() {
               </tr>
             </thead>
             <tbody>
-              <?php $grp_prec = null; foreach ($disciplines as $i => $d): ?>
-              <?php if ((int) $d['id_groupe'] !== $grp_prec): $grp_prec = (int) $d['id_groupe']; ?>
-              <tr style="background:#eef2ff;border-bottom:1px solid #c7d2fe">
-                <td colspan="5" style="padding:4px 12px;font-size:.66rem;font-weight:700;color:#3730a3;text-transform:uppercase;letter-spacing:.04em">
-                  <i class="bi bi-collection me-1"></i><?= h($d['groupe_libelle'] ?? 'Sans groupe') ?>
+              <?php
+                // Regroupement par groupe de matières (1er / 2e / 3e GROUPE au 2nd
+                // cycle) — 30/11/2026 : en-tête de groupe avec nombre de matières
+                // et Σ coef du groupe, sous-total en fin de groupe. $disciplines
+                // est déjà trié par groupe (sec_tri_disciplines()).
+                $stats_grp = [];
+                foreach ($disciplines as $d) {
+                    $k = (int) $d['id_groupe'];
+                    $stats_grp[$k]['nb']   = ($stats_grp[$k]['nb'] ?? 0) + 1;
+                    $stats_grp[$k]['coef'] = ($stats_grp[$k]['coef'] ?? 0) + (int) $d['coef'];
+                }
+                $grp_prec = null; $n_grp = 0;
+                foreach ($disciplines as $i => $d):
+                  $grp = (int) $d['id_groupe'];
+                  $dernier_du_groupe = !isset($disciplines[$i + 1]) || (int) $disciplines[$i + 1]['id_groupe'] !== $grp;
+              ?>
+              <?php if ($grp !== $grp_prec): $grp_prec = $grp; $n_grp++; ?>
+              <tr class="grp-row" style="background:#e0e7ff;border-top:<?= $n_grp > 1 ? '3px solid #c7d2fe' : '0' ?>;border-bottom:1px solid #a5b4fc">
+                <td colspan="5" style="padding:6px 12px">
+                  <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span style="font-size:.74rem;font-weight:800;color:#312e81;text-transform:uppercase;letter-spacing:.05em">
+                      <i class="bi bi-collection-fill me-1"></i><?= h($d['groupe_libelle'] ?? 'Sans groupe') ?>
+                    </span>
+                    <?php if (!in_array($grp, $ids_groupes_ok, true)): ?>
+                      <span class="badge bg-warning text-dark" style="font-size:.6rem" title="Ce groupe ne correspond pas au cycle de la classe : modifiez ces matières (crayon) pour choisir un bon groupe.">
+                        <i class="bi bi-exclamation-triangle me-1"></i>groupe non valable pour cette classe
+                      </span>
+                    <?php endif; ?>
+                    <span class="ms-auto badge" style="background:#fff;color:#3730a3;border:1px solid #a5b4fc;font-size:.62rem">
+                      <?= $stats_grp[$grp]['nb'] ?> matière(s) · Σ coef <?= $stats_grp[$grp]['coef'] ?>
+                    </span>
+                  </div>
                 </td>
               </tr>
               <?php endif; ?>
@@ -987,18 +1180,35 @@ function reinitForm() {
                   <?= (int)$d['ordre'] ?>
                 </td>
                 <td style="width:25px;padding:4px 0;text-align:center;white-space:nowrap">
-                  <button type="button" class="btn btn-sm btn-light" style="padding:3px 5px;margin-right:20px"
+                  <?php // data-* + délégation (script hors de #par-classe-dynamic) : marche aussi après un rechargement AJAX ?>
+                  <button type="button" class="btn btn-sm btn-light btn-edit-disc" style="padding:3px 5px;margin-right:20px"
                           title="Modifier"
-                          onclick="ouvrirEditDisc(<?= $d['id_mat'] ?>,<?= $d['id_groupe'] ?>,<?= $d['coef'] ?>,<?= (int)$d['ordre'] ?>,<?= h(json_encode($d['mat_libelle'])) ?>)">
+                          data-mat="<?= (int) $d['id_mat'] ?>" data-groupe="<?= (int) $d['id_groupe'] ?>"
+                          data-coef="<?= (int) $d['coef'] ?>" data-ordre="<?= (int) $d['ordre'] ?>" data-nom="<?= h($d['mat_libelle']) ?>">
                     <i class="bi bi-pencil" style="font-size:.7rem;color:#2563eb"></i>
                   </button>
-                  <button type="button" class="btn btn-sm btn-light text-danger" style="padding:3px 5px"
+                  <button type="button" class="btn btn-sm btn-light text-danger btn-del-disc" style="padding:3px 5px"
                           title="Retirer"
-                          onclick="supprimerDisc(<?= $d['id_mat'] ?>,<?= $d['id_groupe'] ?>,<?= h(json_encode($d['mat_libelle'])) ?>)">
+                          data-mat="<?= (int) $d['id_mat'] ?>" data-groupe="<?= (int) $d['id_groupe'] ?>"
+                          data-nom="<?= h($d['mat_libelle']) ?>" data-groupe-nom="<?= h($d['groupe_libelle'] ?? '') ?>">
                     <i class="bi bi-trash" style="font-size:.7rem"></i>
                   </button>
                 </td>
               </tr>
+              <?php if ($dernier_du_groupe && count($stats_grp) > 1): ?>
+              <tr style="background:#f8faff;border-bottom:1px solid #e5e7eb">
+                <td></td>
+                <td style="padding:3px 6px;font-size:.66rem;font-weight:700;color:#6b7280;text-align:right;border-right:1px solid #e5e7eb">
+                  Sous-total <?= h($d['groupe_libelle'] ?? '') ?>
+                </td>
+                <td style="padding:3px 2px;text-align:center;border-right:1px solid #e5e7eb">
+                  <span style="display:inline-block;padding:1px 5px;border-radius:6px;background:#c7d2fe;color:#312e81;font-size:.66rem;font-weight:800">
+                    <?= $stats_grp[$grp]['coef'] ?>
+                  </span>
+                </td>
+                <td colspan="2"></td>
+              </tr>
+              <?php endif; ?>
               <?php endforeach; ?>
             </tbody>
           </table>
@@ -1134,13 +1344,36 @@ function reinitForm() {
 </div>
 <?php endif; ?>
 
-<!-- Formulaire caché supprimer (via JS) -->
-<form method="post" id="form-del" style="display:none">
-  <?= csrf_champ() ?>
-  <input type="hidden" name="action" value="del_disc">
-  <input type="hidden" name="id_mat"    id="del_id_mat">
-  <input type="hidden" name="id_groupe" id="del_id_groupe">
-</form>
+<!-- Modal Retirer (remplace confirm() du navigateur, 30/11/2026) -->
+<div class="modal fade" id="modalDelDisc" tabindex="-1">
+  <div class="modal-dialog modal-sm">
+    <div class="modal-content" style="border-radius:14px;overflow:hidden">
+      <div class="modal-header py-2" style="background:#fef2f2;border-bottom:1px solid #fecaca">
+        <h6 class="modal-title fw-bold d-flex align-items-center gap-2" style="font-size:.85rem;color:#991b1b">
+          <i class="bi bi-trash"></i>Retirer la matière
+        </h6>
+        <button type="button" class="btn-close btn-close-sm" data-bs-dismiss="modal"></button>
+      </div>
+      <form method="post">
+        <?= csrf_champ() ?>
+        <input type="hidden" name="action" value="del_disc">
+        <input type="hidden" name="id_mat"    data-champ="id_mat">
+        <input type="hidden" name="id_groupe" data-champ="id_groupe">
+        <div class="modal-body py-3" style="font-size:.82rem">
+          Retirer <strong data-champ="nom"></strong> <span class="text-muted" data-champ="groupe_nom"></span>
+          de la classe <strong><?= $nom_classe ?></strong> ?
+          <div class="text-muted mt-2" style="font-size:.74rem">
+            <i class="bi bi-info-circle me-1"></i>L'affectation de l'enseignant à cette matière pour cette classe est aussi retirée.
+          </div>
+        </div>
+        <div class="modal-footer py-2" style="border-top:1px solid #e5e7eb">
+          <button class="btn btn-danger btn-sm px-4"><i class="bi bi-trash me-1"></i>Retirer</button>
+          <button type="button" class="btn btn-light btn-sm" data-bs-dismiss="modal">Annuler</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
 
 <!-- Modal Modifier -->
 <div class="modal fade" id="modalEditDisc" tabindex="-1">
@@ -1155,17 +1388,17 @@ function reinitForm() {
       <form method="post">
         <?= csrf_champ() ?>
         <input type="hidden" name="action" value="edit_disc">
-        <input type="hidden" name="id_mat_old"    id="edit_id_mat">
-        <input type="hidden" name="id_groupe_old" id="edit_id_groupe_old">
+        <input type="hidden" name="id_mat_old"    data-champ="id_mat">
+        <input type="hidden" name="id_groupe_old" data-champ="id_groupe">
         <div class="modal-body py-3">
           <div class="mb-3 p-2 rounded" style="background:#f8faff;border:1px solid #e0e7ff">
             <span style="font-size:.72rem;color:#6b7280;display:block">Matière</span>
-            <span class="fw-bold" id="edit_mat_nom" style="font-size:.88rem;color:#1e40af"></span>
+            <span class="fw-bold" data-champ="nom" style="font-size:.88rem;color:#1e40af"></span>
           </div>
           <div class="row g-2">
             <div class="col-6">
               <label class="form-label" style="font-size:.78rem">Coefficient</label>
-              <select name="coef_new" id="edit_coef" class="form-select form-select-sm">
+              <select name="coef_new" data-champ="coef" class="form-select form-select-sm">
                 <?php for ($c=1;$c<=10;$c++): ?>
                   <option value="<?= $c ?>"><?= $c ?></option>
                 <?php endfor; ?>
@@ -1173,7 +1406,7 @@ function reinitForm() {
             </div>
             <div class="col-6">
               <label class="form-label" style="font-size:.78rem">Ordre</label>
-              <select name="ordre_new" id="edit_ordre" class="form-select form-select-sm">
+              <select name="ordre_new" data-champ="ordre" class="form-select form-select-sm">
                 <?php for ($o=1;$o<=30;$o++): ?>
                   <option value="<?= $o ?>"><?= $o ?></option>
                 <?php endfor; ?>
@@ -1181,7 +1414,10 @@ function reinitForm() {
             </div>
             <div class="col-12">
               <label class="form-label" style="font-size:.78rem">Groupe</label>
-              <select name="id_groupe_new" id="edit_groupe" class="form-select form-select-sm">
+              <?php // Obligatoire ; si le groupe actuel n'est plus valable pour cette classe
+                    // (ex. groupe APC sur une classe du 2nd cycle), la liste revient sur « — Choisir — ». ?>
+              <select name="id_groupe_new" data-champ="groupe" class="form-select form-select-sm" required>
+                <option value="">— Choisir le groupe —</option>
                 <?php foreach ($groupes_filtre ?: $groupes as $g): ?>
                   <option value="<?= $g['id_groupe_comp'] ?>">
                     <?= h($g['libelle_groupe_comp']) ?>
@@ -1201,52 +1437,6 @@ function reinitForm() {
     </div>
   </div>
 </div>
-
-<script>
-// Délégation sur document (et non un binding direct par élément) : le
-// contenu de #par-classe-dynamic est reconstruit à chaque changement de
-// niveau/classe via ajaxSelectReload() (innerHTML), ce qui ne réexécute pas
-// les <script> et casserait des listeners attachés directement aux
-// éléments d'origine — la délégation survit à ces remplacements.
-document.addEventListener('input', function(e) {
-    if (e.target.id !== 'filtre-mat') return;
-    var q = e.target.value.toLowerCase();
-    document.querySelectorAll('.mat-row').forEach(function(row) {
-        row.style.display = (row.dataset.lib || '').includes(q) ? '' : 'none';
-    });
-});
-document.addEventListener('change', function(e) {
-    if (e.target.id === 'chk-all') {
-        document.querySelectorAll('.mat-cb').forEach(function(cb) { cb.checked = e.target.checked; });
-        majCount();
-    } else if (e.target.classList.contains('mat-cb')) {
-        majCount();
-    }
-});
-function majCount() {
-    var n  = document.querySelectorAll('.mat-cb:checked').length;
-    var el = document.getElementById('sel-count');
-    if (el) el.textContent = n + ' sélectionnée(s)';
-}
-
-// Supprimer une affectation
-function supprimerDisc(idMat, idGroupe, nom) {
-    if (!confirm('Retirer « ' + nom + ' » de cette classe ?')) return;
-    document.getElementById('del_id_mat').value    = idMat;
-    document.getElementById('del_id_groupe').value = idGroupe;
-    document.getElementById('form-del').submit();
-}
-// Ouvrir modal édition
-function ouvrirEditDisc(idMat, idGroupe, coef, ordre, nom) {
-    document.getElementById('edit_id_mat').value       = idMat;
-    document.getElementById('edit_id_groupe_old').value = idGroupe;
-    document.getElementById('edit_coef').value         = coef;
-    document.getElementById('edit_ordre').value        = ordre;
-    document.getElementById('edit_groupe').value       = idGroupe;
-    document.getElementById('edit_mat_nom').textContent = nom;
-    new bootstrap.Modal(document.getElementById('modalEditDisc')).show();
-}
-</script>
 
 <?php endif; // id_cl_aff ?>
 </div><!-- /#par-classe-dynamic -->

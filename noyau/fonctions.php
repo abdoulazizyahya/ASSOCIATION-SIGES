@@ -1771,6 +1771,37 @@ function sec_tri_groupes(): string {
 }
 
 /**
+ * Groupes de matières proposables pour une classe (30/11/2026) — Paramètres
+ * des matières, onglet « Affectation par classe » :
+ *  - groupes de la section de la classe (Fr / An) ;
+ *  - 2nd cycle (2nde, 1ère, Tle, ou cycle « 2nd… ») : seulement les groupes
+ *    numérotés (« 1er GROUPE », « 2e GROUPE », « 3e GROUPE » / « 1st GROUP »…) ;
+ *  - 1er cycle : seulement les autres (groupes APC, ex. « Programme Francophone ») ;
+ *  - technique : tous les groupes de la section (pas de distinction de cycle).
+ * Si le filtre ne laisse rien (groupes renommés autrement), repli sur tous
+ * les groupes de la section, puis sur tous les groupes : jamais de liste vide.
+ */
+function sec_groupe_est_numerote(string $libelle): bool {
+    return (bool) preg_match('/^\s*\d+\s*(er|re|e|ème|eme|è|st|nd|rd|th)?\s+group/iu', $libelle);
+}
+function sec_classe_est_2nd_cycle(int $id_classe): bool {
+    $c = db_one("SELECT c.code_niveau, n.id_cycle FROM classe c LEFT JOIN niveau n ON n.code_niveau = c.code_niveau WHERE c.id = ?", [$id_classe]);
+    if (!$c) return false;
+    if (in_array($c['code_niveau'], ['2nde', '1ere', 'Tle'], true)) return true;
+    return (bool) preg_match('/^\s*(2|second)/iu', (string) ($c['id_cycle'] ?? ''));
+}
+function sec_groupes_classe(int $id_classe): array {
+    $tous = db_all("SELECT * FROM groupe ORDER BY " . sec_tri_groupes());
+    $section = (string) db_val("SELECT libelle_section FROM classe WHERE id = ?", [$id_classe]);
+    $sect = $section !== '' ? array_values(array_filter($tous, fn($g) => ($g['id_section'] ?? '') === $section)) : $tous;
+    if (!$sect) $sect = $tous;
+    if (est_technique()) return $sect;
+    $deuxieme = sec_classe_est_2nd_cycle($id_classe);
+    $f = array_values(array_filter($sect, fn($g) => sec_groupe_est_numerote((string) $g['libelle_groupe_comp']) === $deuxieme));
+    return $f ?: $sect;
+}
+
+/**
  * Renumérote 1..n les matières d'une classe dans leur ordre d'affichage. Avec
  * $deplace = [id_mat, id_groupe] et $position, cette matière est d'abord
  * placée au rang demandé (les suivantes descendent d'un cran) ; elle reste
