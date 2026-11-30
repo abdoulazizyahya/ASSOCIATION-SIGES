@@ -50,6 +50,11 @@ if (!paie_geree_par_ecole() && $mat_existant) {
     [$mode_paiement, $nom_banque, $compte_bancaire] = [$av['mode_paiement'] ?? null, $av['nom_banque'] ?? null, $av['compte_bancaire'] ?? null];
 }
 $statut_ens     = post('statut_ens') === 'inactif' ? 'inactif' : 'actif';
+// Fiche du compte PROPRIÉTAIRE (statut 'systeme') : statut jamais écrasé
+// (01/12/2026) — sinon le propriétaire redevenait simple fondateur.
+if ($mat_existant && db_val("SELECT statut_ens FROM enseignant WHERE matricule_ens=?", [$mat_existant]) === 'systeme') {
+    $statut_ens = 'systeme';
+}
 
 // Cascade région/département/arrondissement — même paire de colonnes que
 // eleve.id_arrondissement/arrondissement_elv (voir primaire/pages/eleves/save.php,
@@ -73,7 +78,14 @@ if ($nom === '') {
 // 15/09/2026 alors que déjà proposé dans le menu déroulant ; FONDATEUR
 // jamais assignable par un Directeur, seulement par le superadmin
 // association en visite écriture — voir le commentaire de la fonction).
-if (!in_array($fonction, fonctions_assignables(), true)) {
+// Fiche existante dont la fonction n'est PAS attribuable par l'utilisateur
+// connecté (ex. FONDATEUR, compte propriétaire) : fonction conservée telle
+// quelle, quoi que le formulaire envoie (01/12/2026) — le rôle de connexion ne
+// change plus en modifiant une simple coordonnée.
+$fonction_actuelle = $mat_existant ? (string) db_val("SELECT id_fonction FROM enseignant WHERE matricule_ens=?", [$mat_existant]) : '';
+if ($fonction_actuelle !== '' && !in_array($fonction_actuelle, fonctions_assignables(), true)) {
+    $fonction = $fonction_actuelle;
+} elseif (!in_array($fonction, fonctions_assignables(), true)) {
     flash_set('erreur', 'Fonction invalide.');
     rediriger('primaire/pages/enseignants/form.php' . ($mat_existant ? '?mat=' . $mat_existant : ''));
 }

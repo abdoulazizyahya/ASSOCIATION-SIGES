@@ -1261,6 +1261,21 @@ function utilisateur_a_questions(int $id_user): bool {
     return (int) db_val("SELECT COUNT(*) FROM user_question_secrete WHERE id_user = ?", [$id_user]) >= 2;
 }
 
+/**
+ * « Plus tard » sur le bandeau des questions de sécurité (01/12/2026) :
+ * mémorisé sur CE navigateur pour CE compte (cookie, 5 ans) — le bandeau ne
+ * revient plus à chaque connexion. Les questions restent configurables à tout
+ * moment depuis Mon compte (« Modifier mes questions »). Avant : masqué
+ * seulement pour la session en cours.
+ */
+function questions_securite_cookie(): string {
+    $base = (function_exists('ecole_courante') && ecole_courante()) ? (string) (ecole_courante()['db_name'] ?? '') : (defined('DB_NAME') ? DB_NAME : '');
+    return 'siges_qs_' . substr(sha1($base . '|' . (int) ($_SESSION['user_id'] ?? 0)), 0, 12);
+}
+function questions_securite_reportees(): bool {
+    return !empty($_SESSION['questions_securite_reportees']) || ($_COOKIE[questions_securite_cookie()] ?? '') === '1';
+}
+
 function normaliser_reponse(string $r): string {
     return mb_strtolower(trim($r), 'UTF-8');
 }
