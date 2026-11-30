@@ -47,8 +47,12 @@ $menu = [
     // professeur principal d'une classe (menu_entree_visible(), 24/10/2026).
     'Pédagogie' => [
         ['Matières',             'secondaire/commun/pages/matieres/liste.php',         'journal-bookmark',   ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR']],
+        // Enseignants par classe + Professeurs principaux, sortis de « Matières » (30/11/2026)
+        ['Affectations',         'secondaire/commun/pages/affectations/index.php',     'person-lines-fill',  ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR']],
         ['Notes',                'secondaire/general/pages/notes/index.php',            'pencil-square',      ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT']],
-        ['Absences',             'secondaire/commun/pages/absences/index.php',         'person-x',           ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT']],
+        // Absence d'un élève à une ÉVALUATION (note justifiée ou comptée 0) — renommé le
+        // 30/11/2026 : « Absences » se confondait avec les heures d'absence de Discipline.
+        ['Absences aux évaluations', 'secondaire/commun/pages/absences/index.php',     'clipboard-x',        ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT']],
         ['Bulletins',            'secondaire/general/pages/bulletins/index.php',        'file-earmark-text',  ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT'], 'pp'],
         ['Couvertures de bulletins', 'secondaire/commun/pages/couvertures/index.php', 'journal-bookmark', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SECRETAIRE']],
         ['Analyse des performances', 'secondaire/commun/pages/analyse/index.php', 'graph-up-arrow', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG']],

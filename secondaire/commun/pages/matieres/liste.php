@@ -10,7 +10,20 @@ require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
 exiger_role(['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR']);
 
-$onglet     = $_GET['onglet'] ?? 'catalogue';
+// Page « Affectations » (Pédagogie, 30/11/2026) : secondaire/commun/pages/
+// affectations/index.php réutilise ce fichier en n'affichant que les onglets
+// « Enseignants par classe » et « Professeurs principaux », sortis du menu
+// Matières. Chaque page renvoie vers l'autre un onglet qui n'est pas le sien
+// (anciens liens / favoris compris).
+$page_affectations = defined('SEC_PAGE_AFFECTATIONS');
+$ONGLETS_AFF = ['enseignants', 'pp'];
+$URL_MATIERES     = 'secondaire/commun/pages/matieres/liste.php';
+$URL_AFFECTATIONS = 'secondaire/commun/pages/affectations/index.php';
+$onglet     = $_GET['onglet'] ?? ($page_affectations ? 'enseignants' : 'catalogue');
+if (in_array($onglet, $ONGLETS_AFF, true) !== $page_affectations) {
+    $qs = http_build_query($_GET);
+    rediriger(($page_affectations ? $URL_MATIERES : $URL_AFFECTATIONS) . ($qs !== '' ? '?' . $qs : ''));
+}
 // Technique : notes par séquence, aucune compétence APC — onglet masqué.
 if ($onglet === 'competences_trim' && est_technique()) $onglet = 'catalogue';
 $id_cl_aff  = (int)($_GET['classe_aff'] ?? 0);
@@ -480,7 +493,7 @@ if ($onglet === 'pp') {
         'niveau'  => array_column($niveaux, 'libelle_niv', 'code_niveau'),
     ];
     if ($pp_portee !== 'tout' && !isset($pp_valeurs[$pp_portee][$pp_val])) $pp_val = '';
-    $url_pp = 'secondaire/commun/pages/matieres/liste.php?onglet=pp&portee=' . $pp_portee . '&val=' . urlencode($pp_val);
+    $url_pp = $URL_AFFECTATIONS . '?onglet=pp&portee=' . $pp_portee . '&val=' . urlencode($pp_val);
 
     $cond = ''; $par = [];
     if ($pp_portee === 'cycle' && $pp_val !== '')   { $cond = ' AND n.id_cycle = ?';        $par[] = $pp_val; }
@@ -534,16 +547,9 @@ if ($onglet === 'pp') {
                 if (!in_array($id_c, $ids_pp, true) || $mat === (int) ($pp_actuels[$id_c] ?? 0)) continue;
                 $a_poser[$id_c] = $mat;
             }
-        } elseif ($action === 'pp_auto') {
-            $pris = array_flip(array_filter($pp_actuels));   // déjà PP quelque part
-            foreach ($ids_pp as $id_c) {
-                if (!empty($pp_actuels[$id_c]) || empty($pp_cands[$id_c])) continue;
-                foreach (array_keys($pp_cands[$id_c]) as $mat) {   // le mieux classé encore libre
-                    if (isset($pris[$mat])) continue;
-                    $a_poser[$id_c] = (int) $mat; $pris[$mat] = true; break;
-                }
-            }
         }
+        // « Proposer automatiquement » ne passe plus par ici : simple proposition
+        // à l'écran (JS), enregistrée seulement par « Enregistrer » (30/11/2026).
         // Une seule classe par enseignant : état final (actuels + changements)
         // vérifié avant d'écrire quoi que ce soit.
         $final = array_replace($pp_actuels, $a_poser);
@@ -558,7 +564,7 @@ if ($onglet === 'pp') {
             $n++;
         }
         flash_set(($refus || $doublons) ? 'erreur' : 'succes',
-            ($n ? "$n professeur(s) principal(aux) enregistré(s)." : ($action === 'pp_auto' ? 'Aucune classe sans professeur principal à compléter.' : 'Aucune modification.'))
+            ($n ? "$n professeur(s) principal(aux) enregistré(s)." : 'Aucune modification.')
             . ($refus ? ' Refusé (l\'enseignant ne fait pas cours dans la classe) : ' . implode(', ', $refus) . '.' : '')
             . ($doublons ? ' Refusé (enseignant déjà professeur principal d\'une autre classe) : ' . implode(', ', $doublons) . '.' : ''));
         rediriger($url_pp);
@@ -694,7 +700,7 @@ if ($onglet === 'enseignants') {
                 $n++;
             }
             flash_set('succes', $n ? "$n affectation(s) enregistrée(s)." : 'Aucune modification à enregistrer.');
-            rediriger("secondaire/commun/pages/matieres/liste.php?onglet=enseignants&classe_ens=$id_cl_ens");
+            rediriger("$URL_AFFECTATIONS?onglet=enseignants&classe_ens=$id_cl_ens");
         }
 
         if ($action === 'set_pp' && $id_cl_ens) {
@@ -703,7 +709,7 @@ if ($onglet === 'enseignants') {
             if ($matricule && !db_val("SELECT 1 FROM dispenser WHERE matricule_ens=? AND IDClasses=? AND val_annee=? LIMIT 1",
                                       [$matricule, $id_cl_ens, $val_annee])) {
                 flash_set('erreur', "Le professeur principal doit être l'un des enseignants de la classe.");
-                rediriger("secondaire/commun/pages/matieres/liste.php?onglet=enseignants&classe_ens=$id_cl_ens");
+                rediriger("$URL_AFFECTATIONS?onglet=enseignants&classe_ens=$id_cl_ens");
             }
             db_exec("DELETE FROM enseignat_principal WHERE IDClasses=? AND val_annee=?",
                     [$id_cl_ens, $val_annee]);
@@ -712,7 +718,7 @@ if ($onglet === 'enseignants') {
                         [$matricule, $id_cl_ens, $val_annee]);
             }
             flash_set('succes', 'Professeur principal mis à jour.');
-            rediriger("secondaire/commun/pages/matieres/liste.php?onglet=enseignants&classe_ens=$id_cl_ens");
+            rediriger("$URL_AFFECTATIONS?onglet=enseignants&classe_ens=$id_cl_ens");
         }
     }
 
@@ -756,7 +762,7 @@ if ($onglet === 'enseignants') {
     }
 }
 
-$titre_page = 'Matières';
+$titre_page = $page_affectations ? 'Affectations' : 'Matières';
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 
 // Couleurs par groupe
@@ -775,13 +781,31 @@ function grp_style(string $lib, string $part): string {
 ?>
 
 <div class="page-titre">
+  <?php if ($page_affectations): ?>
+  <h4><i class="bi bi-person-lines-fill me-1 text-primary"></i>Affectations</h4>
+  <?php else: ?>
   <h4><i class="bi bi-journal-bookmark me-1 text-primary"></i>Matières</h4>
+  <?php endif; ?>
 </div>
 
 <?= flash_html() ?>
 
 <!-- Onglets -->
 <ul class="nav nav-tabs mb-3" style="border-bottom:2px solid #e5e7eb">
+  <?php if ($page_affectations): ?>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='enseignants'?'active':'' ?>"
+       href="<?= APP_URL . '/' . $URL_AFFECTATIONS ?>?onglet=enseignants<?= $id_cl_ens?"&classe_ens=$id_cl_ens":'' ?>">
+      <i class="bi bi-person-badge me-1"></i>Enseignants par classe
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='pp'?'active':'' ?>"
+       href="<?= APP_URL . '/' . $URL_AFFECTATIONS ?>?onglet=pp">
+      <i class="bi bi-person-check me-1"></i>Professeurs principaux
+    </a>
+  </li>
+  <?php else: ?>
   <li class="nav-item">
     <a class="nav-link <?= $onglet==='catalogue'?'active':'' ?>"
        href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=catalogue">
@@ -811,23 +835,12 @@ function grp_style(string $lib, string $part): string {
   </li>
   <?php endif; ?>
   <li class="nav-item">
-    <a class="nav-link <?= $onglet==='enseignants'?'active':'' ?>"
-       href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=enseignants<?= $id_cl_ens?"&classe_ens=$id_cl_ens":'' ?>">
-      <i class="bi bi-person-badge me-1"></i>Affectation enseignants
-    </a>
-  </li>
-  <li class="nav-item">
-    <a class="nav-link <?= $onglet==='pp'?'active':'' ?>"
-       href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=pp">
-      <i class="bi bi-person-check me-1"></i>Professeurs principaux
-    </a>
-  </li>
-  <li class="nav-item">
     <a class="nav-link <?= $onglet==='traductions'?'active':'' ?>"
        href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=traductions">
       <i class="bi bi-translate me-1"></i>Traductions
     </a>
   </li>
+  <?php endif; ?>
 </ul>
 
 <script>
@@ -2352,7 +2365,7 @@ function reinitCompForm() {
   <div class="alert alert-info py-2 d-flex align-items-center gap-2">
     <i class="bi bi-info-circle-fill"></i>
     Aucune matière affectée à cette classe.
-    <a href="?onglet=par_classe&classe_aff=<?= $id_cl_ens ?>" class="alert-link ms-1">
+    <a href="<?= APP_URL . '/' . $URL_MATIERES ?>?onglet=par_classe&classe_aff=<?= $id_cl_ens ?>" class="alert-link ms-1">
       Affecter des matières d'abord →
     </a>
   </div>
@@ -2511,14 +2524,6 @@ document.addEventListener('input', function(e) {
 <!-- ══════════════════════════════════════════════════
      ONGLET — Professeurs principaux (affectation en masse)
 ══════════════════════════════════════════════════ -->
-<div class="alert alert-light border py-2" style="font-size:.8rem">
-  <i class="bi bi-info-circle me-1"></i>
-  Choisissez la portée (tout l'établissement, un cycle, une section ou un niveau), puis le professeur principal de chaque classe.
-  Seuls les <strong>enseignants qui font cours dans la classe</strong> cette année sont proposés, avec leur matière principale dans la classe.
-  Un enseignant n'est professeur principal que d'<strong>une seule classe</strong> : dès qu'il est choisi, il disparaît des autres listes.
-  <strong>Proposer automatiquement</strong> complète les classes sans professeur principal, sans toucher à celles qui en ont déjà un.
-</div>
-
 <form method="get" class="d-flex align-items-end gap-2 flex-wrap mb-3">
   <input type="hidden" name="onglet" value="pp">
   <div>
@@ -2604,14 +2609,21 @@ document.addEventListener('input', function(e) {
     <div class="card-body py-2 border-top d-flex gap-2 flex-wrap align-items-center">
       <button class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Enregistrer</button>
       <span class="text-muted" id="pp-modifs" style="font-size:.74rem"></span>
-      <button type="submit" form="form-pp-auto" class="btn btn-outline-primary btn-sm ms-auto"
-              onclick="return confirm('Proposer automatiquement un professeur principal pour les classes qui n\'en ont pas (enseignant au plus fort total de coefficients) ?')">
-        <i class="bi bi-magic me-1"></i>Proposer automatiquement (classes sans professeur principal)
+      <?php // Proposition à l'ÉCRAN seulement (30/11/2026) : rien n'est enregistré
+            // avant « Enregistrer » ; actualiser la page revient à l'état initial. ?>
+      <button type="button" id="pp-proposer" class="btn btn-outline-primary btn-sm ms-auto"
+              title="Propose un professeur principal pour chaque classe qui n'en a pas (l'enseignant libre au plus fort coefficient). Rien n'est enregistré avant « Enregistrer ».">
+        <i class="bi bi-magic me-1"></i>Proposer
+      </button>
+      <?php // Vider : toutes les classes affichées sur « Aucun », à l'écran seulement (30/11/2026). ?>
+      <button type="button" id="pp-vider" class="btn btn-outline-danger btn-sm"
+              title="Remet toutes les classes affichées sur « Aucun ». Rien n'est effacé avant « Enregistrer ».">
+
+        <i class="bi bi-eraser me-1"></i>Vider
       </button>
     </div>
   </div>
 </form>
-<form method="post" id="form-pp-auto" class="d-none"><?= csrf_champ() ?><input type="hidden" name="action" value="pp_auto"></form>
 <script>
 // Professeurs principaux : un enseignant choisi pour une classe disparaît des
 // listes des autres classes (il réapparaît si on le retire) + compteur de
@@ -2633,12 +2645,50 @@ document.addEventListener('input', function(e) {
       }
     });
   }
-  majListes();
-  f.addEventListener('change', function () {
-    majListes();
+  function majCompteur() {
     var n = 0;
     selects.forEach(function (s) { if (s.value !== s.dataset.avant) n++; });
-    info.textContent = n ? n + ' modification(s) à enregistrer' : '';
+    info.textContent = n ? n + ' modification(s) à enregistrer — rien n\'est sauvegardé avant « Enregistrer »' : '';
+    info.className = n ? 'fw-semibold text-warning-emphasis' : 'text-muted';
+  }
+  majListes();
+  f.addEventListener('change', function () { majListes(); majCompteur(); });
+
+  // Proposer automatiquement : pour chaque classe SANS professeur principal
+  // (ni enregistré, ni choisi à l'écran), le premier enseignant encore libre
+  // de sa liste (déjà classée du plus fort total de coefficients au plus
+  // faible). Uniquement à l'écran : rien n'est envoyé au serveur.
+  var btn = document.getElementById('pp-proposer');
+  if (btn) btn.addEventListener('click', function () {
+    var n = 0;
+    selects.forEach(function (s) {
+      if (s.value !== '0' || s.dataset.avant !== '0') return;
+      majListes();   // tient compte des choix faits juste avant
+      for (var i = 0; i < s.options.length; i++) {
+        var o = s.options[i];
+        if (o.value !== '0' && !o.disabled && !o.hidden) { s.value = o.value; n++; break; }
+      }
+    });
+    majListes(); majCompteur();
+    info.textContent = n
+      ? n + ' proposition(s) affichée(s), à vérifier puis « Enregistrer » (actualiser la page annule)'
+      : 'Aucune classe à compléter (ou plus d\'enseignant libre).';
+  });
+
+  // Vider : toutes les classes affichées repassent à « Aucun » (à l'écran ;
+  // « Enregistrer » retire alors les professeurs principaux en base).
+  var vider = document.getElementById('pp-vider');
+  if (vider) vider.addEventListener('click', function () {
+    var n = 0;
+    selects.forEach(function (s) {
+      if (s.value === '0') return;
+      if (s.options[s.selectedIndex] && s.options[s.selectedIndex].disabled) return;   // « ne fait plus cours » : laissé tel quel
+      s.value = '0'; n++;
+    });
+    majListes(); majCompteur();
+    info.textContent = n
+      ? n + ' classe(s) vidée(s) à l\'écran — « Enregistrer » pour retirer ces professeurs principaux (actualiser la page annule)'
+      : 'Rien à vider.';
   });
 })();
 </script>
