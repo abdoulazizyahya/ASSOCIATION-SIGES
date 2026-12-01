@@ -39,12 +39,12 @@ if (!empty($seq_active_brut['id_seq'])) {
          WHERE s.id_seq = ?", [$seq_active_brut['id_seq']]
     );
 }
-$seqs_trim_actif = sequences_trimestre_actif();
-$id_seq = (int) ($_GET['seq'] ?? ($seq_active['id_seq'] ?? 0));
-if (!in_array($id_seq, array_column($seqs_trim_actif, 'id_seq'), true)) {
-    $id_seq = (int) ($seq_active['id_seq'] ?? 0);
-}
-$id_trim = (int) ($seq_active['id_trim'] ?? 0);
+// Évaluations ouvertes selon le réglage Paramètres > Évaluations (migration v72,
+// 01/12/2026) — même liste que la saisie des notes.
+$seqs_trim_actif = prim_sequences_saisie($val_annee);
+$id_seq = prim_seq_choisie($seqs_trim_actif, (int) ($_GET['seq'] ?? 0), (int) ($seq_active['id_seq'] ?? 0));
+// Trimestre de l'évaluation CHOISIE (peut différer du trimestre actif en mode « toute l'année »).
+$id_trim = (int) (array_column($seqs_trim_actif, 'id_trim', 'id_seq')[$id_seq] ?? ($seq_active['id_trim'] ?? 0));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
@@ -55,7 +55,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $agent       = utilisateur_connecte()['id'] ?? null;
 
     // Défense en profondeur : la séquence postée doit appartenir au
-    // trimestre actif (même contrôle que sequences_trimestre_actif()).
+    // liste des évaluations ouvertes (prim_sequences_saisie(), réglage v72).
     if ($id_classe_p && $id_comp_p && $id_seq_p && in_array($id_seq_p, array_column($seqs_trim_actif, 'id_seq'), true)) {
         $eleves_ids = array_column(
             db_all(
@@ -110,8 +110,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Aucun préchargement n'a pu être fait plus tôt dans cette requête
         // (absence_justifiee_val() retombe alors sur une requête directe,
         // donc toujours à jour) — pas besoin d'invalider de cache ici.
+        $id_trim_p = (int) (array_column($seqs_trim_actif, 'id_trim', 'id_seq')[$id_seq_p] ?? $id_trim);
         foreach (array_unique($eleves_touches) as $eid) {
-            calculer_moyenne_trimestre_eleve($eid, $id_trim, $id_classe_p, $val_annee);
+            calculer_moyenne_trimestre_eleve($eid, $id_trim_p, $id_classe_p, $val_annee);
             calculer_moyenne_annuelle_eleve($eid, $id_classe_p, $val_annee);
         }
         flash_set('succes', "$n_saved absence(s) mise(s) à jour.");

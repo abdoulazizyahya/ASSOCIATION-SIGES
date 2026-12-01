@@ -283,6 +283,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         flash_set('succes', 'Évaluation activée.');
         rediriger('primaire/pages/parametres/index.php?onglet=evaluations');
     }
+    // ── Évaluations ouvertes à la saisie des enseignants (migration v72, 01/12/2026) ──
+    //    Pistes française / anglaise et arabe. Modifiable à tout moment.
+    if ($action === 'saisie_seq_enseignant') {
+        $mode = (string) post('saisie_seq_enseignant');
+        if (!in_array($mode, SAISIE_SEQ_MODES, true)) $mode = 'trimestre';
+        if (!prim_saisie_seq_dispo()) {
+            flash_set('erreur', 'Réglage indisponible : la base de l\'école n\'est pas à jour (migration v72).');
+            rediriger('primaire/pages/parametres/index.php?onglet=evaluations');
+        }
+        db_exec("UPDATE etablissement SET saisie_seq_enseignant=?", [$mode]);
+        if (function_exists('journaliser_action')) {
+            journaliser_action('saisie_seq_enseignant', (int) (ecole_courante()['id'] ?? 0), $mode);
+        }
+        flash_set('succes', 'Saisie des notes par les enseignants : ' . [
+            'active' => 'évaluation active uniquement', 'trimestre' => 'choix parmi les évaluations du trimestre actif',
+            'toutes' => 'choix parmi toutes les évaluations de l\'année'][$mode] . '.');
+        rediriger('primaire/pages/parametres/index.php?onglet=evaluations');
+    }
     if ($action === 'seq_desactiver') {
         $sid = (int) post('seq_id');
         db_exec("UPDATE sequence SET etat=0 WHERE id_seq=?", [$sid]);
@@ -744,9 +762,59 @@ if (!$es_partiel) {
   <?php endif; ?>
 </div>
 
+<?php
+// ── Évaluations ouvertes à la saisie des enseignants (migration v72, 01/12/2026) ──
+$saisie_seq_ok   = prim_saisie_seq_dispo();
+$mode_saisie_seq = prim_mode_saisie_seq();
+$saisie_seq_titre = [
+    'active'    => 'Évaluation active uniquement',
+    'trimestre' => 'Choix parmi les évaluations du trimestre actif',
+    'toutes'    => 'Choix parmi toutes les évaluations de l\'année',
+];
+$saisie_seq_aide = [
+    'active'    => 'Bloqué : l\'enseignant saisit uniquement les notes de l\'évaluation active.',
+    'trimestre' => 'L\'enseignant choisit l\'évaluation à saisir parmi celles du trimestre actif.',
+    'toutes'    => 'L\'enseignant peut saisir les notes de toutes les évaluations de l\'année, dans ses classes.',
+];
+?>
+<div class="card mb-3" style="border:1px solid #c7d2fe">
+  <div class="card-header py-2 px-3" style="background:#eef2ff">
+    <span class="fw-semibold" style="font-size:.82rem;color:#3730a3">
+      <i class="bi bi-person-lock me-1"></i>Saisie des notes par les enseignants
+    </span>
+    <span class="badge ms-2" style="background:<?= $mode_saisie_seq === 'active' ? '#fee2e2;color:#991b1b' : '#dcfce7;color:#166534' ?>;font-size:.68rem">
+      <?= $mode_saisie_seq === 'active' ? 'Choix bloqué' : 'Choix ouvert' ?>
+    </span>
+  </div>
+  <div class="card-body py-2 px-3">
+    <div class="text-muted mb-2" style="font-size:.74rem">
+      S'applique aux pistes française / anglaise et arabe, ainsi qu'aux absences aux évaluations.
+      Modifiable à tout moment. La direction garde toujours au moins le choix parmi les évaluations du trimestre actif.
+    </div>
+    <?php if (!$saisie_seq_ok): ?>
+      <div class="alert alert-warning py-2 mb-0" style="font-size:.78rem">Réglage indisponible : appliquez la migration v72.</div>
+    <?php else: ?>
+    <form method="post" class="d-flex flex-column gap-1">
+      <?= csrf_champ() ?>
+      <input type="hidden" name="action" value="saisie_seq_enseignant">
+      <?php foreach (SAISIE_SEQ_MODES as $m): ?>
+        <label class="d-flex align-items-start gap-2" style="font-size:.8rem;cursor:pointer">
+          <input type="radio" class="form-check-input mt-1" name="saisie_seq_enseignant" value="<?= $m ?>"
+                 <?= $mode_saisie_seq === $m ? 'checked' : '' ?>>
+          <span><strong><?= h($saisie_seq_titre[$m]) ?></strong><br>
+            <span class="text-muted" style="font-size:.74rem"><?= h($saisie_seq_aide[$m]) ?></span></span>
+        </label>
+      <?php endforeach; ?>
+      <div><button type="submit" class="btn btn-sm btn-primary mt-1" style="font-size:.75rem">
+        <i class="bi bi-check2 me-1"></i>Enregistrer</button></div>
+    </form>
+    <?php endif; ?>
+  </div>
+</div>
+
 <div class="card" style="border:1px solid #e5e7eb">
   <div class="card-header py-2 px-3" style="background:#f8faff">
-    <span class="fw-bold" style="font-size:.8rem;color:#374151">Évaluations — <?= h($annee_act['val_annee'] ?? '—') ?></span>
+    <span class="fw-bold" style="font-size:.8rem;color:#374151">Évaluations —<?= h($annee_act['val_annee'] ?? '—') ?></span>
   </div>
   <div class="table-responsive">
     <table class="table table-sm table-hover mb-0" style="font-size:.79rem">

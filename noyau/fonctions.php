@@ -6008,6 +6008,67 @@ function sec_libelle_saisie_seq(string $mode): string {
     ][$mode] ?? $mode;
 }
 
+// ── Même réglage au PRIMAIRE (migration primaire v72, 01/12/2026) ──────────
+// Pistes française / anglaise ET arabe, plus les absences aux évaluations.
+// Choisi par le DIRECTEUR (ou le propriétaire) dans Paramètres > Évaluations.
+// Défaut 'trimestre' : règle en place depuis le 17/08/2026 (choix parmi les
+// évaluations du trimestre actif). « Enseignant » = rôle dont les classes sont
+// restreintes (classes_ids_visibles() !== null) ; l'administration (DIRECTEUR,
+// SECRETAIRE, FONDATEUR) garde au moins le trimestre actif.
+function prim_mode_saisie_seq(): string {
+    $m = (string) (get_etablissement()['saisie_seq_enseignant'] ?? 'trimestre');
+    return in_array($m, SAISIE_SEQ_MODES, true) ? $m : 'trimestre';
+}
+
+/** Colonne du réglage au primaire : créée ici si elle manque (même DDL que bd/migration_v72.sql). */
+function prim_saisie_seq_dispo(): bool {
+    $cle = db_cache_cle('prim_saisie_seq_dispo');
+    if (isset($GLOBALS['_db_cache_globales'][$cle])) return $GLOBALS['_db_cache_globales'][$cle];
+    try {
+        $existe = (int) db_val("SELECT COUNT(*) FROM information_schema.columns
+                                WHERE table_schema = DATABASE() AND table_name = 'etablissement'
+                                  AND column_name = 'saisie_seq_enseignant'");
+        if (!$existe) {
+            global $link;
+            mysqli_query($link, "ALTER TABLE `etablissement` ADD COLUMN `saisie_seq_enseignant`
+                                 enum('active','trimestre','toutes') NOT NULL DEFAULT 'trimestre'");
+        }
+        $ok = true;
+    } catch (\Throwable $e) {
+        $ok = false;
+    }
+    return $GLOBALS['_db_cache_globales'][$cle] = $ok;
+}
+
+/**
+ * Évaluations (séquences) ouvertes à la saisie pour la personne connectée,
+ * au primaire : [ {id_seq, libelle_seq, libelle_trim, id_trim}, … ] dans l'ordre.
+ * Trimestre actif = celui de l'évaluation active.
+ */
+function prim_sequences_saisie(string $val_annee): array {
+    $mode = prim_mode_saisie_seq();
+    $restreint = classes_ids_visibles($val_annee) !== null;
+    if (!$restreint && $mode === 'active') $mode = 'trimestre';
+    $sql = "SELECT s.id_seq, s.libelle_seq, t.libelle_trim, s.id_trim
+            FROM sequence s JOIN trimestre t ON t.id_trim = s.id_trim";
+    if ($mode === 'toutes') return db_all("$sql WHERE t.id_annee = ? ORDER BY s.id_seq", [$val_annee]);
+    $active = get_sequence_active();
+    if (empty($active['id_seq'])) return [];
+    if ($mode === 'active') return db_all("$sql WHERE s.id_seq = ?", [(int) $active['id_seq']]);
+    return db_all("$sql WHERE s.id_trim = ? ORDER BY s.id_seq", [(int) $active['id_trim']]);
+}
+
+/**
+ * Évaluation retenue pour la saisie : celle demandée si elle est ouverte,
+ * sinon l'évaluation active si elle l'est, sinon la première ouverte (0 si aucune).
+ */
+function prim_seq_choisie(array $ouvertes, int $demandee, int $id_active): int {
+    $ids = array_map('intval', array_column($ouvertes, 'id_seq'));
+    if ($demandee && in_array($demandee, $ids, true)) return $demandee;
+    if ($id_active && in_array($id_active, $ids, true)) return $id_active;
+    return $ids[0] ?? 0;
+}
+
 /** Dernière demande DÉLIVRÉE (validée par le circuit ou imprimable en mode autonome), ou null. */
 function demande_derniere_delivree(string $mat, string $type_document): ?array {
     if (!$mat) return null;

@@ -123,11 +123,12 @@ $id_comp_c = (int) ($_GET['comp_c'] ?? 0);
 // séquence active elle-même (permet de revenir corriger UA3 par exemple
 // alors qu'UA4, même trimestre, est devenue active) — jamais une séquence
 // d'un autre trimestre. Repli sur la séquence active si absente/invalide.
-$seqs_trim_actif_c = sequences_trimestre_actif();
-$id_seq_c = (int) ($_GET['seq_c'] ?? ($seq_active['id_seq'] ?? 0));
-if (!in_array($id_seq_c, array_column($seqs_trim_actif_c, 'id_seq'), true)) {
-    $id_seq_c = (int) ($seq_active['id_seq'] ?? 0);
-}
+// Depuis le 01/12/2026 (migration v72) : évaluations ouvertes selon le réglage
+// Paramètres > Évaluations (évaluation active / trimestre actif / toute l'année).
+$seqs_ouvertes     = prim_sequences_saisie($val_annee);
+$ids_seqs_ouvertes = array_map('intval', array_column($seqs_ouvertes, 'id_seq'));
+$seqs_trim_actif_c = $seqs_ouvertes;
+$id_seq_c = prim_seq_choisie($seqs_ouvertes, (int) ($_GET['seq_c'] ?? 0), (int) ($seq_active['id_seq'] ?? 0));
 $comps_c   = [];
 $eleves_c  = [];
 
@@ -156,9 +157,9 @@ if ($onglet === 'classe') {
         $p_comp   = (int) post('id_comp');
 
         // Défense en profondeur : la séquence postée doit appartenir au
-        // trimestre actif (même contrôle que la page — voir sequences_trimestre_actif()).
-        if (!in_array($p_seq, array_column(sequences_trimestre_actif(), 'id_seq'), true)) {
-            flash_set('erreur', 'Évaluation invalide ou hors du trimestre actif.');
+        // évaluations ouvertes à la saisie (même contrôle que la page — prim_sequences_saisie()).
+        if (!in_array($p_seq, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'Cette évaluation n\'est pas ouverte à la saisie.');
             rediriger("primaire/pages/notes/index.php?onglet=classe&classe_c=$p_classe&comp_c=$p_comp");
         }
 
@@ -201,7 +202,7 @@ if ($onglet === 'classe') {
             calculer_moyenne_annuelle_eleve((int) $e['id_eleve'], $p_classe, $val_annee);
         }
         flash_set('succes', "$touches note(s) enregistrée(s).");
-        rediriger("primaire/pages/notes/index.php?onglet=classe&classe_c=$p_classe&comp_c=$p_comp");
+        rediriger("primaire/pages/notes/index.php?onglet=classe&classe_c=$p_classe&comp_c=$p_comp&seq_c=$p_seq");
     }
 }
 
@@ -214,11 +215,9 @@ $id_eleve = (int) ($_GET['eleve_e'] ?? 0);
 exiger_acces_eleve($id_eleve, 'fr');
 // Demande explicite du 17/08/2026 : même règle que l'onglet 1 — n'importe
 // quelle évaluation du trimestre actif, pas seulement la séquence active.
-$seqs_trim_actif_e = sequences_trimestre_actif();
-$id_seq_e = (int) ($_GET['seq_e'] ?? ($seq_active['id_seq'] ?? 0));
-if (!in_array($id_seq_e, array_column($seqs_trim_actif_e, 'id_seq'), true)) {
-    $id_seq_e = (int) ($seq_active['id_seq'] ?? 0);
-}
+// Depuis le 01/12/2026 : évaluations ouvertes selon le réglage (voir onglet 1).
+$seqs_trim_actif_e = $seqs_ouvertes;
+$id_seq_e = prim_seq_choisie($seqs_ouvertes, (int) ($_GET['seq_e'] ?? 0), (int) ($seq_active['id_seq'] ?? 0));
 $eleves_e = [];
 $comps_e  = [];
 
@@ -259,8 +258,8 @@ if ($onglet === 'eleve') {
         $p_eleve  = (int) post('id_eleve');
 
         // Défense en profondeur : même contrôle que l'onglet 1.
-        if (!in_array($p_seq, array_column(sequences_trimestre_actif(), 'id_seq'), true)) {
-            flash_set('erreur', 'Évaluation invalide ou hors du trimestre actif.');
+        if (!in_array($p_seq, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'Cette évaluation n\'est pas ouverte à la saisie.');
             rediriger("primaire/pages/notes/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve");
         }
 
@@ -300,7 +299,7 @@ if ($onglet === 'eleve') {
             calculer_moyenne_annuelle_eleve($p_eleve, $p_classe, $val_annee);
         }
         flash_set('succes', "Notes de l'élève enregistrées ($touches compétence(s)).");
-        rediriger("primaire/pages/notes/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve");
+        rediriger("primaire/pages/notes/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve&seq_e=$p_seq");
     }
 }
 
@@ -351,6 +350,11 @@ if ($onglet === 'copie') {
             [$p_classe, $p_comp, $val_annee]
         );
         $id_trim_dst = (int) db_val("SELECT id_trim FROM sequence WHERE id_seq=?", [$p_dst]);
+        // Destination : une évaluation ouverte à la saisie (réglage v72), pour un(e) enseignant(e).
+        if (classes_ids_visibles($val_annee, 'fr') !== null && !in_array($p_dst, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'L\'évaluation de destination n\'est pas ouverte à la saisie.');
+            rediriger("primaire/pages/notes/index.php?onglet=copie&classe_cop=$p_classe");
+        }
 
         $rows = db_all(
             "SELECT cs.id_eleve, cs.note_orale, cs.note_ecrite, cs.note_pratique, cs.note_savoir_etre, cs.note_total_points
@@ -510,7 +514,7 @@ if (!$es_partiel) {
      ONGLET 1 — Saisie par classe
 ══════════════════════════════════════════════════ -->
 
-<?php if (!$seq_active): ?>
+<?php if (!$id_seq_c): ?>
 <div class="alert alert-warning d-flex align-items-center gap-2">
   <i class="bi bi-exclamation-triangle-fill"></i>
   Aucune évaluation active — la saisie des notes est désactivée tant qu'une séquence n'a pas été activée.
@@ -779,7 +783,7 @@ if (!$es_partiel) {
   </div>
 </div>
 
-<?php if (!$seq_active): ?>
+<?php if (!$id_seq_e): ?>
   <div class="alert alert-warning d-flex align-items-center gap-2">
     <i class="bi bi-exclamation-triangle-fill"></i>
     Aucune évaluation active — la saisie des notes est désactivée tant qu'une séquence n'a pas été activée.
@@ -999,7 +1003,7 @@ if (!$es_partiel) {
             <label class="form-label">Évaluation destination</label>
             <select name="seq_dst" class="form-select form-select-sm" data-ajax-nav-auto>
               <option value="">— Destination —</option>
-              <?php foreach ($seqs_copie as $s): ?>
+              <?php foreach ((classes_ids_visibles($val_annee, 'fr') !== null ? $seqs_ouvertes : $seqs_copie) as $s): ?>
                 <option value="<?= $s['id_seq'] ?>" <?= $id_seq_dst == $s['id_seq'] ? 'selected' : '' ?>><?= h($s['libelle_trim'] . ' — ' . $s['libelle_seq']) ?><?= $seq_active && $seq_active['id_seq'] == $s['id_seq'] ? ' ★' : '' ?></option>
               <?php endforeach; ?>
             </select>

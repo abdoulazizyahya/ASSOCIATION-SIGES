@@ -39,7 +39,10 @@ if (!empty($seq_active_brut['id_seq'])) {
          WHERE s.id_seq = ?", [$seq_active_brut['id_seq']]
     );
 }
-$id_seq = (int) ($seq_active['id_seq'] ?? 0);
+// Évaluations ouvertes selon le réglage Paramètres > Évaluations (migration v72,
+// 01/12/2026) — même liste que la saisie des notes (avant : évaluation active seule).
+$seqs_ouvertes = prim_sequences_saisie($val_annee);
+$id_seq = prim_seq_choisie($seqs_ouvertes, (int) ($_GET['seq'] ?? 0), (int) ($seq_active['id_seq'] ?? 0));
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
@@ -49,7 +52,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $id_seq_p    = (int) post('id_seq');
     $agent       = utilisateur_connecte()['id'] ?? null;
 
-    if ($id_classe_p && $id_mat_p && $id_seq_p && $id_seq_p === $id_seq) {
+    if ($id_classe_p && $id_mat_p && $id_seq_p && in_array($id_seq_p, array_map('intval', array_column($seqs_ouvertes, 'id_seq')), true)) {
         $eleves_ids = array_column(
             db_all(
                 "SELECT e.id_eleve FROM eleve e JOIN inscrire i ON i.id_eleve=e.id_eleve
@@ -94,7 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } else {
         flash_set('erreur', 'La séquence active a changé, veuillez réessayer.');
     }
-    rediriger('primaire/pages/notes_arabe/absence_justifiee.php?classe=' . $id_classe_p . '&mat=' . $id_mat_p);
+    rediriger('primaire/pages/notes_arabe/absence_justifiee.php?classe=' . $id_classe_p . '&mat=' . $id_mat_p . '&seq=' . $id_seq_p);
 }
 
 // LEFT JOIN (pas INNER) — une classe sans élève inscrit reste visible dans
@@ -197,7 +200,15 @@ if (!$es_partiel) {
       </div>
       <div class="col-md-3">
         <label class="form-label mb-1 d-block">Séquence</label>
-        <?php if ($seq_active): ?>
+        <?php if (count($seqs_ouvertes) > 1): ?>
+          <select name="seq" class="form-select" data-ajax-nav-auto>
+            <?php foreach ($seqs_ouvertes as $s): ?>
+              <option value="<?= $s['id_seq'] ?>" <?= $id_seq == $s['id_seq'] ? 'selected' : '' ?>>
+                <?= h($s['libelle_trim'] . ' — ' . $s['libelle_seq']) ?><?= ($seq_active['id_seq'] ?? 0) == $s['id_seq'] ? ' ★' : '' ?>
+              </option>
+            <?php endforeach; ?>
+          </select>
+        <?php elseif ($seq_active): ?>
           <span class="badge" style="background:#dbe4f5;color:#1a3c6b;font-size:.8rem;padding:7px 14px">
             <i class="bi bi-calendar3 me-1"></i><?= h($seq_active['libelle_trim'] . ' — ' . $seq_active['libelle_seq']) ?> (en cours)
           </span>
