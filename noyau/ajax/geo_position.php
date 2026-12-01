@@ -6,9 +6,10 @@
 // noyau/fonctions.php) :
 //  - demande après connexion (jeton de session $_SESSION['audit_gps']) :
 //    toute réponse (position, refus, échec) clôt la demande ; « plus_tard »
-//    désactive en plus la demande sur ce navigateur (cookie) ;
+//    désactive en plus la demande sur ce navigateur, « autorise » retient
+//    l'accord (cookie 3 mois, 01/12/2026 — voir localisation_definir()) ;
 //  - mode=actualiser (Mon compte > Réinitialiser ma position, jeton CSRF) :
-//    remplace la position de la connexion en cours et réactive la demande.
+//    remplace la position de la connexion en cours et retient l'accord.
 // Réponse JSON : {ok, ...}.
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../connexion.php';
@@ -33,7 +34,7 @@ $position = isset($_POST['lat'], $_POST['lon']) && is_numeric($_POST['lat']) && 
 if (($_POST['mode'] ?? '') === 'actualiser') {
     if (!hash_equals((string) ($_SESSION['csrf'] ?? ''), (string) ($_POST['csrf'] ?? ''))) _geo_repondre(['ok' => false], 400);
     $id_ligne = (int) ($_SESSION['audit_connexion_id'] ?? 0);
-    localisation_definir_desactivee(false);   // réinitialiser = la demande redevient active
+    localisation_definir('autorise');   // réinitialiser = position partagée volontairement : retenu 3 mois (01/12/2026)
     unset($_SESSION['audit_gps']);
     session_write_close();
     if (!$position) _geo_repondre(['ok' => false]);
@@ -49,7 +50,9 @@ if (!is_array($g) || !hash_equals((string) ($g['jeton'] ?? ''), (string) ($_POST
 }
 unset($_SESSION['audit_gps']);   // une seule demande par connexion, quelle que soit la réponse
 if (!empty($_POST['plus_tard'])) {
-    localisation_definir_desactivee(true);   // ne plus demander sur ce navigateur (réactivable dans Mon compte)
+    localisation_definir('plus_tard');   // ne plus demander sur ce navigateur pendant 3 mois (réactivable dans Mon compte)
+} elseif (!empty($_POST['autorise'])) {
+    localisation_definir('autorise');    // « Autoriser » retenu 3 mois : la carte ne revient plus (01/12/2026)
 }
 session_write_close();   // le géocodage peut prendre 1-3 s : ne pas bloquer les autres pages
 

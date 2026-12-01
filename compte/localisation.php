@@ -25,7 +25,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST'
         if (function_exists('flash_set')) {
             flash_set('succes', $action === 'activer'
                 ? 'Localisation réactivée : elle vous sera proposée à la prochaine connexion.'
-                : 'Localisation désactivée sur ce navigateur : elle ne vous sera plus demandée.');
+                : 'Localisation désactivée sur ce navigateur : elle ne vous sera plus demandée pendant 3 mois.');
         }
     }
 }

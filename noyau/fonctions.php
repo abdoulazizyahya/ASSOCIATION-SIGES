@@ -1449,47 +1449,75 @@ function post(string $key, string $default = ''): string {
 // 31/10/2026 : position GPS demandée à la connexion, d'abord OBLIGATOIRE.
 // 30/11/2026 : devenue FACULTATIVE (demande explicite) :
 //  - après connexion, petite carte « Autoriser / Plus tard » ;
-//  - « Plus tard » : plus jamais redemandé sur ce navigateur (cookie
-//    LOCALISATION_COOKIE = 'non', 5 ans) ; se réactive dans Mon compte
-//    (compte/profil.php, secondaire/commun/profil_contenu.php,
-//    association/securite.php) via localisation_reglage_html() ;
+//  - « Plus tard » : plus redemandé sur ce navigateur pendant 3 MOIS
+//    (cookie LOCALISATION_COOKIE = 'plus_tard' — 5 ans jusqu'au 01/12/2026) ;
+//    se réactive dans Mon compte (compte/profil.php,
+//    secondaire/commun/profil_contenu.php, association/securite.php) via
+//    localisation_reglage_html() ;
+//  - « Autoriser » : retenu aussi (cookie 'autorise', 3 mois, 01/12/2026) —
+//    la carte ne revient plus : la position est demandée directement au
+//    navigateur (silencieux s'il l'a mémorisée, sinon sa propre fenêtre).
+//    Avant : Chrome « Autoriser cette fois » oubliait l'accord, et la carte
+//    revenait à chaque connexion ;
 //  - « Réinitialiser » (Mon compte) : redemande une position FRAÎCHE
 //    (maximumAge 0 — certains navigateurs resservaient une ancienne position
 //    en cache) et remplace celle de la connexion en cours.
 const LOCALISATION_COOKIE = 'siges_localisation';
+const LOCALISATION_DUREE  = 90 * 86400;   // 3 mois
 
+/** Choix retenu sur ce navigateur : 'plus_tard', 'autorise' ou '' (rien de retenu). */
+function localisation_choix(): string {
+    $v = (string) ($_COOKIE[LOCALISATION_COOKIE] ?? '');
+    // Ancien cookie « non » (5 ans, 30/11/2026) : ramené à 3 mois à partir d'aujourd'hui.
+    if ($v === 'non') { localisation_definir('plus_tard'); return 'plus_tard'; }
+    return in_array($v, ['plus_tard', 'autorise'], true) ? $v : '';
+}
 /** Localisation désactivée sur ce navigateur (« Plus tard » ou Mon compte) ? */
 function localisation_desactivee(): bool {
-    return ($_COOKIE[LOCALISATION_COOKIE] ?? '') === 'non';
+    return localisation_choix() === 'plus_tard';
 }
-/** Écrit (true = désactivée) ou efface (false = réactivée) la préférence du navigateur. */
-function localisation_definir_desactivee(bool $desactivee): void {
+/** « Autoriser » déjà choisi sur ce navigateur ? */
+function localisation_autorisee(): bool {
+    return localisation_choix() === 'autorise';
+}
+/** Retient le choix ('plus_tard' | 'autorise') pour 3 mois, ou l'efface ('' = redemander). */
+function localisation_definir(string $choix): void {
+    $choix = in_array($choix, ['plus_tard', 'autorise'], true) ? $choix : '';
     $opts = [
-        'expires'  => $desactivee ? time() + 5 * 365 * 86400 : time() - 3600,
+        'expires'  => $choix !== '' ? time() + LOCALISATION_DUREE : time() - 3600,
         'path'     => '/',
         'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
         'httponly' => true,
         'samesite' => 'Lax',
     ];
-    if (!headers_sent()) setcookie(LOCALISATION_COOKIE, $desactivee ? 'non' : '', $opts);
-    if ($desactivee) $_COOKIE[LOCALISATION_COOKIE] = 'non'; else unset($_COOKIE[LOCALISATION_COOKIE]);
+    if (!headers_sent()) setcookie(LOCALISATION_COOKIE, $choix, $opts);
+    if ($choix !== '') $_COOKIE[LOCALISATION_COOKIE] = $choix; else unset($_COOKIE[LOCALISATION_COOKIE]);
+}
+/** Compatibilité : true = « Plus tard » (désactivée), false = redemander. */
+function localisation_definir_desactivee(bool $desactivee): void {
+    localisation_definir($desactivee ? 'plus_tard' : '');
 }
 
 // Demande facultative, une fois par connexion (pied de page). Rien si
-// « Plus tard » a été choisi sur ce navigateur. Position déjà autorisée par
-// le navigateur : prise sans rien afficher ; refusée : rien n'est affiché
-// (réactivation depuis Mon compte) ; sinon carte « Autoriser / Plus tard ».
+// « Plus tard » a été choisi sur ce navigateur. « Autoriser » déjà choisi
+// (01/12/2026) : pas de carte, position demandée directement au navigateur.
+// Sinon : position déjà autorisée par le navigateur → prise sans rien
+// afficher ; refusée → rien n'est affiché (réactivation depuis Mon compte) ;
+// sinon carte « Autoriser / Plus tard ».
 function audit_gps_script(): string {
     $g = $_SESSION['audit_gps'] ?? null;
     if (!is_array($g) || empty($g['jeton'])) return '';
     if (localisation_desactivee()) { unset($_SESSION['audit_gps']); return ''; }
     $url = APP_URL . '/noyau/ajax/geo_position.php';
-    return '<script>(function(){var u=' . json_encode($url) . ',t=' . json_encode($g['jeton']) . ';'
+    $deja_autorise = localisation_autorisee();
+    return '<script>(function(){var u=' . json_encode($url) . ',t=' . json_encode($g['jeton']) . ',deja=' . ($deja_autorise ? 'true' : 'false') . ';'
          . 'function env(d){d.jeton=t;var f=new FormData();for(var k in d)f.append(k,d[k]);'
          . 'fetch(u,{method:"POST",body:f,credentials:"same-origin"}).catch(function(){});}'
          . 'if(!navigator.geolocation||!window.isSecureContext){env({refus:"indisponible"});return;}'
-         . 'function pos(){navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0)});},'
-         . 'function(e){env({refus:e&&e.code===1?"refus":"echec"});},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}'
+         // a = clic sur « Autoriser » : le serveur retient ce choix (cookie 3 mois).
+         . 'function pos(a){navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0),autorise:a?1:""});},'
+         . 'function(e){env({refus:e&&e.code===1?"refus":"echec",autorise:a?1:""});},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}'
+         . 'if(deja){pos(false);return;}'
          . 'function carte(){var c=document.createElement("div");c.setAttribute("role","dialog");c.setAttribute("aria-label","Localisation");'
          . 'c.style.cssText="position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:#fff;border:1px solid #dbe2ef;border-radius:14px;box-shadow:0 10px 30px rgba(15,26,58,.25);padding:14px 16px;font:13px/1.45 system-ui,sans-serif;color:#1e2a3a";'
          . 'c.innerHTML=\'<div style="display:flex;gap:10px;align-items:flex-start"><div style="font-size:22px;color:#c9a227;line-height:1">&#9873;</div><div>'
@@ -1498,9 +1526,9 @@ function audit_gps_script(): string {
          . '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" data-r="oui" class="btn btn-primary btn-sm">Autoriser</button>'
          . '<button type="button" data-r="non" class="btn btn-light btn-sm border">Plus tard</button></div></div></div>\';'
          . 'c.addEventListener("click",function(e){var b=e.target.closest("button[data-r]");if(!b)return;c.remove();'
-         . 'if(b.getAttribute("data-r")==="oui")pos();else env({plus_tard:1});});document.body.appendChild(c);}'
+         . 'if(b.getAttribute("data-r")==="oui")pos(true);else env({plus_tard:1});});document.body.appendChild(c);}'
          . 'if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:"geolocation"}).then(function(s){'
-         . 'if(s.state==="granted")pos();else if(s.state==="denied")env({refus:"refus"});else carte();}).catch(carte);}else{carte();}'
+         . 'if(s.state==="granted")pos(false);else if(s.state==="denied")env({refus:"refus"});else carte();}).catch(carte);}else{carte();}'
          . '})();</script>';
 }
 
@@ -1529,13 +1557,14 @@ function localisation_reglage_html(): string {
     <i class="bi bi-geo-alt text-primary"></i>
     <span class="fw-semibold" style="font-size:.82rem">Localisation</span>
     <span class="ms-auto badge <?= $desact ? 'bg-secondary' : 'bg-success' ?>" id="loc-badge-pref" style="font-size:.65rem">
-      <?= $desact ? 'Désactivée sur ce navigateur' : 'Demandée à la connexion' ?>
+      <?= $desact ? 'Désactivée sur ce navigateur (3 mois)'
+                  : (localisation_autorisee() ? 'Autorisée sur ce navigateur' : 'Demandée à la connexion') ?>
     </span>
   </div>
   <div class="card-body" style="font-size:.78rem">
     <p class="text-muted mb-2">
       Facultative. Votre position est seulement notée dans le journal des connexions (sécurité du compte).
-      Ce réglage vaut pour <strong>ce navigateur</strong>.
+      Ce réglage vaut pour <strong>ce navigateur</strong> et est retenu 3 mois.
     </p>
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <form method="post" action="<?= h($act) ?>" class="m-0" id="loc-form-pref">
@@ -1772,7 +1801,7 @@ function localisation_reglage_html(): string {
   // réactivée côté serveur : la carte le reflète sans recharger la page.
   function reactivee() {
     var badge = document.getElementById('loc-badge-pref');
-    if (badge) { badge.className = 'ms-auto badge bg-success'; badge.textContent = 'Demandée à la connexion'; }
+    if (badge) { badge.className = 'ms-auto badge bg-success'; badge.textContent = 'Autorisée sur ce navigateur'; }
     var f = document.getElementById('loc-form-pref');
     if (f) {
       f.querySelector('input[name="action"]').value = 'desactiver';
