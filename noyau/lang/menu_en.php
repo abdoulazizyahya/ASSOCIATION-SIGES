@@ -40,6 +40,8 @@ return [
     'Journal des dépenses'      => 'Expense journal',
     'Répartition par catégorie' => 'Breakdown by category',
     'Absences'                  => 'Absences',
+    'Absences aux évaluations'  => 'Assessment absences',
+    'Affectations'              => 'Assignments',
     'Saisie des notes'          => 'Mark entry',
     'Notes justifiées'          => 'Excused marks',
     "Annulation d'évaluation"   => 'Cancel an assessment',
