@@ -2,6 +2,9 @@
 // Relevé de notes du primaire (vierge / rempli, pistes française et arabe) :
 // colonnes du barème APC, notes saisies, cote. Notes de test insérées puis annulées.
 require __DIR__ . '/_amorce.php';
+// PDF « toutes les classes » décompressé en entier pour y chercher le texte :
+// dépasse les 128 Mo par défaut de PHP en ligne de commande (01/12/2026).
+ini_set('memory_limit', '1024M');
 require_once 'primaire/notes_apc.php';
 require_once 'primaire/notes_apc_arabe.php';
 
