@@ -5936,6 +5936,78 @@ function mode_documents_enseignant(): string {
     return (get_etablissement()['mode_documents_enseignant'] ?? 'validation') === 'autonome' ? 'autonome' : 'validation';
 }
 
+// ==== Séquences ouvertes à la saisie des enseignants (migration secondaire v40, 01/12/2026) ====
+/**
+ * Réglage choisi dans Paramètres > Évaluations (ADMIN / PROVISEUR /
+ * FONDATEUR / propriétaire), modifiable à tout moment. Concerne la saisie
+ * par SÉQUENCE seulement : technique et modèle « Matières » du général
+ * (2nd cycle) — jamais l'APC.
+ *   'active'    : l'enseignant saisit seulement la séquence active (historique) ;
+ *   'trimestre' : il choisit parmi les séquences du trimestre actif ;
+ *   'toutes'    : il choisit parmi toutes les séquences de l'année active.
+ * Base pas encore migrée : 'active'.
+ */
+const SAISIE_SEQ_MODES = ['active', 'trimestre', 'toutes'];
+
+function sec_mode_saisie_seq_ens(): string {
+    $m = (string) (get_etablissement()['saisie_seq_enseignant'] ?? 'active');
+    return in_array($m, SAISIE_SEQ_MODES, true) ? $m : 'active';
+}
+
+/**
+ * Colonne du réglage : créée ici si elle manque (même DDL que
+ * bd/secondaire/migration_v40.sql). Mémorisée PAR ÉCOLE (db_cache_cle) :
+ * un même processus peut passer d'une base d'école à l'autre.
+ */
+function sec_saisie_seq_dispo(): bool {
+    $cle = db_cache_cle('saisie_seq_dispo');
+    if (isset($GLOBALS['_db_cache_globales'][$cle])) return $GLOBALS['_db_cache_globales'][$cle];
+    try {
+        $existe = (int) db_val("SELECT COUNT(*) FROM information_schema.columns
+                                WHERE table_schema = DATABASE() AND table_name = 'etablissement'
+                                  AND column_name = 'saisie_seq_enseignant'");
+        if (!$existe) {
+            global $link;
+            mysqli_query($link, "ALTER TABLE `etablissement` ADD COLUMN `saisie_seq_enseignant`
+                                 enum('active','trimestre','toutes') NOT NULL DEFAULT 'active'");
+        }
+        $ok = true;
+    } catch (\Throwable $e) {
+        $ok = false;
+    }
+    return $GLOBALS['_db_cache_globales'][$cle] = $ok;
+}
+
+/**
+ * Séquences dans lesquelles un ENSEIGNANT peut saisir, selon le réglage
+ * ci-dessus. Trimestre actif = celui de la séquence active, sinon le
+ * trimestre actif de l'année (get_trimestre_actif()).
+ * @param array|null $seq_active ligne de la séquence active (avec trim_lib) ou null
+ */
+function sec_sequences_saisie_ens(int $id_annee, ?array $seq_active): array {
+    $mode = sec_mode_saisie_seq_ens();
+    if ($mode === 'active' || !$id_annee) return $seq_active ? [$seq_active] : [];
+    $sql = "SELECT s.*, t.libelle AS trim_lib FROM sequence s JOIN trimestre t ON t.id=s.id_trim
+            WHERE t.id_annee=?";
+    $params = [$id_annee];
+    if ($mode === 'trimestre') {
+        $id_trim = (int) ($seq_active['id_trim'] ?? 0) ?: (int) (get_trimestre_actif()['id'] ?? 0);
+        if (!$id_trim) return $seq_active ? [$seq_active] : [];
+        $sql .= " AND s.id_trim=?";
+        $params[] = $id_trim;
+    }
+    return db_all($sql . " ORDER BY t.ordre, s.ordre", $params);
+}
+
+/** Libellé d'un mode (Paramètres, bandeau de la saisie). */
+function sec_libelle_saisie_seq(string $mode): string {
+    return [
+        'active'    => 'Séquence active uniquement',
+        'trimestre' => 'Choix parmi les séquences du trimestre actif',
+        'toutes'    => 'Choix parmi toutes les séquences de l\'année',
+    ][$mode] ?? $mode;
+}
+
 /** Dernière demande DÉLIVRÉE (validée par le circuit ou imprimable en mode autonome), ou null. */
 function demande_derniere_delivree(string $mat, string $type_document): ?array {
     if (!$mat) return null;

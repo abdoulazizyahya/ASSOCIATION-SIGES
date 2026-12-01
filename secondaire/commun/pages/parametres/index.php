@@ -323,6 +323,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
     }
 
+    // ── Séquences ouvertes à la saisie des enseignants (migration v40, 01/12/2026) ──
+    //    Activable / désactivable à tout moment par ADMIN, PROVISEUR, FONDATEUR
+    //    (et le propriétaire, reconnu comme ADMIN). Saisie par séquence seulement.
+    if ($action === 'saisie_seq_enseignant') {
+        $mode = (string) post('saisie_seq_enseignant');
+        if (!in_array($mode, SAISIE_SEQ_MODES, true)) $mode = 'active';
+        if (!sec_saisie_seq_dispo()) {
+            flash_set('erreur', 'Réglage indisponible : la base de l\'école n\'est pas à jour (migration secondaire v40).');
+            rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
+        }
+        db_exec("UPDATE etablissement SET saisie_seq_enseignant=? WHERE id=?", [$mode, $etab['id']]);
+        if (function_exists('journaliser_action')) {
+            journaliser_action('saisie_seq_enseignant', (int) (ecole_courante()['id'] ?? 0), $mode);
+        }
+        flash_set('succes', 'Saisie des notes par les enseignants : ' . sec_libelle_saisie_seq($mode) . '.');
+        rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
+    }
+
     // ── Modèle de bulletin par cycle (APC / Matières, migration v28) ─────────
     if ($action === 'modele_bulletin' && $voit_modele_bulletin) {
         $n = 0;
@@ -897,6 +915,51 @@ $diag_en_cours = db_one("SELECT s.libelle, s.date_debut, s.date_fin FROM sequenc
     </form>
   </div>
   <?php endif; ?>
+</div>
+
+<?php
+// ── Séquences ouvertes à la saisie des enseignants (migration v40, 01/12/2026) ──
+$mode_saisie_seq = sec_mode_saisie_seq_ens();
+$saisie_seq_ok   = sec_saisie_seq_dispo();
+$saisie_seq_aide = [
+    'active'    => 'Bloqué : l\'enseignant saisit uniquement les notes de la séquence active.',
+    'trimestre' => 'L\'enseignant choisit la séquence à saisir parmi celles du trimestre actif.',
+    'toutes'    => 'L\'enseignant peut saisir les notes de toutes les séquences de l\'année, pour ses matières.',
+];
+?>
+<div class="card mb-3" style="border:1px solid #c7d2fe">
+  <div class="card-header py-2" style="background:#eef2ff">
+    <span class="fw-semibold" style="font-size:.82rem;color:#3730a3">
+      <i class="bi bi-person-lock me-1"></i>Saisie des notes par les enseignants
+    </span>
+    <span class="badge ms-2" style="background:<?= $mode_saisie_seq === 'active' ? '#fee2e2;color:#991b1b' : '#dcfce7;color:#166534' ?>;font-size:.68rem">
+      <?= $mode_saisie_seq === 'active' ? 'Choix bloqué' : 'Choix ouvert' ?>
+    </span>
+  </div>
+  <div class="card-body py-2">
+    <div class="text-muted mb-2" style="font-size:.74rem">
+      Concerne la saisie par séquence (enseignement technique et 2nd cycle du général, modèle « Matières ») —
+      pas le système APC. Modifiable à tout moment ; l'administration garde toujours le choix de la séquence.
+    </div>
+    <?php if (!$saisie_seq_ok): ?>
+      <div class="alert alert-warning py-2 mb-0" style="font-size:.78rem">Réglage indisponible : appliquez la migration secondaire v40.</div>
+    <?php else: ?>
+    <form method="post" class="d-flex flex-column gap-1">
+      <?= csrf_champ() ?>
+      <input type="hidden" name="action" value="saisie_seq_enseignant">
+      <?php foreach (SAISIE_SEQ_MODES as $m): ?>
+        <label class="d-flex align-items-start gap-2" style="font-size:.8rem;cursor:pointer">
+          <input type="radio" class="form-check-input mt-1" name="saisie_seq_enseignant" value="<?= $m ?>"
+                 <?= $mode_saisie_seq === $m ? 'checked' : '' ?>>
+          <span><strong><?= h(sec_libelle_saisie_seq($m)) ?></strong><br>
+            <span class="text-muted" style="font-size:.74rem"><?= h($saisie_seq_aide[$m]) ?></span></span>
+        </label>
+      <?php endforeach; ?>
+      <div><button type="submit" class="btn btn-sm btn-primary mt-1" style="font-size:.75rem">
+        <i class="bi bi-check2 me-1"></i>Enregistrer</button></div>
+    </form>
+    <?php endif; ?>
+  </div>
 </div>
 
 <div class="row g-3">
