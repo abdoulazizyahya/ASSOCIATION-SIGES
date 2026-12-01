@@ -36,6 +36,7 @@ function _asso_nav_entrees(): array {
         'Administration' => [
             ['Réglages du site', 'gear',         'parametres.php',      ['parametres.php'],                          true,  false],   // page d'entrée du site (18/10/2026)
             ['Journal',         'journal-text',  'journal.php',         ['journal.php'],                             true,  false],
+            ['Mise à jour',     'cloud-arrow-up', 'mise_a_jour.php',    ['mise_a_jour.php'],                         true,  true],    // code SIGES sans FTP, zip signé (16/11/2026)
             ['Accès MySQL',     'person-lock',   'acces_bd.php',        ['acces_bd.php'],                            true,  true],    // diagnostic droits cPanel (21/10/2026)
         ],
     ];
@@ -50,7 +51,7 @@ function _asso_chemin_courant(): string {
 
 function asso_haut(string $titre, bool $avec_nav = true): void {
     $GLOBALS['_asso_avec_nav'] = $avec_nav;
-    // Localisation obligatoire après connexion (31/10/2026) — voir audit_gps_exiger().
+    // Localisation : facultative depuis le 30/11/2026 — audit_gps_exiger() n'a plus d'effet (voir audit_gps_script()).
     if ($avec_nav && function_exists('audit_gps_exiger')) audit_gps_exiger(APP_URL . '/association/logout.php');
 
     $m           = function_exists('membre_connecte') ? membre_connecte() : [];

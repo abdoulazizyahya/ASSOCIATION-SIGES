@@ -128,7 +128,7 @@ if ($id_classe && $id_matiere && $id_seq) {
     }
 }
 
-$titre_page = 'Notes justifiées';
+$titre_page = 'Absences aux évaluations';   // ex-« Notes justifiées » (30/11/2026), comme le menu Pédagogie
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <style>
@@ -141,7 +141,8 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 </style>
 
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
-  <h4><i class="bi bi-person-x me-2" style="color:#1a3c6b"></i>Notes justifiées</h4>
+  <h4><i class="bi bi-clipboard-x me-2" style="color:#1a3c6b"></i>Absences aux évaluations
+    <small class="text-muted fw-normal ms-1" style="font-size:.72rem">— note justifiée ou comptée 0 (les heures d'absence sont dans Discipline)</small></h4>
 </div>
 
 <?= flash_html() ?>

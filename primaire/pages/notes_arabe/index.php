@@ -88,9 +88,12 @@ function cote_abz20(?float $note): array {
 $id_cl_c  = (int) ($_GET['classe_c'] ?? 0);
 exiger_acces_classe($id_cl_c, $val_annee, 'ar');
 $id_mat_c = (int) ($_GET['mat_c'] ?? 0);
-// La saisie de notes porte toujours sur l'évaluation active — pas de
-// sélecteur pour en choisir une autre (même règle que primaire/pages/notes/index.php).
-$id_seq_c = (int) ($seq_active['id_seq'] ?? 0);
+// Depuis le 01/12/2026 (migration v72) : évaluations ouvertes selon le réglage
+// Paramètres > Évaluations (évaluation active / trimestre actif / toute
+// l'année), comme la piste française. Avant : toujours l'évaluation active.
+$seqs_ouvertes     = prim_sequences_saisie($val_annee);
+$ids_seqs_ouvertes = array_map('intval', array_column($seqs_ouvertes, 'id_seq'));
+$id_seq_c = prim_seq_choisie($seqs_ouvertes, (int) ($_GET['seq_c'] ?? 0), (int) ($seq_active['id_seq'] ?? 0));
 $mats_c   = [];
 $eleves_c = [];
 
@@ -117,6 +120,10 @@ if ($onglet === 'classe') {
         exiger_acces_classe($p_classe, $val_annee, 'ar');
         $p_seq    = (int) post('id_seq');
         $p_mat    = (int) post('id_mat');
+        if (!in_array($p_seq, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'Cette évaluation n\'est pas ouverte à la saisie.');
+            rediriger("primaire/pages/notes_arabe/index.php?onglet=classe&classe_c=$p_classe&mat_c=$p_mat");
+        }
 
         $matiere_ok = (int) db_val(
             "SELECT COUNT(*) FROM classe c JOIN matiere_niveau_arabe mn ON mn.code_niveau=c.Niveau AND mn.actif=1
@@ -165,7 +172,7 @@ if ($onglet === 'classe') {
             calculer_moyenne_annuelle_eleve_arabe((int) $e['id_eleve'], $p_classe, $val_annee);
         }
         flash_set('succes', "$touches note(s) enregistrée(s).");
-        rediriger("primaire/pages/notes_arabe/index.php?onglet=classe&classe_c=$p_classe&mat_c=$p_mat");
+        rediriger("primaire/pages/notes_arabe/index.php?onglet=classe&classe_c=$p_classe&mat_c=$p_mat&seq_c=$p_seq");
     }
 }
 
@@ -176,7 +183,7 @@ $id_cl_e  = (int) ($_GET['classe_e'] ?? 0);
 exiger_acces_classe($id_cl_e, $val_annee, 'ar');
 $id_eleve = (int) ($_GET['eleve_e'] ?? 0);
 exiger_acces_eleve($id_eleve, 'ar');
-$id_seq_e = (int) ($seq_active['id_seq'] ?? 0); // idem — toujours l'évaluation active
+$id_seq_e = prim_seq_choisie($seqs_ouvertes, (int) ($_GET['seq_e'] ?? 0), (int) ($seq_active['id_seq'] ?? 0)); // idem onglet 1
 $eleves_e = [];
 $mats_e   = [];
 
@@ -218,6 +225,10 @@ if ($onglet === 'eleve') {
         $p_classe = (int) post('id_cl');
         exiger_acces_classe($p_classe, $val_annee, 'ar');
         $p_eleve  = (int) post('id_eleve');
+        if (!in_array($p_seq, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'Cette évaluation n\'est pas ouverte à la saisie.');
+            rediriger("primaire/pages/notes_arabe/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve");
+        }
         $id_trim_p = (int) db_val("SELECT id_trim FROM sequence WHERE id_seq=?", [$p_seq]);
 
         // notes[id_mat][orale|ecrite|pratique]=valeur — barème requis (migration_v48).
@@ -252,7 +263,7 @@ if ($onglet === 'eleve') {
             calculer_moyenne_annuelle_eleve_arabe($p_eleve, $p_classe, $val_annee);
         }
         flash_set('succes', "Notes de l'élève enregistrées ($touches matière(s)).");
-        rediriger("primaire/pages/notes_arabe/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve");
+        rediriger("primaire/pages/notes_arabe/index.php?onglet=eleve&classe_e=$p_classe&eleve_e=$p_eleve&seq_e=$p_seq");
     }
 }
 
@@ -301,6 +312,11 @@ if ($onglet === 'copie') {
         $p_mat    = (int) post('id_mat');
         $p_ajust  = (float) str_replace(',', '.', post('ajust') ?? '0');
         $id_trim_dst = (int) db_val("SELECT id_trim FROM sequence WHERE id_seq=?", [$p_dst]);
+        // Destination : une évaluation ouverte à la saisie (réglage v72), pour un(e) enseignant(e).
+        if (classes_ids_visibles($val_annee, 'ar') !== null && !in_array($p_dst, $ids_seqs_ouvertes, true)) {
+            flash_set('erreur', 'L\'évaluation de destination n\'est pas ouverte à la saisie.');
+            rediriger("primaire/pages/notes_arabe/index.php?onglet=copie&classe_cop=$p_classe");
+        }
         $bareme_exec = bareme_matiere_classe_arabe($p_classe, $p_mat, $val_annee);
         if ($bareme_exec === null) {
             flash_set('erreur', "Aucun barème configuré pour cette matière — configurez-le dans « Matières arabe » > Barème par niveau avant de copier des notes.");
@@ -448,7 +464,7 @@ if (!$es_partiel) {
      ONGLET 1 — Saisie par classe
 ══════════════════════════════════════════════════ -->
 
-<?php if (!$seq_active): ?>
+<?php if (!$id_seq_c): ?>
 <div class="alert alert-warning d-flex align-items-center gap-2">
   <i class="bi bi-exclamation-triangle-fill"></i>
   Aucune évaluation active — la saisie des notes est désactivée tant qu'une séquence n'a pas été activée.
@@ -485,6 +501,18 @@ if (!$es_partiel) {
               <?= h($m['matiere_fr']) ?> / <?= h($m['matiere_ar']) ?>
             </option>
           <?php endforeach; if ($groupe_courant !== null) echo '</optgroup>'; ?>
+        </select>
+      </div>
+      <?php endif; ?>
+      <?php if (count($seqs_ouvertes) > 1): ?>
+      <div class="col-md-2">
+        <label class="form-label fw-semibold">Évaluation</label>
+        <select name="seq_c" class="form-select" data-ajax-nav-auto>
+          <?php foreach ($seqs_ouvertes as $s): ?>
+            <option value="<?= $s['id_seq'] ?>" <?= $id_seq_c == $s['id_seq'] ? 'selected' : '' ?>>
+              <?= h($s['libelle_trim'] . ' — ' . $s['libelle_seq']) ?><?= ($seq_active['id_seq'] ?? 0) == $s['id_seq'] ? ' ★' : '' ?>
+            </option>
+          <?php endforeach; ?>
         </select>
       </div>
       <?php endif; ?>
@@ -728,12 +756,24 @@ if (!$es_partiel) {
         </select>
       </div>
       <?php endif; ?>
+      <?php if ($id_eleve && count($seqs_ouvertes) > 1): ?>
+      <div class="col-md-3">
+        <label class="form-label fw-semibold">Évaluation</label>
+        <select name="seq_e" class="form-select" data-ajax-nav-auto>
+          <?php foreach ($seqs_ouvertes as $s): ?>
+            <option value="<?= $s['id_seq'] ?>" <?= $id_seq_e == $s['id_seq'] ? 'selected' : '' ?>>
+              <?= h($s['libelle_trim'] . ' — ' . $s['libelle_seq']) ?><?= ($seq_active['id_seq'] ?? 0) == $s['id_seq'] ? ' ★' : '' ?>
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <?php endif; ?>
       <?php if ($id_cl_e): ?><input type="hidden" name="classe_e" value="<?= $id_cl_e ?>"><?php endif; ?>
     </form>
   </div>
 </div>
 
-<?php if (!$seq_active): ?>
+<?php if (!$id_seq_e): ?>
   <div class="alert alert-warning d-flex align-items-center gap-2">
     <i class="bi bi-exclamation-triangle-fill"></i>
     Aucune évaluation active — la saisie des notes est désactivée tant qu'une séquence n'a pas été activée.
@@ -1010,7 +1050,7 @@ if (!$es_partiel) {
             <label class="form-label">Évaluation destination</label>
             <select name="seq_dst" class="form-select form-select-sm" data-ajax-nav-auto>
               <option value="">— Destination —</option>
-              <?php foreach ($seqs_copie as $s): ?>
+              <?php foreach ((classes_ids_visibles($val_annee, 'ar') !== null ? $seqs_ouvertes : $seqs_copie) as $s): ?>
                 <option value="<?= $s['id_seq'] ?>" <?= $id_seq_dst == $s['id_seq'] ? 'selected' : '' ?>><?= h($s['libelle_trim'] . ' — ' . $s['libelle_seq']) ?><?= $seq_active && $seq_active['id_seq'] == $s['id_seq'] ? ' ★' : '' ?></option>
               <?php endforeach; ?>
             </select>

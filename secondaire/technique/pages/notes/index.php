@@ -60,7 +60,14 @@ $seqs = $is_admin
     ? db_all("SELECT s.*, t.libelle AS trim_lib
               FROM sequence s JOIN trimestre t ON t.id=s.id_trim
               WHERE t.id_annee=? ORDER BY t.ordre, s.ordre", [$id_annee])
-    : ($seq_active ? [$seq_active] : []);
+    : sec_sequences_saisie_ens($id_annee, $seq_active);   // réglage Paramètres > Évaluations (v40)
+// Séquences ouvertes à l'enseignant connecté (01/12/2026) : séquence active seule,
+// celles du trimestre actif, ou toutes celles de l'année — choisi par l'administration.
+$ids_seqs_ens = array_map('intval', array_column($seqs, 'id'));
+$choix_seq    = $is_admin || count($seqs) > 1;
+$seq_defaut   = (int) ($seq_active['id'] ?? 0);
+if (!$is_admin && !in_array($seq_defaut, $ids_seqs_ens, true)) $seq_defaut = $ids_seqs_ens[0] ?? 0;
+if (!$is_admin) $seq_bloquee = empty($seqs);   // rien d'ouvert à la saisie
 // Toutes sequences pour onglet copie (admin + enseignant)
 $seqs_copie = $id_annee ? db_all("SELECT s.*, t.libelle AS trim_lib FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE t.id_annee=? ORDER BY t.ordre, s.ordre", [$id_annee]) : [];
 
@@ -69,7 +76,8 @@ $seqs_copie = $id_annee ? db_all("SELECT s.*, t.libelle AS trim_lib FROM sequenc
 // ══════════════════════════════════════════════════════════════
 $id_cl_c  = (int)($_GET['classe_c'] ?? 0);
 $id_mat_c = (int)($_GET['mat_c']    ?? 0);
-$id_seq_c = $is_admin ? (int)($_GET['seq_c'] ?? ($seq_active['id'] ?? 0)) : (int)($seq_active['id'] ?? 0);
+$id_seq_c = $choix_seq ? (int)($_GET['seq_c'] ?? $seq_defaut) : $seq_defaut;
+if (!$is_admin && !in_array($id_seq_c, $ids_seqs_ens, true)) $id_seq_c = $seq_defaut;
 $eleves_c = [];
 $mats_c   = [];
 
@@ -125,7 +133,7 @@ if ($onglet === 'classe') {
         // n'écrit que dans SES classe/matière (dispenser) et seulement sur
         // la séquence active — l'interface ne propose rien d'autre, mais
         // rien ne l'empêchait côté serveur.
-        if ($is_ens && (!$mat_ens || $id_seq_p !== (int)($seq_active['id'] ?? 0) || !db_val(
+        if ($is_ens && (!$mat_ens || !in_array($id_seq_p, $ids_seqs_ens, true) || !db_val(
                 "SELECT 1 FROM dispenser WHERE matricule_ens=? AND val_annee=? AND IDClasses=? AND id_mat=?",
                 [$mat_ens, $val_annee, $id_cl_p, $id_mat_p]))) {
             flash_set('erreur', 'Accès non autorisé à cette classe/matière/évaluation.');
@@ -150,7 +158,7 @@ if ($onglet === 'classe') {
             }
         }
         flash_set('succes', 'Notes enregistrées.');
-        rediriger("secondaire/technique/pages/notes/index.php?onglet=classe&classe_c=$id_cl_p&mat_c=$id_mat_p&seq_c=$id_seq_c");
+        rediriger("secondaire/technique/pages/notes/index.php?onglet=classe&classe_c=$id_cl_p&mat_c=$id_mat_p&seq_c=$id_seq_p");
     }
 }
 
@@ -159,7 +167,8 @@ if ($onglet === 'classe') {
 // ══════════════════════════════════════════════════════════════
 $id_cl_e  = (int)($_GET['classe_e']  ?? 0);
 $id_eleve = (int)($_GET['eleve_e']   ?? 0);
-$id_seq_e = $is_admin ? (int)($_GET['seq_e'] ?? ($seq_active['id'] ?? 0)) : (int)($seq_active['id'] ?? 0);
+$id_seq_e = $choix_seq ? (int)($_GET['seq_e'] ?? $seq_defaut) : $seq_defaut;
+if (!$is_admin && !in_array($id_seq_e, $ids_seqs_ens, true)) $id_seq_e = $seq_defaut;
 $eleves_e = [];
 $mats_e   = [];
 
@@ -212,8 +221,8 @@ if ($onglet === 'eleve') {
         $id_seq_p      = (int)post('id_seq');
         $id_cl_p       = (int)post('id_cl');
         $id_eleve_post = (int)post('id_eleve');
-        if ($is_ens && (!$mat_ens || $id_seq_p !== (int)($seq_active['id'] ?? 0))) {
-            flash_set('erreur', 'Saisie possible uniquement sur l\'évaluation active.');
+        if ($is_ens && (!$mat_ens || !in_array($id_seq_p, $ids_seqs_ens, true))) {
+            flash_set('erreur', 'Cette évaluation n\'est pas ouverte à la saisie.');
             rediriger('secondaire/technique/pages/notes/index.php?onglet=eleve');
         }
         foreach ($_POST['notes'] ?? [] as $id_mat => $val) {
@@ -240,7 +249,7 @@ if ($onglet === 'eleve') {
             }
         }
         flash_set('succes', 'Notes de l\'élève enregistrées.');
-        rediriger("secondaire/technique/pages/notes/index.php?onglet=eleve&classe_e=$id_cl_p&eleve_e=$id_eleve_post&seq_e=$id_seq_e");
+        rediriger("secondaire/technique/pages/notes/index.php?onglet=eleve&classe_e=$id_cl_p&eleve_e=$id_eleve_post&seq_e=$id_seq_p");
     }
 }
 
@@ -294,6 +303,11 @@ if ($onglet === 'copie' && ($is_admin || $is_ens)) {
         $id_dst_p = (int)post('id_seq_dst');
         $id_mat_p = (int)post('id_mat');
         $ajust_p  = (float)str_replace(',', '.', post('ajust') ?? '0');
+        // Destination : seulement une évaluation ouverte à la saisie (réglage v40)
+        if ($is_ens && !in_array($id_dst_p, $ids_seqs_ens, true)) {
+            flash_set('erreur', 'L\'évaluation de destination n\'est pas ouverte à la saisie.');
+            rediriger("secondaire/technique/pages/notes/index.php?onglet=copie");
+        }
         // Sécurité : enseignant ne peut copier que ses propres matières
         if ($is_ens && $mat_ens) {
             $autorise = db_val(
@@ -526,14 +540,16 @@ if (!$es_partiel) {
 ══════════════════════════════════════════════════ -->
 
 <!-- Bandeau éval -->
-<?php if ($seq_active): ?>
+<?php $seq_c_info = null; foreach ($seqs as $s) { if ((int) $s['id'] === $id_seq_c) { $seq_c_info = $s; break; } }
+      if (!$seq_c_info && $seq_active && (int) $seq_active['id'] === $id_seq_c) $seq_c_info = $seq_active; ?>
+<?php if ($seq_c_info): ?>
 <div class="card mb-3" style="border-left:4px solid #2563eb;background:#eff6ff">
   <div class="card-body py-2 d-flex align-items-center gap-3">
     <div>
       <span style="font-size:.7rem;color:#6b7280;font-weight:600;text-transform:uppercase">Évaluation</span><br>
-      <span class="fw-bold" style="color:#1e40af"><?= h($seq_active['trim_lib'].' — '.$seq_active['libelle']) ?></span>
+      <span class="fw-bold" style="color:#1e40af"><?= h($seq_c_info['trim_lib'].' — '.$seq_c_info['libelle']) ?></span>
     </div>
-    <?php if ($is_admin && count($seqs) > 1): ?>
+    <?php if ($choix_seq && count($seqs) > 1): ?>
     <div class="ms-auto">
       <form method="get" class="d-flex align-items-center gap-2" data-ajax-nav-form>
         <input type="hidden" name="onglet"    value="classe">
@@ -558,7 +574,7 @@ if (!$es_partiel) {
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-end" data-ajax-nav-form>
       <input type="hidden" name="onglet" value="classe">
-      <?php if ($is_admin): ?><input type="hidden" name="seq_c" value="<?= $id_seq_c ?>"><?php endif; ?>
+      <?php if ($choix_seq): ?><input type="hidden" name="seq_c" value="<?= $id_seq_c ?>"><?php endif; ?>
       <div class="col-md-4">
         <label class="form-label fw-semibold">Classe</label>
         <select name="classe_c" class="form-select" data-ajax-nav-auto>
@@ -732,7 +748,7 @@ document.addEventListener('DOMContentLoaded', function(){
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-end" data-ajax-nav-form>
       <input type="hidden" name="onglet" value="eleve">
-      <?php if (!$is_admin): ?><input type="hidden" name="seq_e" value="<?= $id_seq_e ?>"><?php endif; ?>
+      <?php if (!$choix_seq): ?><input type="hidden" name="seq_e" value="<?= $id_seq_e ?>"><?php endif; ?>
       <div class="col-md-3">
         <label class="form-label fw-semibold">Classe</label>
         <select name="classe_e" class="form-select" data-ajax-nav-auto>
@@ -753,7 +769,7 @@ document.addEventListener('DOMContentLoaded', function(){
         </select>
       </div>
       <?php endif; ?>
-      <?php if ($id_eleve && $is_admin && count($seqs) > 1): ?>
+      <?php if ($id_eleve && $choix_seq && count($seqs) > 1): ?>
       <div class="col-md-3">
         <label class="form-label fw-semibold">Évaluation</label>
         <select name="seq_e" class="form-select" data-ajax-nav-auto>
@@ -764,8 +780,8 @@ document.addEventListener('DOMContentLoaded', function(){
           <?php endforeach; ?>
         </select>
       </div>
-      <?php elseif ($id_eleve && !$is_admin && $seq_active): ?>
-        <input type="hidden" name="seq_e" value="<?= $seq_active['id'] ?>">
+      <?php elseif ($id_eleve && $id_seq_e): ?>
+        <input type="hidden" name="seq_e" value="<?= $id_seq_e ?>">
       <?php endif; ?>
       <?php if ($id_cl_e): ?><input type="hidden" name="classe_e" value="<?= $id_cl_e ?>"><?php endif; ?>
     </form>
@@ -776,7 +792,7 @@ document.addEventListener('DOMContentLoaded', function(){
   $eleve_info = db_one("SELECT * FROM eleve WHERE id=?", [$id_eleve]);
   $saisi_e    = count(array_filter($mats_e, fn($m) => $m['note'] !== null));
   $seq_lbl    = $seq_active ? h($seq_active['trim_lib'].' — '.$seq_active['libelle']) : '';
-  if ($is_admin) {
+  if ($choix_seq) {
       foreach ($seqs as $s) { if ($s['id'] == $id_seq_e) { $seq_lbl = h($s['trim_lib'].' — '.$s['libelle']); break; } }
   }
 ?>
@@ -1003,7 +1019,7 @@ document.addEventListener('DOMContentLoaded', function(){
             <label class="form-label">Évaluation destination</label>
             <select name="seq_dst" class="form-select form-select-sm" data-ajax-nav-auto>
               <option value="">— Destination —</option>
-              <?php foreach ($seqs_copie as $s): ?>
+              <?php foreach (($is_admin ? $seqs_copie : $seqs) as $s): ?>
                 <option value="<?= $s['id'] ?>" <?= $id_seq_dst==$s['id']?'selected':''?>><?= h($s['trim_lib'].' — '.$s['libelle']) ?><?= $s['active']?' ★':'' ?></option>
               <?php endforeach; ?>
             </select>

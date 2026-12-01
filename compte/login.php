@@ -171,6 +171,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 'login'         => $u['login_user'],
                 'compte_systeme' => ($u['statut_ens'] ?? '') === 'systeme',
             ];
+            // Compte PROPRIÉTAIRE (identifiant + mot de passe de config.php, $est_proprio
+            // vérifié plus haut) : toujours propriétaire de l'école (01/12/2026). Avant,
+            // seul le marqueur en base comptait (primaire : fiche au statut 'systeme') ;
+            // une modification de la fiche le remettait à 'actif' et le propriétaire
+            // retombait sur son rôle technique FONDATEUR (« Espace fondateur »,
+            // notes/finances en lecture seule). Le marqueur est réparé au passage.
+            if ($est_proprio && empty($_SESSION['user']['compte_systeme'])) {
+                $_SESSION['user']['compte_systeme'] = true;
+                try {
+                    if ($secondaire) db_exec("UPDATE utilisateur SET compte_systeme=1 WHERE id=?", [$u_id]);
+                    else             db_exec("UPDATE enseignant SET statut_ens='systeme' WHERE matricule_ens=?", [(int) $u['matricule_ens']]);
+                } catch (\Throwable $e) { /* réparation best-effort, la session est déjà correcte */ }
+            }
             session_regenerate_id(true);
             audit_log('connexion', ['id_etab' => $id_etab_ctx, 'role' => $_SESSION['user']['role']]);
             // Questions de sécurité pas encore configurées : proposées une

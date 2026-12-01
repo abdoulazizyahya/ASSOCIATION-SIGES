@@ -680,6 +680,7 @@ CREATE TABLE `etablissement` (
   `signature` varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `statut` enum('public','prive') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'prive',
   `langue_enseignement` enum('francophone','anglophone','bilingue') NOT NULL DEFAULT 'francophone',
+  `saisie_seq_enseignant` enum('active','trimestre','toutes') NOT NULL DEFAULT 'trimestre',
   UNIQUE KEY `IDEtablissement` (`IDEtablissement`)
 ) ENGINE=MyISAM DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;

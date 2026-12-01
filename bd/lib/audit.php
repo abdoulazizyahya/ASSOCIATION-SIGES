@@ -202,16 +202,27 @@ function audit_gps_ville(float $lat, float $lon): array
 // d'après l'IP (± 50 km — Meiganga vu « Ngaoundéré », 31/10/2026).
 const AUDIT_GPS_PRECISION_MAX = 5000;
 
-function audit_gps_enregistrer(int $id_ligne, float $lat, float $lon, int $precision): bool
+// $forcer (30/11/2026) : « Réinitialiser la localisation » (Mon compte) —
+// remplace la position déjà enregistrée sur la ligne, même précise (le
+// navigateur avait pu renvoyer une ancienne position en cache).
+function audit_gps_enregistrer(int $id_ligne, float $lat, float $lon, int $precision, bool $forcer = false): bool
 {
     if ($id_ligne <= 0 || abs($lat) > 90 || abs($lon) > 180 || !audit_gps_colonnes()) return false;
     [$ville, $region] = audit_gps_ville($lat, $lon);
+    $cond = $forcer ? '' : " AND (gps_lat IS NULL OR gps_precision > " . AUDIT_GPS_PRECISION_MAX . ")";
     try {
-        return audit_exec(
+        $n = audit_exec(
             "UPDATE journal_audit SET gps_lat = ?, gps_lon = ?, gps_precision = ?, gps_ville = ?, gps_region = ?
-             WHERE id = ? AND evenement = 'connexion' AND (gps_lat IS NULL OR gps_precision > " . AUDIT_GPS_PRECISION_MAX . ")",
+             WHERE id = ? AND evenement = 'connexion'" . $cond,
             [round($lat, 6), round($lon, 6), max(0, min($precision, 2000000000)), $ville, $region, $id_ligne]
-        ) > 0;
+        );
+        // MySQL compte 0 ligne « modifiée » quand les valeurs sont identiques
+        // (même estimation d'après l'adresse internet qu'à la connexion) : en
+        // réinitialisation, c'est un succès si la ligne de connexion existe.
+        if ($n === 0 && $forcer) {
+            $n = (int) audit_val("SELECT COUNT(*) FROM journal_audit WHERE id = ? AND evenement = 'connexion'", [$id_ligne]);
+        }
+        return $n > 0;
     } catch (\Throwable $e) {
         return false;
     }
@@ -342,6 +353,9 @@ function audit_log(string $evenement, array $ctx = []): void
         // (audit_gps_script(), fonctions.php) pour cette ligne précise.
         if ($evenement === 'connexion' && ($id_ligne = (int) mysqli_insert_id(_audit_link())) > 0) {
             $_SESSION['audit_gps'] = ['id' => $id_ligne, 'jeton' => bin2hex(random_bytes(16))];
+            // Ligne de la connexion en cours, gardée toute la session : sert à
+            // « Réinitialiser la localisation » depuis Mon compte (30/11/2026).
+            $_SESSION['audit_connexion_id'] = $id_ligne;
         }
     } catch (\Throwable $e) {
         // Le journal ne doit jamais interrompre la navigation.

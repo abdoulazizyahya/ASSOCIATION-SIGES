@@ -29,7 +29,12 @@ $voit_documents = $est_superadmin || (function_exists('est_proprietaire_ecole') 
 if ($onglet === 'documents' && !$voit_documents) $onglet = 'etablissement';
 // Modèle de bulletin par cycle (APC / Matières) : secondaire GÉNÉRAL seulement (migration v28).
 $voit_modele_bulletin = !est_technique() && db_colonne_existe('bulletin_modele_cycle', 'modele');
-if ($onglet === 'modele_bulletin' && !$voit_modele_bulletin) $onglet = 'etablissement';
+// Regroupement des matières au bulletin (par groupe / par catégorie, 30/11/2026) :
+// général seulement — le technique garde toujours ses groupes (Enseignement
+// général / professionnel / autres), le choix y est masqué (décision du 30/11/2026).
+$voit_regroupement = !est_technique() && sec_regroupement_dispo();
+$voit_onglet_bulletin = $voit_modele_bulletin || $voit_regroupement;
+if ($onglet === 'modele_bulletin' && !$voit_onglet_bulletin) $onglet = 'etablissement';
 
 // ══════════════════════════════════════════════════
 //  POST — Établissement
@@ -318,6 +323,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
     }
 
+    // ── Séquences ouvertes à la saisie des enseignants (migration v40, 01/12/2026) ──
+    //    Activable / désactivable à tout moment par ADMIN, PROVISEUR, FONDATEUR
+    //    (et le propriétaire, reconnu comme ADMIN). Saisie par séquence seulement.
+    if ($action === 'saisie_seq_enseignant') {
+        $mode = (string) post('saisie_seq_enseignant');
+        if (!in_array($mode, SAISIE_SEQ_MODES, true)) $mode = 'active';
+        if (!sec_saisie_seq_dispo()) {
+            flash_set('erreur', 'Réglage indisponible : la base de l\'école n\'est pas à jour (migration secondaire v40).');
+            rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
+        }
+        db_exec("UPDATE etablissement SET saisie_seq_enseignant=? WHERE id=?", [$mode, $etab['id']]);
+        if (function_exists('journaliser_action')) {
+            journaliser_action('saisie_seq_enseignant', (int) (ecole_courante()['id'] ?? 0), $mode);
+        }
+        flash_set('succes', 'Saisie des notes par les enseignants : ' . sec_libelle_saisie_seq($mode) . '.');
+        rediriger('secondaire/commun/pages/parametres/index.php?onglet=evaluations');
+    }
+
     // ── Modèle de bulletin par cycle (APC / Matières, migration v28) ─────────
     if ($action === 'modele_bulletin' && $voit_modele_bulletin) {
         $n = 0;
@@ -330,6 +353,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         journaliser_action('modele_bulletin', null, json_encode($_POST['modele'] ?? [], JSON_UNESCAPED_UNICODE));
         flash_set('succes', 'Modèle de bulletin enregistré pour ' . $n . ' cycle(s).');
+        rediriger('secondaire/commun/pages/parametres/index.php?onglet=modele_bulletin');
+    }
+    if ($action === 'regroupement_bulletin' && $voit_regroupement) {
+        $n = 0;
+        foreach ((array) ($_POST['regroupement'] ?? []) as $cycle => $m) {
+            $cycle = trim((string) $cycle);
+            if ($cycle === '' || !in_array($m, ['groupe', 'categorie'], true)) continue;
+            if (!db_val("SELECT COUNT(*) FROM niveau WHERE id_cycle=?", [$cycle])) continue;
+            db_exec("INSERT INTO bulletin_regroupement (id_cycle, mode) VALUES (?, ?) ON DUPLICATE KEY UPDATE mode=VALUES(mode)", [$cycle, $m]);
+            $n++;
+        }
+        journaliser_action('regroupement_bulletin', null, json_encode($_POST['regroupement'] ?? [], JSON_UNESCAPED_UNICODE));
+        flash_set('succes', "Regroupement des matières enregistré pour $n cycle(s).");
         rediriger('secondaire/commun/pages/parametres/index.php?onglet=modele_bulletin');
     }
 
@@ -456,7 +492,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       'reglages'          => ['bi-palette',    'Apparence'],
   ] as $key => [$ico, $label]):
       if ($key === 'documents' && !$voit_documents) continue;
-      if ($key === 'modele_bulletin' && !$voit_modele_bulletin) continue; ?>
+      if ($key === 'modele_bulletin' && !$voit_onglet_bulletin) continue; ?>
   <li class="nav-item">
     <a class="nav-link <?= $onglet===$key?'active':'' ?>"
        href="<?= APP_URL ?>/secondaire/commun/pages/parametres/index.php?onglet=<?= $key ?>">
@@ -881,6 +917,51 @@ $diag_en_cours = db_one("SELECT s.libelle, s.date_debut, s.date_fin FROM sequenc
   <?php endif; ?>
 </div>
 
+<?php
+// ── Séquences ouvertes à la saisie des enseignants (migration v40, 01/12/2026) ──
+$mode_saisie_seq = sec_mode_saisie_seq_ens();
+$saisie_seq_ok   = sec_saisie_seq_dispo();
+$saisie_seq_aide = [
+    'active'    => 'Bloqué : l\'enseignant saisit uniquement les notes de la séquence active.',
+    'trimestre' => 'L\'enseignant choisit la séquence à saisir parmi celles du trimestre actif.',
+    'toutes'    => 'L\'enseignant peut saisir les notes de toutes les séquences de l\'année, pour ses matières.',
+];
+?>
+<div class="card mb-3" style="border:1px solid #c7d2fe">
+  <div class="card-header py-2" style="background:#eef2ff">
+    <span class="fw-semibold" style="font-size:.82rem;color:#3730a3">
+      <i class="bi bi-person-lock me-1"></i>Saisie des notes par les enseignants
+    </span>
+    <span class="badge ms-2" style="background:<?= $mode_saisie_seq === 'active' ? '#fee2e2;color:#991b1b' : '#dcfce7;color:#166534' ?>;font-size:.68rem">
+      <?= $mode_saisie_seq === 'active' ? 'Choix bloqué' : 'Choix ouvert' ?>
+    </span>
+  </div>
+  <div class="card-body py-2">
+    <div class="text-muted mb-2" style="font-size:.74rem">
+      Concerne la saisie par séquence (enseignement technique et 2nd cycle du général, modèle « Matières ») —
+      pas le système APC. Modifiable à tout moment ; l'administration garde toujours le choix de la séquence.
+    </div>
+    <?php if (!$saisie_seq_ok): ?>
+      <div class="alert alert-warning py-2 mb-0" style="font-size:.78rem">Réglage indisponible : appliquez la migration secondaire v40.</div>
+    <?php else: ?>
+    <form method="post" class="d-flex flex-column gap-1">
+      <?= csrf_champ() ?>
+      <input type="hidden" name="action" value="saisie_seq_enseignant">
+      <?php foreach (SAISIE_SEQ_MODES as $m): ?>
+        <label class="d-flex align-items-start gap-2" style="font-size:.8rem;cursor:pointer">
+          <input type="radio" class="form-check-input mt-1" name="saisie_seq_enseignant" value="<?= $m ?>"
+                 <?= $mode_saisie_seq === $m ? 'checked' : '' ?>>
+          <span><strong><?= h(sec_libelle_saisie_seq($m)) ?></strong><br>
+            <span class="text-muted" style="font-size:.74rem"><?= h($saisie_seq_aide[$m]) ?></span></span>
+        </label>
+      <?php endforeach; ?>
+      <div><button type="submit" class="btn btn-sm btn-primary mt-1" style="font-size:.75rem">
+        <i class="bi bi-check2 me-1"></i>Enregistrer</button></div>
+    </form>
+    <?php endif; ?>
+  </div>
+</div>
+
 <div class="row g-3">
   <!-- Formulaire créer/modifier -->
   <div class="col-md-5">
@@ -1089,7 +1170,8 @@ document.getElementById('form-seq').addEventListener('submit', function(e){
      ══════════════════════════════════════════════════ -->
 <?php
   $id_annee_mb = (int) ($annee_act['id'] ?? 0);
-  $modeles_mb  = array_column(db_all("SELECT id_cycle, modele FROM bulletin_modele_cycle"), 'modele', 'id_cycle');
+  $modeles_mb  = $voit_modele_bulletin ? array_column(db_all("SELECT id_cycle, modele FROM bulletin_modele_cycle"), 'modele', 'id_cycle') : [];
+  $regroup_mb  = $voit_regroupement ? array_column(db_all("SELECT id_cycle, mode FROM bulletin_regroupement"), 'mode', 'id_cycle') : [];
   $cycles_mb   = db_all(
       "SELECT n.id_cycle,
               GROUP_CONCAT(n.libelle_niv ORDER BY n.ordre_niveau, n.libelle_niv SEPARATOR ', ') AS niveaux,
@@ -1104,6 +1186,7 @@ document.getElementById('form-seq').addEventListener('submit', function(e){
        GROUP BY n.id_cycle ORDER BY MIN(n.ordre_niveau), n.id_cycle",
       [$id_annee_mb, $id_annee_mb]);
 ?>
+<?php if ($voit_modele_bulletin): ?>
 <div class="alert alert-light border py-2" style="font-size:.82rem">
   <i class="bi bi-info-circle me-1"></i>
   Choisissez, pour chaque cycle, le modèle de bulletin et de saisie des notes :
@@ -1149,6 +1232,43 @@ document.getElementById('form-seq').addEventListener('submit', function(e){
     </div>
   </div>
 </form>
+<?php endif; // voit_modele_bulletin ?>
+
+<?php if ($voit_regroupement): ?>
+<!-- Regroupement des matières sur les bulletins par matière (30/11/2026) -->
+<div class="card mt-3">
+  <div class="card-header py-2 fw-semibold" style="font-size:.85rem;background:#f8faff">
+    <i class="bi bi-collection me-1 text-primary"></i>Regroupement des matières sur le bulletin
+  </div>
+  <div class="card-body py-2" style="font-size:.8rem">
+    <p class="text-muted mb-2">
+      <strong>Par groupe</strong> : 1er GROUPE, 2e GROUPE, 3e GROUPE… (groupes réglés dans Matières).
+      <strong>Par catégorie</strong> : <em>Matières littéraires / Literary subjects</em>, <em>Matières scientifiques / Scientific subjects</em>,
+      <em>Autres matières / Other subjects</em>, chacune avec sa ligne de total. La catégorie de chaque matière se règle dans
+      <a href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=catalogue">Matières → Catalogue</a>
+      (sinon elle est déduite du nom). Ne concerne que les bulletins par matière (pas les bulletins APC par compétences).
+    </p>
+    <form method="post">
+      <?= csrf_champ() ?>
+      <input type="hidden" name="action" value="regroupement_bulletin">
+      <table class="table table-sm align-middle mb-2" style="max-width:640px">
+        <thead><tr><th>Cycle</th><th class="text-center">Par groupe</th><th class="text-center">Par catégorie</th></tr></thead>
+        <tbody>
+        <?php foreach ($cycles_mb as $c): $rg = $regroup_mb[$c['id_cycle']] ?? 'groupe'; ?>
+          <tr>
+            <td><span class="fw-semibold"><?= h($c['id_cycle']) ?></span> <span class="text-muted" style="font-size:.74rem"><?= h($c['niveaux']) ?></span></td>
+            <?php foreach (['groupe', 'categorie'] as $v): ?>
+              <td class="text-center"><input type="radio" class="form-check-input" name="regroupement[<?= h($c['id_cycle']) ?>]" value="<?= $v ?>" <?= $rg === $v ? 'checked' : '' ?>></td>
+            <?php endforeach; ?>
+          </tr>
+        <?php endforeach; ?>
+        </tbody>
+      </table>
+      <button class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Enregistrer le regroupement</button>
+    </form>
+  </div>
+</div>
+<?php endif; ?>
 
 <?php elseif ($onglet === 'mentions'): ?>
 <!-- ══════════════════════════════════════════════════

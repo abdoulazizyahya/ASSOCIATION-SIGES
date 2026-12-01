@@ -187,13 +187,29 @@ if (!$es_partiel) {
           <div class="row g-compact">
             <div class="col-md-4">
               <label class="form-label">Fonction</label>
+              <?php
+                // Fonction actuelle hors de la liste attribuable (ex. FONDATEUR pour un
+                // directeur) : affichée verrouillée (01/12/2026). Avant, le navigateur
+                // sélectionnait la 1re option et l'enregistrement changeait la fonction —
+                // donc le RÔLE de connexion — sans que personne l'ait voulu.
+                $fc_actuelle = (string) $ve('id_fonction');
+                $fc_assign   = fonctions_assignables();
+              ?>
+              <?php if ($ens && $fc_actuelle !== '' && !in_array($fc_actuelle, $fc_assign, true)): ?>
+                <select class="form-select" disabled title="Cette fonction ne peut pas être modifiée depuis cette fiche.">
+                  <option selected><?= h(libelle_role($fc_actuelle)) ?></option>
+                </select>
+                <input type="hidden" name="fonction" value="<?= h($fc_actuelle) ?>">
+                <div class="form-text" style="font-size:.72rem"><i class="bi bi-lock me-1"></i>Non modifiable ici.</div>
+              <?php else: ?>
               <select name="fonction" class="form-select">
-                <?php foreach (fonctions_assignables() as $fc): ?>
-                  <option value="<?= h($fc) ?>" <?= $ve('id_fonction') === $fc ? 'selected' : '' ?>>
+                <?php foreach ($fc_assign as $fc): ?>
+                  <option value="<?= h($fc) ?>" <?= $fc_actuelle === $fc ? 'selected' : '' ?>>
                     <?= h(libelle_role($fc)) ?>
                   </option>
                 <?php endforeach; ?>
               </select>
+              <?php endif; ?>
             </div>
             <div class="col-md-4">
               <label class="form-label">Grade<?php if ($paie_ecole): ?> <span class="badge-code">Grille salariale</span><?php endif; ?></label>

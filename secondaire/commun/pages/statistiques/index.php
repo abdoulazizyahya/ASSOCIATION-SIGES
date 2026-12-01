@@ -159,6 +159,7 @@ function render_tableau_bilan_genre(string $titre, array $lignes, array $bilan_c
 }
 
 $titre_page = 'Statistiques';
+$topbar_periode = sec_periode_topbar_classe($id_classe);   // APC -> trimestre, Matières -> séquence (école mixte)
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <style>

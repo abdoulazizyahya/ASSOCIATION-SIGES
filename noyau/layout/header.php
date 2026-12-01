@@ -11,6 +11,45 @@ require_once __DIR__ . '/../langue.php';   // langue de l'interface (menu FR/EN,
 $etab      = get_etablissement();
 $annee_act = get_annee_active();
 $seq_act   = get_sequence_active();
+
+// Période affichée dans la topbar (30/11/2026). Secondaire général :
+//  - APC (compétences) = navigation PAR TRIMESTRE (trimestre.active, réglé
+//    dans Paramètres > Évaluations) ; Matières = PAR SÉQUENCE.
+//  - École à un seul modèle (sec_modeles_ecole()) : APC seul -> trimestre
+//    partout ; Matières seul (ou technique) -> séquence partout.
+//  - École mixte (APC + Matières) : la page décide — pages APC -> trimestre,
+//    pages Matières -> séquence ; ailleurs (tableau de bord, pages communes)
+//    -> 'mixte' : un seul badge « Trimestre · Séquence » qui dit à quel cycle
+//    s'applique chaque valeur.
+// Une page peut forcer le mode avec $topbar_periode = 'trimestre' |
+// 'sequence' | 'mixte' avant d'inclure ce header (ex. page commune selon la
+// classe choisie : sec_modele_matieres($id_classe) ? 'sequence' : 'trimestre').
+$topbar_periode = $topbar_periode ?? null;
+$est_secondaire = function_exists('type_enseignement_courant') && type_enseignement_courant() === 'secondaire';
+$modeles_ecole  = $est_secondaire && function_exists('sec_modeles_ecole') ? sec_modeles_ecole() : [];
+if ($topbar_periode === null && $est_secondaire) {
+    if ($modeles_ecole === ['APC']) {
+        $topbar_periode = 'trimestre';
+    } elseif (count($modeles_ecole) > 1) {
+        $rel_page = page_courante_relative();
+        if (str_starts_with($rel_page, 'secondaire/general/pages/bulletins/')
+            || (str_starts_with($rel_page, 'secondaire/general/pages/notes/') && ($_GET['onglet'] ?? 'classe') === 'classe')) {
+            $topbar_periode = 'trimestre';
+        } elseif (str_starts_with($rel_page, 'secondaire/general/pages/notes_matieres/')
+            || str_starts_with($rel_page, 'secondaire/general/pages/bulletins_matieres/')
+            || str_starts_with($rel_page, 'secondaire/general/pages/notes/')) {   // onglets APC par séquence
+            $topbar_periode = 'sequence';
+        } else {
+            $topbar_periode = 'mixte';
+        }
+    }
+}
+$trim_topbar = in_array($topbar_periode, ['trimestre', 'mixte'], true) && function_exists('get_trimestre_actif') ? get_trimestre_actif() : [];
+// Mode mixte : la séquence active appartient-elle bien au trimestre actif ?
+// (les deux s'activent séparément — un décalage est signalé, pas corrigé)
+$periodes_decalees = $topbar_periode === 'mixte' && $trim_topbar && $seq_act
+    && (int) ($seq_act['id_trim'] ?? 0) !== (int) ($trim_topbar['id'] ?? 0);
+$num_periode = fn($lib) => preg_match('/(\d+)\s*$/', (string) $lib, $mm) ? $mm[1] : '';
 $user      = utilisateur_connecte();
 $role      = role_connecte();
 
@@ -21,7 +60,8 @@ $role      = role_connecte();
 // Pédagogie ne s'affichent à un Agent financier que s'il est EN MÊME TEMPS
 // enseignant). N'affecte que l'affichage du menu — les pages elles-mêmes
 // gardent leurs propres exiger_role()/exiger_connexion().
-// Localisation obligatoire après connexion (31/10/2026) — voir audit_gps_exiger().
+// Localisation : obligatoire le 31/10/2026, facultative depuis le 30/11/2026 —
+// audit_gps_exiger() n'a plus d'effet (voir audit_gps_script(), pied de page).
 audit_gps_exiger(APP_URL . '/compte/logout.php');
 
 $roles_effectifs = [$role];
@@ -69,12 +109,13 @@ $licence_bloque_ecriture = $licence_expiree && !$licence_sur_sa_page
 
 // Bandeau « questions de sécurité » — facultatif (demande explicite du
 // 24/09/2026, primaire ET secondaire) : proposé tant que le compte ne les a
-// pas configurées, jamais bloquant. « Plus tard » le masque pour LA SESSION
-// en cours (réapparaît à la prochaine connexion tant que ce n'est pas fait).
+// pas configurées, jamais bloquant. « Plus tard » le masque définitivement sur
+// ce navigateur pour ce compte (01/12/2026, avant : pour la session seulement) ;
+// configuration possible à tout moment depuis Mon compte.
 // Jamais pour une visite association (pas de compte local) ni sur la page
 // elle-même / la page de connexion.
 $questions_a_proposer = !$visite_asso && !empty($_SESSION['user_id'])
-    && empty($_SESSION['questions_securite_reportees'])
+    && !(function_exists('questions_securite_reportees') ? questions_securite_reportees() : !empty($_SESSION['questions_securite_reportees']))   // « Plus tard » : définitif sur ce navigateur (01/12/2026)
     && function_exists('utilisateur_a_questions')
     && !utilisateur_a_questions((int) $_SESSION['user_id'])
     && !str_ends_with(page_courante_relative(), 'compte/configurer_securite.php');
@@ -435,7 +476,9 @@ function lien_actif(string $url): string {
         <i class="bi bi-check2-circle me-1"></i>Configurer
       </a>
       <a href="<?= APP_URL ?>/compte/questions_securite_reporter.php?retour=<?= urlencode(page_courante_relative()) ?>"
-         class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.78rem">
+         class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.78rem"
+         title="Ne plus afficher ce rappel. Vous pourrez configurer vos questions à tout moment depuis Mon compte.">
+
         Plus tard
       </a>
     </div>
@@ -450,7 +493,37 @@ function lien_actif(string $url): string {
       </div>
 
       <div class="ms-auto d-flex align-items-center gap-2">
-        <?php if (!empty($seq_act)): ?>
+        <?php
+          $per_dblclic = (in_array($role, ['ADMIN', 'PROVISEUR', 'FONDATEUR'], true) || (function_exists('est_proprietaire_ecole') && est_proprietaire_ecole()))
+              ? APP_URL . '/secondaire/commun/pages/parametres/index.php?onglet=evaluations' : '';
+          $per_attr = function (string $titre) use ($per_dblclic): string {
+              return $per_dblclic !== ''
+                  ? ' style="cursor:pointer" title="' . h($titre . ' Double-cliquer pour changer la période active.') . '" ondblclick="location.href=\'' . h($per_dblclic) . '\'"'
+                  : ' title="' . h($titre) . '"';
+          };
+        ?>
+        <?php if ($topbar_periode === 'trimestre'): ?>
+          <span class="badge-seq"<?= $per_attr(count($modeles_ecole) > 1
+              ? 'Cycle APC : navigation par trimestre.' : 'Système APC : navigation par trimestre.') ?>>
+            <i class="bi bi-calendar-range me-1"></i><?php if (!empty($trim_topbar)): ?><span class="d-none d-md-inline"><?= h($trim_topbar['libelle']) ?></span><span class="d-md-none"><?= h(($n = $num_periode($trim_topbar['libelle'])) !== '' ? 'TRIM ' . $n : $trim_topbar['libelle']) ?></span><?php else: ?><?= h(tm('Aucun trimestre actif')) ?><?php endif; ?>
+          </span>
+        <?php elseif ($topbar_periode === 'mixte'): ?>
+          <?php
+            $lib_t = $trim_topbar['libelle'] ?? 'aucun trimestre actif';
+            $lib_s = $seq_act['libelle_seq'] ?? 'aucune séquence active';
+            $titre_mixte = "APC (compétences) : $lib_t — Matières : $lib_s."
+                . ($periodes_decalees ? ' Attention : la séquence active n\'appartient pas au trimestre actif.' : '');
+          ?>
+          <span class="badge-seq"<?= $per_attr($titre_mixte) ?>>
+            <i class="bi bi-<?= $periodes_decalees ? 'exclamation-triangle-fill text-warning' : 'calendar-range' ?> me-1"></i>
+            <span class="d-none d-md-inline">
+              <small class="opacity-75">APC</small> <?= h($trim_topbar['libelle'] ?? '—') ?>
+              <span class="opacity-50 mx-1">|</span>
+              <small class="opacity-75">Matières</small> <?= h($seq_act['libelle_seq'] ?? '—') ?>
+            </span>
+            <span class="d-md-none"><?= h(($trim_topbar ? 'T' . $num_periode($trim_topbar['libelle']) : 'T—') . ' · ' . ($seq_act ? libelle_seq_abrege($seq_act) : 'S—')) ?></span>
+          </span>
+        <?php elseif (!empty($seq_act)): ?>
           <!-- Double-clic -> config/activation des évaluations (primaire/pages/parametres/
                index.php?onglet=evaluations), réservée au DIRECTEUR (exiger_role()
                y refuse sèchement l'accès aux autres rôles, inutile de proposer le

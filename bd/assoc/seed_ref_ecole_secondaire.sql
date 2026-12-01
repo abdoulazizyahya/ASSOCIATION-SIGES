@@ -621,6 +621,8 @@ INSERT IGNORE INTO `matiere` (`id`, `code`, `libelle`, `libelle_en`, `libelle_se
 INSERT IGNORE INTO `matiere` (`id`, `code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) VALUES (59,NULL,'LITTÉRATURE','Literature','Fr',23,1);
 INSERT IGNORE INTO `matiere` (`id`, `code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) VALUES (60,NULL,'PHYSIQUE','Physics','Fr',24,1);
 INSERT IGNORE INTO `matiere` (`id`, `code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) VALUES (61,NULL,'CHIMIE','Chemistry','Fr',25,1);
+-- Français du 2nd cycle (système Matières) = LITTÉRATURE + LANGUE (migration secondaire v39, 30/11/2026)
+INSERT IGNORE INTO `matiere` (`id`, `code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) VALUES (62,NULL,'LANGUE','French Language','Fr',2,1);
 
 -- Modèle de bulletin par cycle (migration secondaire v28) : APC par défaut
 INSERT IGNORE INTO `bulletin_modele_cycle` (`id_cycle`, `modele`) VALUES ('1er Cycle', 'APC'), ('2nd Cycle', 'APC');
