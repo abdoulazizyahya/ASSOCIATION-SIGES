@@ -291,6 +291,26 @@ function exiger_connexion(): void {
     // menu : NE bloque plus la page (demande explicite du 11/09/2026 — un
     // menu « retiré » doit rester consultable, seule l'écriture disparaît).
     // Voir acces_page_lecture_seule(), consultée par est_lecture_seule().
+    // Mot de passe par défaut (07/12/2026) : tant qu'il n'est pas changé, toutes
+    // les pages renvoient vers compte/changer_mot_de_passe.php (déconnexion permise).
+    if (!empty($_SESSION['mdp_a_changer']) && !in_array($script_courant, ['changer_mot_de_passe.php', 'logout.php'], true)) {
+        header('Location: ' . APP_URL . '/compte/changer_mot_de_passe.php');
+        exit;
+    }
+}
+
+/**
+ * Changement de mot de passe obligatoire à la connexion (07/12/2026) : le mot de
+ * passe est encore celui donné à la création ou à la réinitialisation du compte,
+ * c'est-à-dire l'identifiant lui-même (règle de tous les comptes SIGES créés ou
+ * remis à zéro). Jamais pour les comptes propriétaires (config.php : le
+ * propriétaire et abz) ni pour un compte système.
+ */
+function mdp_doit_changer(string $login, string $hash, bool $compte_systeme = false): bool {
+    if ($compte_systeme || $login === '' || $hash === '') return false;
+    $proprietaires = function_exists('comptes_proprietaires') ? comptes_proprietaires() : [];
+    foreach (array_keys($proprietaires) as $p) if (strcasecmp($p, $login) === 0) return false;
+    return password_verify($login, $hash) || password_verify(mb_strtolower($login), $hash);
 }
 
 // ── Privilèges par utilisateur (menus / sous-menus retirés) ──────────
