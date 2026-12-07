@@ -1122,8 +1122,11 @@ function secondaire_deriver_matieres_competences(int $id_classe, ?string $code_n
     }
     $matieres = db_all($sql, $params);
     $reference = secondaire_reference_coefficients();
+    $ordre_form = array_flip(SEC_ORDRE_MATIERES_FORM);
     foreach ($matieres as $m) {
         [$coef, $ordre] = $reference[$code_niveau . '|' . trim($m['libelle'])] ?? [1, 1];   // clés sans espaces superflus (04/10/2026)
+        // Niveaux anglophones (FORM 1-5) : ordre des matières du REPORT BOOKLET CBA (07/12/2026).
+        if (secondaire_niveau_form($code_niveau)) $ordre = ($ordre_form[mb_strtoupper(trim($m['libelle']))] ?? 90) + 1;
         db_exec(
             "INSERT IGNORE INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
             [$m['id_matiere'], $id_classe, (int) $id_groupe, $coef, (string) $ordre]
@@ -1141,12 +1144,74 @@ function secondaire_deriver_matieres_competences(int $id_classe, ?string $code_n
  * et dans l'onglet « Affectation par classe » dès qu'une classe sans
  * aucune matière est sélectionnée. Demande explicite du 25/09/2026.
  */
+/** Niveau anglophone du 1er cycle (FORM 1 … FORM 5). */
+function secondaire_niveau_form(?string $code_niveau): bool {
+    return (bool) preg_match('/^FORM\s*[1-5]$/i', trim((string) $code_niveau));
+}
+
+/** Ordre des matières sur les REPORT BOOKLET CBA (Form 1-5, modèles du Lycée de Lam). */
+const SEC_ORDRE_MATIERES_FORM = [
+    'FRENCH', 'COMPUTER SCIENCES', 'ART AND CULTURE', 'LITERATURE IN ENGLISH', 'ENGLISH LANGUAGE',
+    'NATIONAL CULTURE', 'NATIONAL LANGUAGES', 'CITIZENSHIP EDUCATION', 'GEOGRAPHY', 'HISTORY',
+    'ECONOMICS', 'LOGIC', 'BIOLOGY', 'HUMAN BIOLOGY', 'CHEMISTRY', 'HOME ECONOMICS', 'FOOD AND NUTRITION',
+    'GEOLOGY', 'ADDITIONAL MATHEMATICS', 'MATHEMATICS', 'PHYSICS', 'ACCOUNTING', 'COMMERCE',
+    'SPORTS AND PHYSICAL EDUCATION', 'MANUAL LABOUR',
+];
+
+/**
+ * Met une classe FORM existante en conformité avec le programme des REPORT BOOKLET CBA :
+ * ajoute les matières manquantes et corrige coefficient / groupe des matières du
+ * programme. Ne retire jamais une matière (les matières propres à l'école, ses notes
+ * et ses affectations restent). Retourne [ajoutées, corrigées].
+ */
+function secondaire_conformer_classe_form(int $id_classe): array {
+    $c = db_one("SELECT code_niveau, libelle_section FROM classe WHERE id=?", [$id_classe]);
+    if (!$c || !secondaire_niveau_form($c['code_niveau'])) return [0, 0];
+    $section = $c['libelle_section'] ?: 'An';
+    $id_groupe = (int) db_val("SELECT id_groupe_comp FROM groupe WHERE id_section=? ORDER BY id_groupe_comp LIMIT 1", [$section]);
+    if (!$id_groupe) return [0, 0];
+    $ref = secondaire_reference_coefficients();
+    $ordre_form = array_flip(SEC_ORDRE_MATIERES_FORM);
+    $ajout = 0; $corr = 0;
+    foreach (db_all("SELECT DISTINCT k.id_matiere, m.libelle FROM competence k JOIN matiere m ON m.id=k.id_matiere
+                     WHERE k.code_niveau=? AND m.libelle_section=?", [$c['code_niveau'], $section]) as $m) {
+        $lib = mb_strtoupper(trim($m['libelle']));
+        $coef = (int) (($ref[$c['code_niveau'] . '|' . $lib][0] ?? 1));
+        $ordre = (string) (($ordre_form[$lib] ?? 90) + 1);
+        $act = db_one("SELECT id_groupe, coef FROM discipline WHERE IDClasses=? AND id_mat=?", [$id_classe, $m['id_matiere']]);
+        if (!$act) {
+            db_exec("INSERT INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
+                    [$m['id_matiere'], $id_classe, $id_groupe, $coef, $ordre]);
+            $ajout++;
+        } else {
+            if ((int) $act['coef'] !== $coef || (int) $act['id_groupe'] !== $id_groupe) $corr++;
+            db_exec("UPDATE discipline SET coef=?, id_groupe=?, ordre=? WHERE IDClasses=? AND id_mat=?",
+                    [$coef, $id_groupe, $ordre, $id_classe, $m['id_matiere']]);
+        }
+    }
+    db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+    if (function_exists('sec_renumeroter_disciplines')) sec_renumeroter_disciplines($id_classe);
+    return [$ajout, $corr];
+}
+
 function secondaire_auto_matieres_classe(int $id_classe, ?string $code_niveau, ?string $libelle_section): int {
     if ($id_classe <= 0 || (int) db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses=?", [$id_classe])) {
         return 0;
     }
     if (est_technique()) return secondaire_auto_matieres_classe_technique($id_classe);
     if (in_array($code_niveau, ['2nde', '1ere', 'Tle'], true)) return secondaire_auto_matieres_2nd_cycle($id_classe, $code_niveau);
+    // Niveaux anglophones FORM 1-5 (07/12/2026) : toujours le programme officiel des
+    // REPORT BOOKLET CBA (matières ayant des compétences pour le niveau, coefficients
+    // de référence, ordre du bulletin), jamais la copie d'une classe sœur qui
+    // propagerait un réglage erroné. Les matières ajoutées ensuite à la main restent.
+    if (secondaire_niveau_form($code_niveau)) {
+        $n = secondaire_deriver_matieres_competences($id_classe, $code_niveau, $libelle_section ?: 'An');
+        if ($n > 0) {
+            db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+            if (function_exists('sec_renumeroter_disciplines')) sec_renumeroter_disciplines($id_classe);
+        }
+        return (int) db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses=?", [$id_classe]);
+    }
     $n = secondaire_copier_matieres_niveau($id_classe, $code_niveau, $libelle_section);
     if ($n <= 0) $n = secondaire_deriver_matieres_competences($id_classe, $code_niveau, $libelle_section);
     if ($n <= 0) return $n;
