@@ -900,6 +900,144 @@ function sec_vue_enseignant(): bool {
     return $role === 'ENSEIGNANT' || ($role === 'SG' && sec_enseigne_connecte());
 }
 
+// ── Périmètre des SG et censeurs (secondaire) ──
+// Pas de périmètre = toutes les classes.
+
+const SEC_PERIMETRE_FONCTIONS = ['SG', 'CENSEUR'];
+const SEC_PERIMETRE_PORTEES   = ['tout', 'section', 'cycle', 'niveau', 'serie', 'filiere', 'classe'];
+
+/** Crée la table si besoin (cf. migration_v41). */
+function sec_perimetre_dispo(): bool {
+    $cle = db_cache_cle('perimetre_dispo');
+    if (isset($GLOBALS['_db_cache_globales'][$cle])) return $GLOBALS['_db_cache_globales'][$cle];
+    try {
+        global $link;
+        mysqli_query($link, "CREATE TABLE IF NOT EXISTS `surveillance_perimetre` (
+            `id` int unsigned NOT NULL AUTO_INCREMENT,
+            `matricule_ens` int NOT NULL,
+            `fonction` enum('SG','CENSEUR') NOT NULL,
+            `portee` enum('tout','section','cycle','niveau','serie','filiere','classe') NOT NULL,
+            `valeur` varchar(50) NOT NULL DEFAULT '',
+            `val_annee` varchar(10) NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_perimetre` (`matricule_ens`, `fonction`, `portee`, `valeur`, `val_annee`),
+            KEY `idx_perimetre_annee` (`val_annee`, `fonction`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // ajout de 'section' sur une table déjà créée
+        $type = (string) db_val("SELECT column_type FROM information_schema.columns
+                                  WHERE table_schema = DATABASE() AND table_name = 'surveillance_perimetre' AND column_name = 'portee'");
+        if ($type !== '' && !str_contains($type, "'section'")) {
+            mysqli_query($link, "ALTER TABLE `surveillance_perimetre` MODIFY `portee`
+                                 enum('tout','section','cycle','niveau','serie','filiere','classe') NOT NULL");
+        }
+        $ok = true;
+    } catch (\Throwable $e) {
+        $ok = false;
+    }
+    return $GLOBALS['_db_cache_globales'][$cle] = $ok;
+}
+
+function sec_perimetre_regles(int $matricule_ens, string $fonction, ?string $val_annee = null): array {
+    if (!$matricule_ens || !in_array($fonction, SEC_PERIMETRE_FONCTIONS, true) || !sec_perimetre_dispo()) return [];
+    $val_annee ??= (string) (get_annee_active()['libelle'] ?? '');
+    return db_all("SELECT id, portee, valeur FROM surveillance_perimetre
+                    WHERE matricule_ens=? AND fonction=? AND val_annee=? ORDER BY FIELD(portee,'tout','section','cycle','niveau','serie','filiere','classe'), valeur",
+                  [$matricule_ens, $fonction, $val_annee]);
+}
+
+/** Ids des classes du périmètre, null = toutes. Repli sur l'ancienne table `sg`. */
+function sec_perimetre_classes(int $matricule_ens, string $fonction, ?string $val_annee = null): ?array {
+    $val_annee ??= (string) (get_annee_active()['libelle'] ?? '');
+    $regles = sec_perimetre_regles($matricule_ens, $fonction, $val_annee);
+    if (!$regles && $fonction === 'SG') {
+        try {
+            $ids = db_all("SELECT DISTINCT sg.IDClasses AS id FROM sg JOIN classe c ON c.id=sg.IDClasses AND c.archivee=0
+                            WHERE sg.matricule_ens=? AND sg.val_annee=?", [$matricule_ens, $val_annee]);
+        } catch (\Throwable $e) { $ids = []; }
+        if ($ids) return array_map('intval', array_column($ids, 'id'));
+    }
+    if (!$regles) return null;
+    $cond = []; $par = [];
+    foreach ($regles as $r) {
+        $v = (string) $r['valeur'];
+        switch ($r['portee']) {
+            case 'tout':    return null;
+            case 'section': $cond[] = 'c.libelle_section = ?'; $par[] = $v; break;
+            case 'classe':  $cond[] = 'c.id = ?';           $par[] = (int) $v; break;
+            case 'niveau':  $cond[] = 'c.code_niveau = ?';  $par[] = $v; break;
+            case 'cycle':   $cond[] = 'n.id_cycle = ?';     $par[] = $v; break;
+            case 'serie':   $cond[] = 'c.id_serie = ?';     $par[] = (int) $v; break;
+            case 'filiere': $cond[] = 'c.id_filiere = ?';   $par[] = $v; break;
+        }
+    }
+    if (!$cond) return [];
+    return array_map('intval', array_column(db_all(
+        "SELECT DISTINCT c.id FROM classe c LEFT JOIN niveau n ON n.code_niveau=c.code_niveau
+          WHERE c.archivee=0 AND (" . implode(' OR ', $cond) . ")", $par), 'id'));
+}
+
+/** Périmètre de l'utilisateur connecté (+ ses classes de PP), null = toutes. */
+function sec_perimetre_connecte(): ?array {
+    $role = role_connecte();
+    if (!in_array($role, SEC_PERIMETRE_FONCTIONS, true)) return null;
+    $mat = (int) (matricule_ens_courant() ?? 0);
+    if (!$mat) return $role === 'SG' ? [] : null;
+    $va  = (string) (get_annee_active()['libelle'] ?? '');
+    $ids = sec_perimetre_classes($mat, $role, $va);
+    if ($ids === null) return null;
+    foreach (db_all("SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?", [$mat, $va]) as $r) $ids[] = (int) $r['IDClasses'];
+    return array_values(array_unique($ids));
+}
+
+/** Classes accessibles en Discipline / Conseil de classe. */
+function sec_classes_vie_scolaire(): array {
+    $role = role_connecte();
+    $sql  = "SELECT c.*, n.libelle_niv AS niveau_lib, s.libelle AS serie_lib
+               FROM classe c LEFT JOIN niveau n ON n.code_niveau=c.code_niveau LEFT JOIN serie s ON s.id=c.id_serie
+              WHERE c.archivee=0";
+    $tri  = " ORDER BY c.ordre, c.designation";
+    if (in_array($role, ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'MEMBRE_ASSOCIATION'], true)) return db_all($sql . $tri);
+    $va = (string) (get_annee_active()['libelle'] ?? '');
+    if (in_array($role, SEC_PERIMETRE_FONCTIONS, true)) {
+        $ids = sec_perimetre_connecte();
+        if ($ids === null) return db_all($sql . $tri);
+    } elseif ($role === 'ENSEIGNANT') {
+        $mat = (int) (matricule_ens_courant() ?? 0);
+        $ids = $mat ? array_map('intval', array_column(db_all("SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?", [$mat, $va]), 'IDClasses')) : [];
+    } else {
+        return [];
+    }
+    if (!$ids) return [];
+    return db_all($sql . " AND c.id IN (" . implode(',', array_map('intval', $ids)) . ")" . $tri);
+}
+
+function sec_perimetre_libelle(array $r): string {
+    $v = (string) ($r['valeur'] ?? '');
+    switch ($r['portee'] ?? '') {
+        case 'tout':    return 'Tout l\'établissement';
+        case 'section': return 'Section : ' . (function_exists('section_langue_libelle') && section_langue_libelle($v) !== '' ? section_langue_libelle($v) . " ($v)" : $v);
+        case 'classe':  return 'Classe : ' . (db_val("SELECT designation FROM classe WHERE id=?", [(int) $v]) ?? $v);
+        case 'niveau':  return 'Niveau : ' . (db_val("SELECT libelle_niv FROM niveau WHERE code_niveau=?", [$v]) ?: $v);
+        case 'cycle':   return 'Cycle : ' . $v;
+        case 'serie':   return 'Spécialité / série : ' . (db_val("SELECT libelle FROM serie WHERE id=?", [(int) $v]) ?? $v);
+        case 'filiere': return 'Filière / spécialité : ' . (db_val("SELECT libelle FROM filiere WHERE id=?", [$v]) ?? $v);
+    }
+    return $v;
+}
+
+/** SG et censeurs en service : [matricule => [nom, fonction]] */
+function sec_personnel_perimetre(): array {
+    $res = [];
+    foreach (db_all("SELECT e.matricule_ens, e.nom_ens, e.prenom_ens, e.id_fonction,
+                            (SELECT u.role FROM utilisateur u WHERE u.matricule_ens=e.matricule_ens ORDER BY u.compte_systeme, u.id LIMIT 1) AS role_compte
+                       FROM enseignant e WHERE " . sec_sql_ens_en_service('e') . " ORDER BY e.nom_ens, e.prenom_ens") as $e) {
+        $f = in_array($e['role_compte'], SEC_PERIMETRE_FONCTIONS, true) ? $e['role_compte'] : sec_role_depuis_fonction($e['id_fonction']);
+        if (!in_array($f, SEC_PERIMETRE_FONCTIONS, true)) continue;
+        $res[(int) $e['matricule_ens']] = ['nom' => trim($e['nom_ens'] . ' ' . ($e['prenom_ens'] ?? '')), 'fonction' => $f];
+    }
+    return $res;
+}
+
 /**
  * À la création d'une classe (secondaire), copie les matières (groupe de
  * compétence, coefficient, ordre) d'une classe SŒUR déjà existante — même
@@ -1198,22 +1336,25 @@ function exiger_acces_eleve(int $id_eleve, string $piste = 'union'): void {
 // bulletin d'un élève hors de son périmètre en modifiant l'identifiant dans
 // la barre d'adresse (?id=, ?eleve=, ?classe=).
 //   ENSEIGNANT : classes où il enseigne (dispenser) + dont il est PP ;
-//   SG         : ses classes (table sg) + celles où il enseigne / est PP ;
+//   SG, CENSEUR : son périmètre + classes où il enseigne / est PP ;
 //   autres     : non restreints (null) — leurs pages restent gardées par rôle.
 // $pp_seulement : seulement les classes dont il est professeur principal
 // (règle des bulletins, comme secondaire/general/pages/bulletins/pdf_classe.php).
 function sec_classes_ids_visibles(bool $pp_seulement = false): ?array {
     $role = role_connecte();
-    if (!in_array($role, ['ENSEIGNANT', 'SG'], true)) return null;
+    if ($role === 'CENSEUR' && $pp_seulement) return null;
+    if (!in_array($role, ['ENSEIGNANT', 'SG', 'CENSEUR'], true)) return null;
     $mat   = matricule_ens_courant();
-    if (!$mat) return [];
+    $ids   = [];
+    if (!$pp_seulement && $role !== 'ENSEIGNANT') {
+        $perim = sec_perimetre_connecte();
+        if ($perim === null) return null;
+        foreach ($perim as $id) $ids[$id] = true;
+    }
+    if (!$mat) return array_keys($ids);
     $annee = get_annee_active()['libelle'] ?? '';
     $sql   = ["SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?"];
-    if (!$pp_seulement) {
-        $sql[] = "SELECT IDClasses FROM dispenser WHERE matricule_ens=? AND val_annee=?";
-        if ($role === 'SG') $sql[] = "SELECT IDClasses FROM sg WHERE matricule_ens=? AND val_annee=?";
-    }
-    $ids = [];
+    if (!$pp_seulement) $sql[] = "SELECT IDClasses FROM dispenser WHERE matricule_ens=? AND val_annee=?";
     foreach ($sql as $q) foreach (db_all($q, [$mat, $annee]) as $r) $ids[(int) $r['IDClasses']] = true;
     return array_keys($ids);
 }
@@ -1261,19 +1402,32 @@ function utilisateur_a_questions(int $id_user): bool {
     return (int) db_val("SELECT COUNT(*) FROM user_question_secrete WHERE id_user = ?", [$id_user]) >= 2;
 }
 
-/**
- * « Plus tard » sur le bandeau des questions de sécurité (01/12/2026) :
- * mémorisé sur CE navigateur pour CE compte (cookie, 5 ans) — le bandeau ne
- * revient plus à chaque connexion. Les questions restent configurables à tout
- * moment depuis Mon compte (« Modifier mes questions »). Avant : masqué
- * seulement pour la session en cours.
- */
+// « Plus tard » sur les questions de sécurité : rappel reporté de 3 semaines
+// (cookie par navigateur et par compte).
+const QUESTIONS_SECURITE_REPORT_JOURS = 21;
+
 function questions_securite_cookie(): string {
     $base = (function_exists('ecole_courante') && ecole_courante()) ? (string) (ecole_courante()['db_name'] ?? '') : (defined('DB_NAME') ? DB_NAME : '');
-    return 'siges_qs_' . substr(sha1($base . '|' . (int) ($_SESSION['user_id'] ?? 0)), 0, 12);
+    return 'siges_qs2_' . substr(sha1($base . '|' . (int) ($_SESSION['user_id'] ?? 0)), 0, 12);
 }
 function questions_securite_reportees(): bool {
-    return !empty($_SESSION['questions_securite_reportees']) || ($_COOKIE[questions_securite_cookie()] ?? '') === '1';
+    if (!empty($_SESSION['questions_securite_reportees'])) return true;
+    $fin = (int) ($_COOKIE[questions_securite_cookie()] ?? 0);
+    return $fin > time();
+}
+function questions_securite_reporter(): void {
+    $_SESSION['questions_securite_reportees'] = true;
+    $fin = time() + QUESTIONS_SECURITE_REPORT_JOURS * 86400;
+    if (!headers_sent()) {
+        setcookie(questions_securite_cookie(), (string) $fin, [
+            'expires'  => $fin,
+            'path'     => '/',
+            'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    $_COOKIE[questions_securite_cookie()] = (string) $fin;
 }
 
 function normaliser_reponse(string $r): string {
@@ -3153,6 +3307,7 @@ function sec_traces_enseignant(int $matricule_ens): array {
         'historique d\'affectations' => "SELECT COUNT(*) FROM dispenser_periode WHERE matricule_ens=?",
         'classes (prof. principal)' => "SELECT COUNT(*) FROM enseignat_principal WHERE matricule_ens=?",
         'surveillance générale'     => "SELECT COUNT(*) FROM sg WHERE matricule_ens=?",
+        'périmètre SG / censeur'    => "SELECT COUNT(*) FROM surveillance_perimetre WHERE matricule_ens=?",
         'emploi du temps'           => "SELECT COUNT(*) FROM edt_service WHERE matricule_ens=?",
         'bulletins de paie'         => "SELECT COUNT(*) FROM bulletin_paie WHERE matricule_ens=?",
         'avances sur salaire'       => "SELECT COUNT(*) FROM avance_salaire WHERE matricule_ens=?",

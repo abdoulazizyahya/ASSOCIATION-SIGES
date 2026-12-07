@@ -105,7 +105,8 @@ require_once __DIR__ . '/../noyau/layout/header.php';
         <input type="text" name="reponse_2" class="form-control" required autocomplete="off">
       </div>
       <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Enregistrer</button>
-      <a href="<?= APP_URL ?>/<?= h($retour) ?>" class="btn btn-light ms-1">Plus tard</a>
+      <a href="<?= APP_URL ?>/compte/questions_securite_reporter.php?retour=<?= urlencode($retour) ?>" class="btn btn-light ms-1"
+         title="Me le rappeler dans <?= QUESTIONS_SECURITE_REPORT_JOURS / 7 ?> semaines">Plus tard</a>
     </form>
   </div>
 </div>

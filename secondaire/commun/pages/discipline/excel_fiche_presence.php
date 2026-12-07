@@ -31,26 +31,8 @@ $id_annee  = (int)($annee_act['id'] ?? 0);
 $val_annee = $annee_act['libelle'] ?? '';
 $etab      = get_etablissement();
 
-$full_access = (in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR'], true) || $role === 'MEMBRE_ASSOCIATION');
-$classes_access = [];
-if ($full_access) {
-    $classes_access = db_all("SELECT * FROM classe WHERE archivee=0 ORDER BY ordre, designation");
-} elseif ($role === 'SG') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.* FROM sg JOIN classe c ON c.id=sg.IDClasses
-         WHERE sg.matricule_ens=? AND sg.val_annee=? AND c.archivee=0",
-        [$mat_ens, $val_annee]
-    );
-} elseif ($role === 'ENSEIGNANT') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.* FROM enseignat_principal ep JOIN classe c ON c.id=ep.IDClasses
-         WHERE ep.matricule_ens=? AND ep.val_annee=? AND c.archivee=0",
-        [$mat_ens, $val_annee]
-    );
-}
-$ids_ok = array_column($classes_access, 'id');
+$classes_access = sec_classes_vie_scolaire();
+$ids_ok = array_map('intval', array_column($classes_access, 'id'));
 if (empty($ids_ok)) die('Acces non autorise.');
 
 $id_classe_demande = (int)($_GET['classe'] ?? 0);
@@ -70,7 +52,7 @@ function genererFeuilleFichePresence(Spreadsheet $spreadsheet, int $idx, array $
     $titre_feuille = preg_replace('/[\\\\\/\?\*\[\]\:]/', ' ', $classe['designation'] ?? ('Classe ' . ($idx + 1)));
     $sheet->setTitle(mb_substr($titre_feuille, 0, 31));
 
-    $col_no  = 1; $col_nom = 2; $col_sub0 = 3;
+    $col_no  = 1; $col_niu = 2; $col_nom = 3; $col_date = 4; $col_lieu = 5; $col_sub0 = 6;
     $nb_sub  = array_sum($jours);
     $col_total = $col_sub0 + $nb_sub;
     $lettre  = fn(int $c) => Coordinate::stringFromColumnIndex($c);
@@ -154,8 +136,10 @@ function genererFeuilleFichePresence(Spreadsheet $spreadsheet, int $idx, array $
     $row_hdr1 = 9; $row_hdr2 = 10; $row_data0 = 11;
     $sheet->mergeCells("{$lettre($col_no)}{$row_hdr1}:{$lettre($col_no)}{$row_hdr2}");
     $sheet->setCellValue("{$lettre($col_no)}{$row_hdr1}", 'N°');
-    $sheet->mergeCells("{$lettre($col_nom)}{$row_hdr1}:{$lettre($col_nom)}{$row_hdr2}");
-    $sheet->setCellValue("{$lettre($col_nom)}{$row_hdr1}", 'NOMS ET PRENOMS');
+    foreach ([$col_niu => 'NIU', $col_nom => 'NOMS ET PRENOMS', $col_date => 'NE(E) LE', $col_lieu => 'LIEU'] as $col => $lbl) {
+        $sheet->mergeCells("{$lettre($col)}{$row_hdr1}:{$lettre($col)}{$row_hdr2}");
+        $sheet->setCellValue("{$lettre($col)}{$row_hdr1}", $lbl);
+    }
     $sheet->mergeCells("{$lettre($col_total)}{$row_hdr1}:{$lettre($col_total)}{$row_hdr2}");
     $sheet->setCellValue("{$lettre($col_total)}{$row_hdr1}", 'TOTAL');
 
@@ -180,15 +164,22 @@ function genererFeuilleFichePresence(Spreadsheet $spreadsheet, int $idx, array $
     $sheet->getRowDimension($row_hdr1)->setRowHeight(17);
     $sheet->getRowDimension($row_hdr2)->setRowHeight(17);
     $sheet->getColumnDimension($lettre($col_no))->setWidth(4);
+    $sheet->getColumnDimension($lettre($col_niu))->setWidth(15);
     $sheet->getColumnDimension($lettre($col_nom))->setWidth(25);
+    $sheet->getColumnDimension($lettre($col_date))->setWidth(11);
+    $sheet->getColumnDimension($lettre($col_lieu))->setWidth(14);
     $sheet->getColumnDimension($lettre($col_total))->setWidth(7);
 
     // ── Lignes élèves (cases vides à remplir) ────────────────────────────────
     $n = 1; $row = $row_data0;
     foreach ($eleves as $el) {
         $sheet->setCellValue("{$lettre($col_no)}{$row}", $n);
+        $sheet->setCellValueExplicit("{$lettre($col_niu)}{$row}", niu_eleve($el), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
         $sheet->setCellValue("{$lettre($col_nom)}{$row}", strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? ''));
+        $sheet->setCellValue("{$lettre($col_date)}{$row}", $el['date_naiss'] ? date('d/m/Y', strtotime($el['date_naiss'])) : '');
+        $sheet->setCellValue("{$lettre($col_lieu)}{$row}", (string) ($el['lieu_naiss'] ?? ''));
         $sheet->getStyle("{$lettre($col_nom)}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
+        $sheet->getStyle("{$lettre($col_lieu)}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
         $n++; $row++;
     }
     $last_row = max($row - 1, $row_data0);
@@ -222,7 +213,7 @@ if (!($logo_src_path && generer_filigrane_excel($logo_src_path, $filigrane_path)
 $spreadsheet = new Spreadsheet();
 foreach ($classes_a_generer as $idx => $classe) {
     $eleves = db_all(
-        "SELECT e.id, e.nom, e.prenom FROM eleve e
+        "SELECT e.id, e.niu, e.nom, e.prenom, e.date_naiss, e.lieu_naiss FROM eleve e
          JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=?
          WHERE e.statut='actif' ORDER BY e.nom, e.prenom",
         [$classe['id'], $id_annee]

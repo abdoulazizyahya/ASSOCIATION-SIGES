@@ -109,13 +109,11 @@ $licence_bloque_ecriture = $licence_expiree && !$licence_sur_sa_page
 
 // Bandeau « questions de sécurité » — facultatif (demande explicite du
 // 24/09/2026, primaire ET secondaire) : proposé tant que le compte ne les a
-// pas configurées, jamais bloquant. « Plus tard » le masque définitivement sur
-// ce navigateur pour ce compte (01/12/2026, avant : pour la session seulement) ;
-// configuration possible à tout moment depuis Mon compte.
+// pas configurées, jamais bloquant. « Plus tard » le masque 3 semaines.
 // Jamais pour une visite association (pas de compte local) ni sur la page
 // elle-même / la page de connexion.
 $questions_a_proposer = !$visite_asso && !empty($_SESSION['user_id'])
-    && !(function_exists('questions_securite_reportees') ? questions_securite_reportees() : !empty($_SESSION['questions_securite_reportees']))   // « Plus tard » : définitif sur ce navigateur (01/12/2026)
+    && !(function_exists('questions_securite_reportees') ? questions_securite_reportees() : !empty($_SESSION['questions_securite_reportees']))
     && function_exists('utilisateur_a_questions')
     && !utilisateur_a_questions((int) $_SESSION['user_id'])
     && !str_ends_with(page_courante_relative(), 'compte/configurer_securite.php');
@@ -477,7 +475,7 @@ function lien_actif(string $url): string {
       </a>
       <a href="<?= APP_URL ?>/compte/questions_securite_reporter.php?retour=<?= urlencode(page_courante_relative()) ?>"
          class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.78rem"
-         title="Ne plus afficher ce rappel. Vous pourrez configurer vos questions à tout moment depuis Mon compte.">
+         title="Me le rappeler dans 3 semaines. Vous pourrez configurer vos questions à tout moment depuis Mon compte.">
 
         Plus tard
       </a>

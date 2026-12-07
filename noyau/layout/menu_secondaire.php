@@ -36,7 +36,8 @@ $menu = [
     ],
     'Scolarité' => [
         ['Élèves',  'secondaire/commun/pages/eleves/liste.php',  'people',    ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','SG','SECRETAIRE']],
-        ['Classes', 'secondaire/commun/pages/classes/liste.php', 'door-open', ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR']],
+        // SG : lecture seule
+        ['Classes', 'secondaire/commun/pages/classes/liste.php', 'door-open', ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','SG']],
         // Contacts des parents (10/11/2026) : base des SMS / WhatsApp.
         ['Contacts des parents', 'secondaire/commun/pages/communication/contacts_parents.php', 'telephone', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG','SECRETAIRE','INTENDANT']],
         ['Envoyer aux parents', 'secondaire/commun/pages/communication/envoyer.php', 'send', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG','SECRETAIRE','INTENDANT']],

@@ -18,7 +18,7 @@ if (!$eleve) { flash_set('erreur', 'Élève introuvable.'); rediriger('secondair
 $lecture_seule = function_exists('est_lecture_seule') && est_lecture_seule();
 $proprio       = function_exists('est_proprietaire_ecole') && est_proprietaire_ecole();
 // Mêmes rôles que form.php / save_parents.php / save_info.php / dossier_upload.php.
-$peut_gerer     = ($proprio || in_array(role_connecte(), ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR', 'SG', 'SECRETAIRE'], true)) && !$lecture_seule;
+$peut_gerer     = ($proprio || in_array(role_connecte(), ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR', 'SECRETAIRE'], true)) && !$lecture_seule;
 $peut_supprimer = sec_peut_supprimer() && !$lecture_seule;
 // Paiements : mêmes rôles que le menu (public : paiements/index.php ; privé : paiements_prives/versement.php).
 $prive = ecole_est_privee();
@@ -408,13 +408,14 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       </div>
       <div class="modal-body py-2">
         <label class="form-label">Modèle</label>
-        <select id="selCarteModele" class="form-select form-select-sm mb-2">
+        <select id="selCarteModele" class="form-select form-select-sm mb-2" onchange="if (this.value === '7') { var v = document.getElementById('chkCarteVerso'); v.checked = true; document.getElementById('optCarteFlip').classList.remove('d-none'); }">
           <option value="1">Modèle 1 — Officiel bilingue</option>
           <option value="2">Modèle 2 — Encadré classique</option>
           <option value="3">Modèle 3 — Bandeau année</option>
           <option value="4">Modèle 4 — Badge centré</option>
           <option value="5">Modèle 5 — Minimaliste</option>
           <option value="6">Modèle 6 — Mon modèle (concepteur)</option>
+          <option value="7">Modèle 7 — Lycée bilingue illustré (recto-verso)</option>
         </select>
         <label class="form-label">Format</label>
         <select id="selCarteFormat" class="form-select form-select-sm mb-2">

@@ -132,9 +132,11 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
   </div>
   <div class="d-flex gap-2">
     <?php /* « Importer » : déplacé dans l'onglet « Import & matricules » (comme au primaire). */ ?>
+    <?php if ($peut_gerer): ?>
     <a href="<?= APP_URL ?>/secondaire/commun/pages/eleves/form.php" class="btn btn-primary btn-sm">
       <i class="bi bi-plus-lg me-1"></i>Nouvel élève
     </a>
+    <?php endif; ?>
   </div>
 </div>
 
@@ -349,10 +351,12 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
                    class="btn btn-sm" style="background:#eef2ff;color:#1e4fd8;padding:3px 7px">
                   <i class="bi bi-eye" style="font-size:.78rem"></i>
                 </a>
+                <?php if ($peut_gerer): ?>
                 <a href="<?= APP_URL ?>/secondaire/commun/pages/eleves/form.php?id=<?= (int) $e['id'] ?>"
                    class="btn btn-sm btn-light" style="padding:3px 7px">
                   <i class="bi bi-pencil" style="font-size:.78rem"></i>
                 </a>
+                <?php endif; ?>
                 <?php if (!$peut_supprimer): ?>
                 <?php elseif ($statut === 'actif'): ?>
                   <a href="<?= APP_URL ?>/secondaire/commun/pages/eleves/statut.php?id=<?= (int) $e['id'] ?>&csrf=<?= csrf_generer() ?>"
@@ -474,13 +478,14 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       </div>
       <div class="modal-body py-2">
         <label class="form-label">Modèle</label>
-        <select id="selModele" class="form-select form-select-sm mb-2">
+        <select id="selModele" class="form-select form-select-sm mb-2" onchange="if (this.value === '7') { var v = document.getElementById('chkVerso'); v.checked = true; document.getElementById('optFlip').classList.remove('d-none'); }">
           <option value="1">Modèle 1 — Officiel bilingue</option>
           <option value="2">Modèle 2 — Encadré classique</option>
           <option value="3">Modèle 3 — Bandeau année</option>
           <option value="4">Modèle 4 — Badge centré</option>
           <option value="5">Modèle 5 — Minimaliste</option>
           <option value="6">Modèle 6 — Mon modèle (concepteur)</option>
+          <option value="7">Modèle 7 — Lycée bilingue illustré (recto-verso)</option>
         </select>
         <label class="form-label">Format</label>
         <select id="selFormat" class="form-select form-select-sm mb-2">

@@ -193,7 +193,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // disponible sur les autres pages tant que ce n'est pas fait
             // (noyau/layout/header.php + compte/questions_securite_reporter.php).
             // Compte propriétaire : jamais d'étape imposée après la connexion.
-            $dest = (empty($_SESSION['user']['compte_systeme']) && function_exists('utilisateur_a_questions') && !utilisateur_a_questions($u_id))
+            $dest = (empty($_SESSION['user']['compte_systeme']) && function_exists('utilisateur_a_questions') && !utilisateur_a_questions($u_id)
+                     && !(function_exists('questions_securite_reportees') && questions_securite_reportees()))
                 ? '/compte/configurer_securite.php'
                 : '/noyau/dashboard.php';
             // Retour vers la page demandée avant connexion — posé uniquement
