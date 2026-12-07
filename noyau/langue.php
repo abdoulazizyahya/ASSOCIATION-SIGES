@@ -100,23 +100,30 @@ function traduction_texte(string $txt): ?string {
         $apres = preg_replace('/^\s+:/u', ':', $apres);   // « : » à la française
         return $cache[$txt] = $avant . $en . $apres;
     }
+    // Texte entier, ponctuation comprise : « (annuaire…) : dernière le 07/12/2026… (il y a 5 h). »
+    $plein = trim(preg_replace('/\s+/u', ' ', $txt));
+    $en = $d[$plein] ?? traduction_avec_nombres($plein);
+    if ($en !== null) {
+        preg_match('/^(\s*).*?(\s*)$/su', $txt, $b);
+        return $cache[$txt] = $b[1] . $en . $b[2];
+    }
+    if ($phrases === null) {
+        $phrases = [];
+        foreach ($d as $fr => $e) if (substr_count($fr, ' ') >= 2 && mb_strlen($fr) >= 15) $phrases[$fr] = $e;
+    }
     // Titre en plusieurs parties : « Élèves — LYBILAM », « Page 1 / 38 · 929 élève(s) »
     $parties = preg_split('/( — | – | · | : | \| )/u', $cle, -1, PREG_SPLIT_DELIM_CAPTURE);
     if (count($parties) > 1) {
         $change = false;
         foreach ($parties as $k => $p) {
             if ($k % 2 || $p === '') continue;
-            $e = $d[$p] ?? traduction_avec_nombres($p);
-            if ($e !== null) { $parties[$k] = $e; $change = true; }
+            $e = $d[$p] ?? traduction_avec_nombres($p) ?? (mb_strlen($p) >= 20 ? strtr($p, $phrases) : null);
+            if ($e !== null && $e !== $p) { $parties[$k] = $e; $change = true; }
         }
         if ($change) return $cache[$txt] = $avant . implode('', $parties) . $apres;
     }
     // Phrase construite autour d'une valeur : on remplace les morceaux connus (3 mots et plus).
     if (mb_strlen($cle) < 20) return $cache[$txt] = traduction_dates($txt);
-    if ($phrases === null) {
-        $phrases = [];
-        foreach ($d as $fr => $e) if (substr_count($fr, ' ') >= 2 && mb_strlen($fr) >= 15) $phrases[$fr] = $e;
-    }
     $r = strtr(preg_replace('/\s+/u', ' ', $txt), $phrases);
     $r = traduction_dates($r) ?? $r;
     return $cache[$txt] = ($r !== preg_replace('/\s+/u', ' ', $txt) ? $r : null);

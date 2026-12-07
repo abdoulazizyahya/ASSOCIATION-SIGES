@@ -68,7 +68,7 @@ function asso_haut(string $titre, bool $avec_nav = true): void {
     $asso_marq = mb_strtoupper($asso_nom, 'UTF-8');
     ?>
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="<?= langue_interface() ?>">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -81,6 +81,7 @@ function asso_haut(string $titre, bool $avec_nav = true): void {
 <body>
 <?php if (!$avec_nav): ?>
   <div class="asso-auth">
+    <?= selecteur_langue_html("position:absolute;top:12px;right:12px") ?>
     <div class="auth-box">
       <div class="auth-brand">
         <span class="brand-mark"><i class="bi bi-mortarboard-fill"></i></span>
@@ -137,6 +138,7 @@ function asso_haut(string $titre, bool $avec_nav = true): void {
         <button type="button" class="asso-burger" id="assoBurger" aria-label="Menu"><i class="bi bi-list"></i></button>
         <span class="tb-title d-none d-sm-inline">Portail association</span>
         <span class="tb-badge ms-auto"><i class="bi bi-diagram-3 me-1"></i><?= $proprietaire ? 'Propriétaire' : ($superadmin ? 'Admin' : 'Membre') ?></span>
+        <?= selecteur_langue_html() ?>
       </header>
 
       <div class="asso-content">

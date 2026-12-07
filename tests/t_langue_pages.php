@@ -38,3 +38,9 @@ ok($bons && $nb > 4000, "dictionnaires valides ($nb textes)");
 $gros = '<table>' . str_repeat('<tr><td>DAWAÏ FRANÇOIS</td><td>Classe</td><td>Payé</td><td><a title="Modifier">Modifier</a></td></tr>', 3000) . '</table>';
 $t = microtime(true); traduction_sortie($gros); $ms = (microtime(true) - $t) * 1000;
 ok($ms < 500, sprintf('page lourde traduite en %.0f ms', $ms));
+
+// Phrase entière avec ponctuation et nombres, et titre en parties dont une seule est connue
+egal('(directory + all schools): last on 07/12/2026 at 00:22 (5 h ago).',
+     traduction_texte('(annuaire + toutes les écoles) : dernière le 07/12/2026 à 00:22 (il y a 5 h).'), 'phrase avec nombres');
+egal('school(s) with an outdated schema (CDM, LTM) — some new features may not work until the migration is applied.',
+     traduction_texte("école(s) avec un schéma en retard (CDM, LTM) — certaines nouveautés peuvent ne pas fonctionner tant que la migration n'est pas appliquée."), 'bandeau en deux parties');

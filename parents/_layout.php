@@ -6,7 +6,7 @@ function ep_haut(string $titre, bool $connecte = false): void {
     $nom = (string) ($etab['Nom_Etab_Fr'] ?? (ecole_courante()['nom'] ?? APP_NOM));
     $logo = !empty($etab['logo']) && is_file(__DIR__ . '/../assets/uploads/' . $etab['logo']) ? APP_URL . '/assets/uploads/' . $etab['logo'] : null;
     ?><!doctype html>
-<html lang="fr"><head>
+<html lang="<?= langue_interface() ?>"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title><?= h($titre) ?> — Espace parents</title>
@@ -25,12 +25,14 @@ function ep_haut(string $titre, bool $connecte = false): void {
   .ep-chiffre { font-size:1.35rem; font-weight:700; }
   .ep-or { color:#b8862b; }
   .btn-ep { background:#1a2744; color:#fff; } .btn-ep:hover { background:#24365e; color:#fff; }
+  .ep-tete .selecteur-langue .btn-outline-secondary { color:#fff; border-color:rgba(255,255,255,.45); }
   .table-ep { font-size:.86rem; } .table-ep th { color:#6b7280; font-weight:500; }
 </style>
 </head><body>
 <div class="ep-tete">
   <?php if ($logo): ?><img src="<?= h($logo) ?>" alt=""><?php endif; ?>
   <div class="flex-grow-1"><div class="nom"><?= h($nom) ?></div><div class="sous">Espace parents</div></div>
+  <?= selecteur_langue_html() ?>
   <?php if ($connecte): ?><a href="<?= APP_URL ?>/parents/deconnexion.php" class="btn btn-sm btn-outline-light"><i class="bi bi-box-arrow-right"></i><span class="d-none d-sm-inline ms-1">Quitter</span></a><?php endif; ?>
 </div>
 <div class="ep-page">
