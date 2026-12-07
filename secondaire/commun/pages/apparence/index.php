@@ -51,7 +51,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         if ($doc === 'cartes') {
-            $v['modele'] = max(1, min(5, (int) ($_POST['modele'] ?? 1)));
+            $v['modele'] = max(1, min(7, (int) ($_POST['modele'] ?? 1)));
             $v['format'] = max(0, (int) ($_POST['format'] ?? 0));
             $v['verso'] = !empty($_POST['verso']) ? 1 : 0;
             $v['signature'] = !empty($_POST['signature']) ? 1 : 0;
@@ -101,7 +101,7 @@ if ($sec) {
 } else {
     $formats = [['id' => 1, 'libelle' => 'Carte bancaire (CR80)'], ['id' => 2, 'libelle' => 'ISO carte étudiant'], ['id' => 3, 'libelle' => 'A4 pleine page']];
 }
-$modeles_carte = [1 => 'Officiel bilingue', 2 => 'Encadré classique', 3 => 'Bandeau année', 4 => 'Badge centré', 5 => 'Minimaliste'];
+$modeles_carte = [1 => 'Officiel bilingue', 2 => 'Encadré classique', 3 => 'Bandeau année', 4 => 'Badge centré', 5 => 'Minimaliste', 7 => 'Lycée bilingue illustré (recto-verso)'];
 $palettes = [
     'cartes' => ['#1e4fd8' => 'Bleu (d\'origine)', '#1a2744' => 'Marine SIGES', '#1e7c50' => 'Vert', '#c0392b' => 'Rouge', '#7a1f5c' => 'Bordeaux', '#14786e' => 'Sarcelle'],
     'documents' => ['#1a2744' => 'Marine SIGES', '#1e4fd8' => 'Bleu', '#1e7c50' => 'Vert', '#c0392b' => 'Rouge', '#4b2c83' => 'Violet', '#333333' => 'Anthracite'],
