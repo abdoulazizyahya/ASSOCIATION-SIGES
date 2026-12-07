@@ -1,9 +1,9 @@
 <?php
 // noyau/langue.php — langue de l'INTERFACE choisie par l'utilisateur (02/11/2026).
 //
-//  1re étape : seul le MENU (barre latérale, en-tête) est traduit ; les pages
-//  restent en français. Le choix est gardé dans un cookie « siges_langue »
-//  (par navigateur, toutes écoles), modifié par compte/langue.php.
+//  Menu traduit par tm() ; pages, réponses JSON et scripts assets/js traduits
+//  à l'envoi par traduction_sortie() (plus bas). Le choix est gardé dans un
+//  cookie « siges_langue » (par navigateur, toutes écoles), modifié par compte/langue.php.
 //
 //  Les libellés du menu restent en français dans menu.php / menu_secondaire.php :
 //  ils servent aussi de CLÉS de privilèges (« grp:Scolarité », acces_utilisateur)
@@ -63,7 +63,26 @@ function dico_en(): array {
         if (is_array($x)) $d += $x;
     }
     $d += require __DIR__ . '/lang/menu_en.php';
+    $d += dico_en_matieres();
     return $d;
+}
+
+/** Matières et compétences de l'école : leur intitulé anglais (libelle_en) saisi dans l'école. */
+function dico_en_matieres(): array {
+    if (!function_exists('ecole_courante') || !ecole_courante() || !function_exists('db_all')) return [];
+    // Écrans où l'on saisit ces intitulés : le libellé français reste visible tel quel
+    if (preg_match('~/pages/(matieres|competences)[^/]*/~', (string) ($_SERVER['SCRIPT_NAME'] ?? ''))) return [];
+    $r = [];
+    try {
+        foreach (db_all("SELECT libelle fr, libelle_en en FROM matiere WHERE libelle_en <> '' AND libelle_en <> libelle
+                         UNION SELECT libelle, libelle_en FROM competence WHERE libelle_en <> '' AND libelle_en <> libelle") as $l) {
+            $fr = trim((string) $l['fr']); $en = trim((string) $l['en']);
+            if ($fr === '' || $en === '') continue;
+            // « ANGLAIS » → « ENGLISH LANGUAGE » : même casse que l'écran
+            $r[$fr] = $fr === mb_strtoupper($fr, 'UTF-8') ? mb_strtoupper($en, 'UTF-8') : $en;
+        }
+    } catch (\Throwable $e) { /* primaire : pas de table matiere */ }
+    return $r;
 }
 
 /** Texte traduit pour un message construit en PHP : t('%d élèves inscrits', $n). */
@@ -90,7 +109,7 @@ function traduction_texte(string $txt): ?string {
     if (isset($cache[$txt]) || array_key_exists($txt, $cache)) return $cache[$txt];
     $d = dico_en();
     // Ponctuation de bord gardée à part : « Classe : » → « Class: »
-    if (!preg_match('/^([\s:·•|*–—-]*)(.*?)([\s:·•|*–—.!?-]*)$/su', $txt, $m)) return $cache[$txt] = null;
+    if (!preg_match('/^([\s:·•|*–—⚠✓✔✘-]*)(.*?)([\s:·•|*–—.!?-]*)$/su', $txt, $m)) return $cache[$txt] = null;
     [, $avant, $coeur, $apres] = $m;
     if ($coeur === '' || !preg_match('/\p{L}/u', $coeur)) return $cache[$txt] = null;
     $cle = preg_replace('/\s+/u', ' ', $coeur);
@@ -153,7 +172,8 @@ function traduction_dates(string $s): ?string {
 /** Filtre de sortie : traduit les textes, attributs lisibles et phrases des scripts d'une page HTML. */
 function traduction_sortie(string $html, int $phase = 0): string {
     foreach (headers_list() as $h) {
-        if (stripos($h, 'Content-Type:') === 0 && stripos($h, 'text/html') === false) return $html;
+        if (stripos($h, 'Content-Type:') !== 0 || stripos($h, 'text/html') !== false) continue;
+        return stripos($h, 'json') !== false ? traduction_json($html) : $html;
     }
     if ($html === '' || strpos($html, '<') === false) return $html;
     try {
@@ -169,6 +189,12 @@ function traduction_sortie(string $html, int $phase = 0): string {
                 if ($en !== null) $morceaux[$i] = $esc($en);
                 elseif (defined('CONFIG_LOCAL_FICHIER') && CONFIG_LOCAL_FICHIER === '') traduction_noter_manque($plain);
             } elseif (stripos($m, '<script') === 0) {                     // phrases des scripts
+                if (empty($js_dico) && preg_match('~^<script\b[^>]*\ssrc=["\'][^"\']*/assets/js/~i', $m)) {
+                    // Scripts assets/js : leurs textes passent par T() → window.SIGES_T
+                    $js_dico = true;
+                    $morceaux[$i] = '<script>window.SIGES_T=' . json_encode(require __DIR__ . '/lang/en/js.php', JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) . ';</script>' . $m;
+                    continue;
+                }
                 $morceaux[$i] = preg_replace_callback('~([\'"])((?:(?!\1)[^\\\\\n]|\\\\.){3,300}?)\1~u', function ($x) use ($d) {
                     $s = stripcslashes($x[2]);
                     if (strpos($s, ' ') === false || !isset($d[trim($s)])) return $x[0];
@@ -187,6 +213,23 @@ function traduction_sortie(string $html, int $phase = 0): string {
     } catch (\Throwable $e) {
         return $html;   // jamais de page blanche à cause de la traduction
     }
+}
+
+/** Réponse JSON d'une action AJAX : seuls les messages (msg, message, erreur…) sont traduits. */
+function traduction_json(string $json): string {
+    $v = json_decode($json, true);
+    if (!is_array($v)) return $json;
+    $change = false;
+    $parcourir = function (array &$a) use (&$parcourir, &$change) {
+        foreach ($a as $k => &$x) {
+            if (is_array($x)) { $parcourir($x); continue; }
+            if (!is_string($x) || !in_array($k, ['msg', 'message', 'erreur', 'error', 'err', 'info', 'detail'], true)) continue;
+            $en = traduction_texte($x);
+            if ($en !== null && $en !== $x) { $x = $en; $change = true; }
+        }
+    };
+    try { $parcourir($v); } catch (\Throwable $e) { return $json; }
+    return $change ? (string) json_encode($v, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : $json;
 }
 
 /** En local : textes affichés sans traduction, pour compléter les dictionnaires. */

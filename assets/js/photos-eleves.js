@@ -6,6 +6,7 @@
 // au lieu de plusieurs Mo pour une photo de téléphone) : envoi rapide même en
 // connexion mobile, base de données (BLOB Photo_elv) qui ne gonfle pas.
 window.PhotosEleves = (function () {
+  const T = s => (window.SIGES_T && window.SIGES_T[s]) || s;   // anglais : noyau/lang/en/js.php
   const LARG = 300, HAUT = 400, RATIO = LARG / HAUT, QUALITE = 0.88;
 
   // Charge un File en <img> (orientation EXIF appliquée par le navigateur).
@@ -14,7 +15,7 @@ window.PhotosEleves = (function () {
       const url = URL.createObjectURL(fichier);
       const img = new Image();
       img.onload = () => { ok(img); setTimeout(() => URL.revokeObjectURL(url), 1000); };
-      img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Image illisible : ' + fichier.name)); };
+      img.onerror = () => { URL.revokeObjectURL(url); ko(new Error(T('Image illisible :') + ' ' + fichier.name)); };
       img.src = url;
     });
   }
@@ -82,7 +83,7 @@ window.PhotosEleves = (function () {
     o.className = 'crop-overlay'; o.id = 'peCropOverlay';
     o.innerHTML =
       '<div class="crop-box">' +
-      '<div class="crop-head"><span id="peCropTitre"><i class="bi bi-crop me-1"></i>Recadrer la photo</span>' +
+      '<div class="crop-head"><span id="peCropTitre"><i class="bi bi-crop me-1"></i>' + T('Recadrer la photo') + '</span>' +
       '<button type="button" data-a="fermer" style="background:none;border:none;color:#fff;font-size:1rem;cursor:pointer"><i class="bi bi-x-lg"></i></button></div>' +
       '<div style="background:#222;overflow:hidden"><img id="peCropImg" class="crop-canvas" alt=""></div>' +
       '<div class="crop-foot">' +
@@ -90,8 +91,8 @@ window.PhotosEleves = (function () {
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="d"><i class="bi bi-arrow-clockwise"></i></button>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="zp"><i class="bi bi-zoom-in"></i></button>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="zm"><i class="bi bi-zoom-out"></i></button>' +
-      '<button type="button" class="btn btn-sm btn-primary ms-auto" data-a="ok"><i class="bi bi-check-lg me-1"></i>Valider</button>' +
-      '<button type="button" class="btn btn-sm btn-light" data-a="fermer">Annuler</button>' +
+      '<button type="button" class="btn btn-sm btn-primary ms-auto" data-a="ok"><i class="bi bi-check-lg me-1"></i>' + T('Valider') + '</button>' +
+      '<button type="button" class="btn btn-sm btn-light" data-a="fermer">' + T('Annuler') + '</button>' +
       '</div></div>';
     document.body.appendChild(o);
     o.addEventListener('click', e => {
@@ -119,7 +120,7 @@ window.PhotosEleves = (function () {
   // src : dataURL/URL de l'image à recadrer ; cb(dataUrl 300×400).
   function recadrer(src, cb, titre) {
     const o = overlay();
-    document.getElementById('peCropTitre').innerHTML = '<i class="bi bi-crop me-1"></i>' + (titre || 'Recadrer la photo');
+    document.getElementById('peCropTitre').innerHTML = '<i class="bi bi-crop me-1"></i>' + (titre || T('Recadrer la photo'));
     const img = document.getElementById('peCropImg');
     if (cropper) { cropper.destroy(); cropper = null; }
     rappel = cb;
@@ -168,9 +169,9 @@ window.PhotosEleves = (function () {
       .then(r => r.text().then(t => ({ statut: r.status, t })))
       .then(({ statut, t }) => {
         try { return Object.assign(JSON.parse(t), { statut }); }
-        catch (e) { return { ok: false, statut, message: (t || 'Réponse invalide du serveur').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) }; }
+        catch (e) { return { ok: false, statut, message: (t || T('Réponse invalide du serveur')).replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200) }; }
       })
-      .catch(() => ({ ok: false, message: 'Connexion au serveur impossible.' }));
+      .catch(() => ({ ok: false, message: T('Connexion au serveur impossible.') }));
   }
 
   // Majuscules sans accents ni séparateurs (comparaison nom de fichier ↔

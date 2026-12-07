@@ -44,3 +44,26 @@ egal('(directory + all schools): last on 07/12/2026 at 00:22 (5 h ago).',
      traduction_texte('(annuaire + toutes les écoles) : dernière le 07/12/2026 à 00:22 (il y a 5 h).'), 'phrase avec nombres');
 egal('school(s) with an outdated schema (CDM, LTM) — some new features may not work until the migration is applied.',
      traduction_texte("école(s) avec un schéma en retard (CDM, LTM) — certaines nouveautés peuvent ne pas fonctionner tant que la migration n'est pas appliquée."), 'bandeau en deux parties');
+
+// Matières de l'école : intitulé anglais saisi (libelle_en), sauf sur l'écran des matières
+if (ecole('LYBILAM')) {
+    $m = db_one("SELECT libelle, libelle_en FROM matiere WHERE libelle_en <> '' AND libelle_en <> libelle LIMIT 1");
+    if ($m) {
+        $_SERVER['SCRIPT_NAME'] = '/SIGES/secondaire/commun/pages/emploi_temps/services.php';
+        egal(mb_strtoupper($m['libelle_en'], 'UTF-8'), dico_en_matieres()[$m['libelle']] ?? null, 'matière en anglais');
+        $_SERVER['SCRIPT_NAME'] = '/SIGES/secondaire/commun/pages/matieres/liste.php';
+        egal([], dico_en_matieres(), 'écran des matières laissé en français');
+    }
+}
+
+// Scripts assets/js : dictionnaire SIGES_T ajouté une seule fois avant le premier script
+$h = traduction_sortie('<script src="/SIGES/assets/js/lieu-cascade.js"></script><script src="/SIGES/assets/js/photos-eleves.js"></script>');
+ok(substr_count($h, 'window.SIGES_T=') === 1 && strpos($h, '"Recadrer la photo":"Crop the photo"') !== false, 'textes des scripts en anglais');
+
+// Réponse JSON : messages traduits, données intactes
+$j = json_decode(traduction_json(json_encode(['ok' => false, 'erreur' => 'Session expirée, rechargez la page.', 'nom' => 'Classe'], JSON_UNESCAPED_UNICODE)), true);
+ok($j['erreur'] === 'Session expired, reload the page.' && $j['nom'] === 'Classe', 'message JSON traduit, donnée intacte');
+
+// Message du portail association suivi d'une valeur (bd/lib/mise_a_jour.php)
+egal('Public key installed (fingerprint 3fa9c01b2d7e4a55). Signed zips are now required.',
+     traduction_texte('Clé publique installée (empreinte 3fa9c01b2d7e4a55). Les zips signés sont désormais exigés.'), 'message avec valeur');

@@ -37,6 +37,7 @@
  * précédente.
  */
 function initLieuCascade(opts) {
+    const T = s => (window.SIGES_T && window.SIGES_T[s]) || s;   // anglais : noyau/lang/en/js.php
     const selRegion         = opts.selRegion;
     const selDepartement    = opts.selDepartement;
     const selArrondissement = opts.selArrondissement;
@@ -77,35 +78,35 @@ function initLieuCascade(opts) {
     }
 
     function chargerDepartements(idRegion, preselectionDept, preselectionArr) {
-        reinitArrondissement('— Choisir un département d\'abord —');
+        reinitArrondissement(T('— Choisir un département d\'abord —'));
         if (!idRegion) {
-            selDepartement.innerHTML = '<option value="">— Choisir une région d\'abord —</option>';
+            selDepartement.innerHTML = '<option value="">' + T('— Choisir une région d\'abord —') + '</option>';
             selDepartement.disabled = true;
             return;
         }
-        selDepartement.innerHTML = '<option value="">Chargement…</option>';
+        selDepartement.innerHTML = '<option value="">' + T('Chargement…') + '</option>';
         selDepartement.disabled = true;
         fetch(appUrl + '/noyau/ajax/departements_par_region.php?id_region=' + encodeURIComponent(idRegion))
             .then(function (r) { return r.json(); })
             .then(function (deps) {
                 selDepartement.disabled = false;
-                peuplerOptions(selDepartement, deps, '— Choisir un département —');
+                peuplerOptions(selDepartement, deps, T('— Choisir un département —'));
                 if (preselectionDept) {
                     selDepartement.value = String(preselectionDept);
                     chargerArrondissements(preselectionDept, preselectionArr);
                 }
             })
             .catch(function () {
-                selDepartement.innerHTML = '<option value="">— Erreur de chargement —</option>';
+                selDepartement.innerHTML = '<option value="">' + T('— Erreur de chargement —') + '</option>';
             });
     }
 
     function chargerArrondissements(idDepartement, preselectionArr) {
         if (!idDepartement) {
-            reinitArrondissement('— Choisir un département d\'abord —');
+            reinitArrondissement(T('— Choisir un département d\'abord —'));
             return;
         }
-        selArrondissement.innerHTML = '<option value="">Chargement…</option>';
+        selArrondissement.innerHTML = '<option value="">' + T('Chargement…') + '</option>';
         selArrondissement.disabled = true;
         fetch(appUrl + '/noyau/ajax/arrondissements_par_departement.php?id_departement=' + encodeURIComponent(idDepartement))
             .then(function (r) { return r.json(); })
@@ -113,11 +114,11 @@ function initLieuCascade(opts) {
                 selArrondissement.disabled = false;
                 const optVide = peuplerOptions(
                     selArrondissement, arrs,
-                    arrs.length ? '— Choisir un arrondissement —' : '— Aucun arrondissement enregistré pour ce département —'
+                    arrs.length ? T('— Choisir un arrondissement —') : T('— Aucun arrondissement enregistré pour ce département —')
                 );
                 const optAutre = document.createElement('option');
                 optAutre.value = '__autre__';
-                optAutre.textContent = 'Autre (non répertorié, préciser)';
+                optAutre.textContent = T('Autre (non répertorié, préciser)');
                 selArrondissement.appendChild(optAutre);
 
                 if (preselectionArr) {
@@ -133,7 +134,7 @@ function initLieuCascade(opts) {
                 gererChampLibre();
             })
             .catch(function () {
-                selArrondissement.innerHTML = '<option value="">— Erreur de chargement —</option>';
+                selArrondissement.innerHTML = '<option value="">' + T('— Erreur de chargement —') + '</option>';
             });
     }
 
@@ -153,6 +154,6 @@ function initLieuCascade(opts) {
         selRegion.value = String(valeurs.id_region);
         chargerDepartements(valeurs.id_region, valeurs.id_departement || null, valeurs.id_arrondissement || null);
     } else {
-        reinitArrondissement('— Choisir une région, puis un département —');
+        reinitArrondissement(T('— Choisir une région, puis un département —'));
     }
 }
