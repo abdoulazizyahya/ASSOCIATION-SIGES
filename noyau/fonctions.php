@@ -291,12 +291,11 @@ function exiger_connexion(): void {
     // menu : NE bloque plus la page (demande explicite du 11/09/2026 — un
     // menu « retiré » doit rester consultable, seule l'écriture disparaît).
     // Voir acces_page_lecture_seule(), consultée par est_lecture_seule().
-    // Mot de passe par défaut (07/12/2026) : tant qu'il n'est pas changé, toutes
-    // les pages renvoient vers compte/changer_mot_de_passe.php (déconnexion permise).
-    if (!empty($_SESSION['mdp_a_changer']) && !in_array($script_courant, ['changer_mot_de_passe.php', 'logout.php'], true)) {
-        header('Location: ' . APP_URL . '/compte/changer_mot_de_passe.php');
-        exit;
-    }
+    // Mot de passe par défaut (07/12/2026) : JAMAIS bloquant (demande du
+    // propriétaire, 07/12/2026, après le blocage des utilisateurs de l'APK).
+    // compte/login.php conduit à compte/changer_mot_de_passe.php juste après la
+    // connexion (« Plus tard » y donne accès au système), puis un bandeau
+    // (noyau/layout/header.php) le rappelle sur chaque page tant que ce n'est pas fait.
 }
 
 /**

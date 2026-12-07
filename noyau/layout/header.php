@@ -460,6 +460,22 @@ function lien_actif(string $url): string {
     </div>
     <?php endif; ?>
 
+    <?php if (!empty($_SESSION['mdp_a_changer']) && !$visite_asso && !str_ends_with(page_courante_relative(), 'compte/changer_mot_de_passe.php')): ?>
+    <!-- Bandeau « mot de passe par défaut » (07/12/2026) — non bloquant, non
+         fermable : reste affiché tant que le mot de passe n'est pas changé. -->
+    <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-1"
+         style="background:#fff7ed;border-bottom:1px solid #fdba74;color:#9a3412;font-size:.8rem">
+      <span>
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Mot de passe par défaut</strong>
+        — votre mot de passe est encore votre identifiant. Choisissez le vôtre pour protéger votre compte.
+      </span>
+      <a href="<?= APP_URL ?>/compte/changer_mot_de_passe.php" class="ms-auto btn btn-sm btn-warning py-0 px-2" style="font-size:.78rem">
+        <i class="bi bi-key me-1"></i>Changer maintenant
+      </a>
+    </div>
+    <?php endif; ?>
+
     <?php if ($questions_a_proposer): ?>
     <!-- Bandeau « questions de sécurité » — facultatif, fermable (« Plus
          tard »), indépendant des bandeaux ci-dessus. -->

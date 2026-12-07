@@ -36,10 +36,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['mdp_a_changer']);
         session_regenerate_id(true);
         if (function_exists('journaliser_action')) journaliser_action('mot_de_passe_change', null, 'changement obligatoire du mot de passe par défaut');
-        flash_set('succes', 'Mot de passe enregistré. Utilisez-le désormais pour vous connecter.');
-        // Ensuite, comme après une connexion normale : questions de sécurité proposées si absentes.
-        $questions = function_exists('utilisateur_a_questions') && !utilisateur_a_questions($user_id)
-                  && !(function_exists('questions_securite_reportees') && questions_securite_reportees());
+        // Ensuite, les questions secrètes si elles ne sont pas encore configurées
+        // (demande du propriétaire, 07/12/2026), même si elles avaient été reportées.
+        $questions = function_exists('utilisateur_a_questions') && !utilisateur_a_questions($user_id);
+        flash_set('succes', 'Mot de passe enregistré. Utilisez-le désormais pour vous connecter.'
+            . ($questions ? ' Configurez maintenant vos questions secrètes : elles vous permettront de récupérer votre compte en cas d\'oubli.' : ''));
         rediriger($questions ? 'compte/configurer_securite.php' : 'noyau/dashboard.php');
     }
 }
@@ -53,8 +54,11 @@ require_once __DIR__ . '/../noyau/layout/header.php';
 
 <div class="alert alert-warning py-2" style="font-size:.9rem;max-width:640px">
   <i class="bi bi-shield-exclamation me-1"></i>
-  Vous utilisez encore le mot de passe donné à la création de votre compte (identique à votre identifiant).
-  Pour protéger votre compte, choisissez votre propre mot de passe avant de continuer.
+  <strong>Vous êtes bien connecté(e).</strong>
+  Votre mot de passe est encore celui donné à la création de votre compte (identique à votre identifiant) :
+  toute personne qui connaît votre identifiant peut donc ouvrir votre compte.
+  Choisissez maintenant votre propre mot de passe, puis vos questions secrètes de récupération.
+  <div class="mt-1 text-muted" style="font-size:.82rem">Vous pouvez aussi le faire plus tard : un rappel restera affiché en haut des pages.</div>
 </div>
 <?php if ($erreur): ?><div class="alert alert-danger py-2" style="max-width:640px"><?= h($erreur) ?></div><?php endif; ?>
 
@@ -77,7 +81,7 @@ require_once __DIR__ . '/../noyau/layout/header.php';
         <input type="password" name="confirmer_mdp" class="form-control" minlength="8" required autocomplete="new-password">
       </div>
       <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Enregistrer et continuer</button>
-      <a href="<?= APP_URL ?>/compte/logout.php" class="btn btn-light ms-1">Se déconnecter</a>
+      <a href="<?= APP_URL ?>/noyau/dashboard.php" class="btn btn-light ms-1">Plus tard — accéder au système</a>
     </form>
   </div>
 </div>
