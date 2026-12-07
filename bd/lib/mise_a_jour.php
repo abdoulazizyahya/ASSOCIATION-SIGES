@@ -21,6 +21,14 @@
 //   4. annulation : remet les fichiers de la sauvegarde et retire ceux
 //      que la mise à jour avait ajoutés (les migrations, elles, restent :
 //      elles sont idempotentes et sauvegardées avant chaque exécution).
+//  Deux façons d'en finir avec le FTP (07/12/2026, demande du propriétaire) :
+//   A. la clé publique peut être installée depuis la page elle-même, mais
+//      SEULEMENT si aucune clé n'est encore présente (jamais remplacée) ;
+//   B. mode « sans clé » : tant qu'AUCUNE clé n'est installée, un zip non
+//      signé (manifeste et empreintes toujours exigés) s'installe avec le
+//      mot de passe ET le code de double authentification du propriétaire.
+//      Dès qu'une clé est installée, ce mode disparaît : la signature redevient
+//      obligatoire.
 // =====================================================================
 
 const MAJ_MANIFESTE = 'siges_maj.json';
@@ -32,6 +40,25 @@ const MAJ_EXTENSIONS = ['php', 'sql', 'css', 'js', 'json', 'png', 'jpg', 'jpeg',
 const MAJ_INTERDITS  = ['config/config.local.php'];
 
 function maj_cle_publique_chemin(): string { return __DIR__ . '/cle_maj_publique.pem'; }
+function maj_cle_presente(): bool { return is_file(maj_cle_publique_chemin()); }
+
+/**
+ * Installe la clé publique (PEM RSA ≥ 2048 bits) si AUCUNE clé n'est présente.
+ * Une clé déjà installée n'est jamais remplacée depuis le web (seulement par FTP).
+ */
+function maj_installer_cle_publique(string $pem): array {
+    if (maj_cle_presente()) return ['ok' => false, 'message' => 'Une clé est déjà installée : elle ne peut être remplacée que par FTP.'];
+    $pem = trim(str_replace("\r\n", "\n", $pem)) . "\n";
+    if (str_contains($pem, 'PRIVATE KEY'))
+        return ['ok' => false, 'message' => "C'est la clé PRIVÉE : ne l'envoyez jamais sur le serveur. Il faut le fichier cle_maj_publique.pem."];
+    $k = openssl_pkey_get_public($pem);
+    $d = $k ? openssl_pkey_get_details($k) : null;
+    if (!$d || ($d['type'] ?? -1) !== OPENSSL_KEYTYPE_RSA || ($d['bits'] ?? 0) < 2048)
+        return ['ok' => false, 'message' => "Ce fichier n'est pas une clé publique RSA valide (2048 bits au moins)."];
+    if (!_maj_ecrire(maj_cle_publique_chemin(), $d['key']))
+        return ['ok' => false, 'message' => "Écriture impossible dans bd/lib/ (droits d'écriture ?)."];
+    return ['ok' => true, 'message' => 'Clé publique installée (empreinte ' . substr(hash('sha256', $d['key']), 0, 16) . '). Les zips signés sont désormais exigés.'];
+}
 
 /** Signature (base64) des octets du manifeste avec une clé privée PEM. */
 function maj_signer(string $manifeste, string $cle_privee_pem): string {
@@ -151,10 +178,13 @@ function _maj_echec(string $m, ?string $sauv = null): array {
  * restent un clic explicite sur la page Migrations (choix du propriétaire).
  * Retour : ['ok', 'message', 'sauvegarde' => ?nom, 'ecrits' => n, 'supprimes' => n].
  */
-function maj_installer(string $zip_chemin, string $auteur = ''): array {
+function maj_installer(string $zip_chemin, string $auteur = '', bool $sans_cle = false): array {
     $an = maj_analyser($zip_chemin);
     if (!$an['ok'])    return _maj_echec('Zip refusé : ' . implode(' ', array_slice($an['erreurs'], 0, 5)));
-    if (!$an['signe']) return _maj_echec("Zip refusé : signature absente ou invalide (seuls les zips construits avec la clé du propriétaire s'installent).");
+    if (!$an['verifie']) return _maj_echec('Zip refusé : manifeste ' . MAJ_MANIFESTE . ' absent (construire le zip avec deploy/outils/construire_zip.php).');
+    // Mode sans clé : seulement tant qu'aucune clé n'est installée (l'appelant a vérifié mot de passe + code 2FA).
+    if (!$an['signe'] && !($sans_cle && !maj_cle_presente()))
+        return _maj_echec("Zip refusé : signature absente ou invalide (seuls les zips construits avec la clé du propriétaire s'installent).");
 
     $racine    = maj_racine();
     $a_ecrire  = array_keys(array_filter($an['fichiers'], fn($e) => $e !== 'identique'));
@@ -172,7 +202,7 @@ function maj_installer(string $zip_chemin, string $auteur = ''): array {
         return _maj_echec("Impossible de créer la sauvegarde dans bd/sauvegardes/ (droits d'écriture ?). Rien n'a été modifié.");
     foreach (array_merge($remplaces, $an['supprimes']) as $p) $b->addFile($racine . '/' . $p, 'fichiers/' . $p);
     $b->addFromString('maj_info.json', json_encode([
-        'date' => date('c'), 'auteur' => $auteur,
+        'date' => date('c'), 'auteur' => $auteur, 'signe' => $an['signe'],
         'commit' => $an['manifeste']['commit'] ?? '', 'depuis' => $an['manifeste']['depuis'] ?? '',
         'nouveaux' => $nouveaux, 'remplaces' => $remplaces, 'supprimes' => $an['supprimes'],
     ], JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT));
