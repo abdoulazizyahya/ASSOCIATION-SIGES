@@ -106,6 +106,8 @@ foreach ($disciplines as $d) {
         }
         unset($c_en);
     }
+    foreach ($competences_par_mat[$d['id_mat']] as &$c_c) $c_c['libelle'] = comp_court((string) $c_c['libelle']);
+    unset($c_c);
 }
 $all_comp_ids = [];
 foreach ($competences_par_mat as $comps) { foreach ($comps as $c) { $all_comp_ids[] = (int)$c['id']; } }

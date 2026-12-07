@@ -210,7 +210,7 @@ $disciplines = db_all(
             g.libelle_groupe_comp AS groupe_lib, d.id_groupe,
             TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
      FROM discipline d
-     JOIN matiere m ON m.id=d.id_mat
+     JOIN matiere m ON m.id=d.id_mat AND m.actif=1
      LEFT JOIN groupe g ON g.id_groupe_comp=d.id_groupe
      LEFT JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses AND disp.val_annee=?
      LEFT JOIN enseignant e ON e.matricule_ens=disp.matricule_ens

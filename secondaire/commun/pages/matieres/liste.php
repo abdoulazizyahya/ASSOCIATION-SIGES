@@ -63,7 +63,7 @@ if ($onglet === 'traductions') {
         if (!est_technique()) {
             foreach ((array) ($_POST['comp_en'] ?? []) as $id => $v) {
                 if (($v = trim((string) $v)) === '') continue;
-                db_exec("UPDATE competence SET libelle_en=? WHERE id=?", [mb_substr($v, 0, 150), (int) $id]); $n++;
+                db_exec("UPDATE competence SET libelle_en=? WHERE id=?", [mb_substr($v, 0, 600), (int) $id]); $n++;
             }
         }
         flash_set('succes', $n ? "$n traduction(s) enregistrée(s)." : 'Aucune traduction saisie.');
@@ -3042,7 +3042,7 @@ $attr = fn(array $it) => 'data-sec="' . h(implode('|', array_keys($it['sec']))) 
             <td class="small"><?= h($c['matiere']) ?></td>
             <td class="small text-muted"><?= h($c['trimestre'] ?? '') ?></td>
             <td class="small"><?= h($c['libelle']) ?></td>
-            <td><input type="text" name="comp_en[<?= (int) $c['id'] ?>]" class="form-control form-control-sm" maxlength="150"></td>
+            <td><input type="text" name="comp_en[<?= (int) $c['id'] ?>]" class="form-control form-control-sm" maxlength="600"></td>
           </tr>
           <?php endforeach; ?>
         </tbody>
