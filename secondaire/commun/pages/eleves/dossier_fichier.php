@@ -23,4 +23,5 @@ finfo_close($fi);
 header('Content-Type: ' . $mime);
 header('Content-Disposition: inline; filename="' . libelle_type_dossier($doc['type_document']) . '.' . pathinfo($doc['fichier'], PATHINFO_EXTENSION) . '"');
 header('Cache-Control: private, max-age=3600');
+traduction_sortie_arreter();   // fichier envoyé tel quel
 readfile($chemin);

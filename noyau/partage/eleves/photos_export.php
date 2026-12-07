@@ -55,5 +55,6 @@ $nom_zip = 'photos_' . ($toutes ? 'toutes_classes' : preg_replace('/[^A-Za-z0-9_
 header('Content-Type: application/zip');
 header('Content-Disposition: attachment; filename="' . $nom_zip . '"');
 header('Content-Length: ' . filesize($tmp));
+traduction_sortie_arreter();   // fichier envoyé tel quel
 readfile($tmp);
 @unlink($tmp);

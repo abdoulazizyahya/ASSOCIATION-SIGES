@@ -66,3 +66,6 @@
 
 # Clé privée de signature des zips de mise à jour (deploy/outils/generer_cle_maj.php) : jamais en dépôt
 /deploy/cles/
+
+# Textes affichés sans traduction anglaise (journal local, peut contenir des noms)
+/noyau/lang/manquants_en.log

@@ -171,3 +171,7 @@ UOxQ1vu7uT/Th5/VEOfLSrbs8Lx8mPRwl2lIITMClPOKm4NEfbO/0gnk
 -----END PRIVATE KEY-----
 PEM
 );
+
+// Pages en anglais : traduction de la page produite (noyau/langue.php).
+require_once __DIR__ . '/../noyau/langue.php';
+traduction_sortie_demarrer();
