@@ -336,7 +336,6 @@ function qr_incruster_photo_cs($qr_img, string $photo_path): void {
     $cote = min($pw2, $ph2);
     $sx = (int)(($pw2 - $cote) / 2); $sy = (int)(($ph2 - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 // Désactive le saut de page automatique pour cette zone : les éléments sont
@@ -355,7 +354,6 @@ try {
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo_cs($qr_img, photo_eleve_cs($eleve));
     imagepng($qr_img, $qr_tmp);
-    imagedestroy($qr_img);
     $pdf->Image($qr_tmp, $qr_x, $qr_y, $qr_size, $qr_size, 'PNG');
 } finally {
     if (is_file($qr_tmp)) unlink($qr_tmp);

@@ -92,7 +92,6 @@ function c7_filigrane_gd($im, string $logo, float $cx, float $cy, float $maxW, f
     imagealphablending($tmp, false); imagesavealpha($tmp, true);
     imagefill($tmp, 0, 0, imagecolorallocatealpha($tmp, 0, 0, 0, 127));
     imagecopyresampled($tmp, $src, 0, 0, 0, 0, $w, $h, $lw, $lh);
-    imagedestroy($src);
     $x0 = (int) round($cx - $w / 2); $y0 = (int) round($cy - $h / 2);
     $W = imagesx($im); $H = imagesy($im);
     for ($j = 0; $j < $h; $j++) {
@@ -108,7 +107,6 @@ function c7_filigrane_gd($im, string $logo, float $cx, float $cy, float $maxW, f
             imagesetpixel($im, $xx, $yy, c7_int(c7_mix(c7_rgb(imagecolorat($im, $xx, $yy)), $teinte, $a)));
         }
     }
-    imagedestroy($tmp);
 }
 
 // Polygone dans un repère local (tourné de $ang radians autour de $cx,$cy).
@@ -155,7 +153,6 @@ function c7_script_png(string $texte, array $rgb): ?array {
         imagealphablending($im, true);
         imagettftext($im, $taille, 0, (int) ($pad - $gauche), (int) ($pad + $haut), imagecolorallocate($im, $rgb[0], $rgb[1], $rgb[2]), $font, $texte);
         imagepng($im, $dest);
-        imagedestroy($im);
     });
     return $memo[$k] = [$f, $w / $h, ($pad + $haut) / $h];
 }
@@ -203,7 +200,6 @@ function c7_photo_arrondie(string $src, float $ratio, float $rayonRel): string {
             if ($sw / $sh > $ratio) { $cw = (int) round($sh * $ratio); $ch = $sh; $sx = (int) (($sw - $cw) / 2); $sy = 0; }
             else { $cw = $sw; $ch = (int) round($sw / $ratio); $sx = 0; $sy = (int) max(0, ($sh - $ch) * 0.25); } // garde le haut (visage)
             imagecopyresampled($out, $im, 0, 0, $sx, $sy, $W, $H, $cw, $ch);
-            imagedestroy($im);
         }
         $r = $W * $rayonRel;
         $rc = (int) ceil($r) + 1;
@@ -223,7 +219,6 @@ function c7_photo_arrondie(string $src, float $ratio, float $rayonRel): string {
             }
         }
         imagepng($out, $dest);
-        imagedestroy($out);
     });
 }
 
@@ -292,7 +287,6 @@ function c7_fond_recto(array $etab, float $cW, float $cH): string {
             }
         }
         imagejpeg($im, $dest, 93);
-        imagedestroy($im);
     }, 'jpg');
 }
 
@@ -493,7 +487,6 @@ function c7_fond_verso(array $etab, float $cW, float $cH): string {
                 imagesetpixel($im, $i, $j, c7_int($c));
             }
         }
-        if ($wm) imagedestroy($wm);
 
         // 3) Drapeaux, tirets et rameau : dessinés en 3x puis réduits (anticrénelage).
         $S = 3; $LW = $W * $S; $LH = $H * $S;
@@ -556,10 +549,8 @@ function c7_fond_verso(array $etab, float $cW, float $cH): string {
         c7_poly($ly, $p[0], $p[1], atan2($p[1] - $q[1], $p[0] - $q[0]), $feuille($L * 0.9, $Lw * 0.9), imagecolorallocate($ly, 80, 150, 48));
         imagealphablending($im, true);
         imagecopyresampled($im, $ly, 0, 0, 0, 0, $W, $H, $LW, $LH);
-        imagedestroy($ly);
 
         imagejpeg($im, $dest, 93);
-        imagedestroy($im);
     }, 'jpg');
 }
 

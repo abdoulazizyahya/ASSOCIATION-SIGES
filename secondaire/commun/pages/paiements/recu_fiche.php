@@ -243,7 +243,6 @@ $qr_tmp = tempnam(sys_get_temp_dir(), 'abzqr_') . '.png';
 $qr_gen = new QRCode($qr_url, ['s' => 'qr-m']);
 $qr_img = $qr_gen->render_image();
 imagepng($qr_img, $qr_tmp);
-imagedestroy($qr_img);
 
 $pdf = new FPDF('P', 'mm', 'A4');
 $pdf->SetMargins(8, 8, 8);

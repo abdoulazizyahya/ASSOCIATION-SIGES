@@ -63,7 +63,6 @@ function qr_incruster_photo($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int)(($pw - $cote) / 2); $sy = (int)(($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 // Ajuste un texte à une largeur de cellule donnée : réduit d'abord la taille
@@ -1382,7 +1381,6 @@ try {
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo($qr_img, $photo_path ?: '');
     imagepng($qr_img, $qr_tmp);
-    imagedestroy($qr_img);
 
     $qr_size = 22;
     $qr_x    = ($pw - $qr_size) / 2;        // centré sur la largeur de la page

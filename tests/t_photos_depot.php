@@ -14,7 +14,7 @@ function rm_arbre(string $d): void {
 function jpeg_test(string $chemin, int $w = 800, int $h = 600): void {
     $im = imagecreatetruecolor($w, $h);
     imagefill($im, 0, 0, imagecolorallocate($im, 30, 120, 200));
-    imagejpeg($im, $chemin, 80); imagedestroy($im);
+    imagejpeg($im, $chemin, 80);
 }
 
 $fait = 0;

@@ -325,7 +325,6 @@ function carte_qr_incruster_photo($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int) (($pw - $cote) / 2); $sy = (int) (($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 function carte_qr_tmp(array $el, array $annee): string {
@@ -337,7 +336,6 @@ function carte_qr_tmp(array $el, array $annee): string {
     $qr_img = $qr_gen->render_image();
     carte_qr_incruster_photo($qr_img, carte_photo_path($el));
     imagepng($qr_img, $qr_tmp);
-    imagedestroy($qr_img);
     return $qr_tmp;
 }
 
@@ -400,7 +398,6 @@ function carte_flag_triangle_tmp(int $w_px = 200, int $h_px = 200): string {
 
     $tmp = tempnam(sys_get_temp_dir(), 'abzflag_') . '.png';
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 

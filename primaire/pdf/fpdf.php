@@ -958,7 +958,6 @@ function Image($file, $x=null, $y=null, $w=0, $h=0, $type='', $link='')
                 imagealphablending($img, false);
                 imagesavealpha($img, true);
                 imagepng($img, $tmpFile, 9);
-                imagedestroy($img);
             }
         }
         if (is_file($tmpFile)) {
@@ -1570,7 +1569,6 @@ protected function _parsegif($file)
 	ob_start();
 	imagepng($im);
 	$data = ob_get_clean();
-	imagedestroy($im);
 	$f = fopen('php://temp','rb+');
 	if(!$f)
 		$this->Error('Unable to create memory stream');

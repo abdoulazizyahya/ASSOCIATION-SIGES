@@ -260,7 +260,6 @@ $qr_img = (new QRCode(bulletin_verif_url(
 ), ['s' => 'qr-h']))->render_image();   // qr-h = correction d'erreur élevée (impression papier)
 qr_incruster_photo($qr_img, $qr_photo);
 imagepng($qr_img, $qr_tmp);
-imagedestroy($qr_img);
 
 // Habillage de chaque page : filigrane + cadre extérieur à coins arrondis
 // (comme le modèle papier) au début, copyright (+ tampon AUTHENTIQUE si

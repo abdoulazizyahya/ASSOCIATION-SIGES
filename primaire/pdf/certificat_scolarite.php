@@ -257,7 +257,6 @@ try {
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo($qr_img, $photo_path);
     imagepng($qr_img, $qr_tmp);
-    imagedestroy($qr_img);
     $pdf->Image($qr_tmp, $qr_x, $qr_y, $qr_size, $qr_size, 'PNG');
 } finally {
     if (is_file($qr_tmp)) unlink($qr_tmp);

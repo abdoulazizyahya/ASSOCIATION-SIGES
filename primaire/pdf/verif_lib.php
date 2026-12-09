@@ -157,7 +157,6 @@ function qr_incruster_photo($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int) (($pw - $cote) / 2); $sy = (int) (($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 /**
@@ -241,7 +240,6 @@ function bulletin_qr_fichier_temp(array $eleve, string $vue, int $id_periode, st
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo($qr_img, $photo_path);
     imagepng($qr_img, $chemin_cache);
-    imagedestroy($qr_img);
     if ($photo_est_temp) @unlink($photo_path);
     return is_file($chemin_cache) ? $chemin_cache : null;
 }

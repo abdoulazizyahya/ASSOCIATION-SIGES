@@ -173,7 +173,7 @@ function dessiner_carte_6(FPDF $pdf, array $el, array $etab, string $val_annee,
             if (!class_exists('QRCode')) require_once __DIR__ . '/qrcode.php';
             $f = tempnam(sys_get_temp_dir(), 'abzqr_') . '.png';
             $img = (new QRCode(carte_verif_url((int) $el['id_eleve'], $val_annee), ['s' => 'qr-h']))->render_image();
-            imagepng($img, $f); imagedestroy($img);
+            imagepng($img, $f);
             return $tmp[] = $f;
         },
     ]);
@@ -241,7 +241,6 @@ function carte_flag_triangle_tmp(int $w_px = 200, int $h_px = 200): string {
     }
     compat_imagefilledpolygon($img, $pts, $yellow);
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 
@@ -271,7 +270,6 @@ function carte_etoile_tmp(int $w_px = 120, array $rgb = [252, 209, 22]): string 
     }
     compat_imagefilledpolygon($img, $pts, $color);
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 
@@ -322,7 +320,6 @@ function carte_armoiries_tmp(int $w_px = 140, int $h_px = 160): string {
     compat_imagefilledpolygon($img, $pts, $dark);
 
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 
@@ -352,7 +349,6 @@ function carte_vague_tmp(int $w_px, int $h_px, array $rgb): string {
     $pts[] = 0.0; $pts[] = (float) $h_px;
     compat_imagefilledpolygon($img, $pts, $color);
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 

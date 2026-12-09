@@ -133,7 +133,6 @@ function pwa_icone(int $t, ?array $ecole, string $court): void {
         $r = min($cote / $w, $cote / $h);
         $nw = (int) round($w * $r); $nh = (int) round($h * $r);
         imagecopyresampled($img, $src, (int) (($t - $nw) / 2), (int) (($t - $nh) / 2), 0, 0, $nw, $nh, $w, $h);
-        imagedestroy($src);
     } else {
         imagefill($img, 0, 0, imagecolorallocate($img, 30, 79, 216));
         $texte = mb_strtoupper(mb_substr($court, 0, 4));
@@ -145,12 +144,10 @@ function pwa_icone(int $t, ?array $ecole, string $court): void {
         imagestring($v, $police, 0, 0, $texte, imagecolorallocate($v, 255, 255, 255));
         $lw = (int) ($t * 0.6); $lh = (int) ($lw * $th / max(1, $tw));
         imagecopyresampled($img, $v, (int) (($t - $lw) / 2), (int) (($t - $lh) / 2), 0, 0, $lw, $lh, $tw, $th);
-        imagedestroy($v);
     }
     header('Content-Type: image/png');
     header('Cache-Control: public, max-age=86400');
     imagepng($img);
-    imagedestroy($img);
 }
 
 // ── Développeur (page « À propos » et informations de l'application) ──

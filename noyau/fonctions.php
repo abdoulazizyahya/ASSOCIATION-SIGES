@@ -3008,7 +3008,6 @@ function generer_filigrane_logo(string $source_abs, string $dest_abs): bool {
     imagesavealpha($dst, true);
     imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
     imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
-    imagedestroy($src);
 
     // Niveaux de gris + alpha réduit (~18% d'opacité) directement dans le
     // fichier généré : le fond de case n'a besoin d'aucun style CSS
@@ -3021,7 +3020,6 @@ function generer_filigrane_logo(string $source_abs, string $dest_abs): bool {
     $dir = dirname($dest_abs);
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $ok = imagepng($dst, $dest_abs);
-    imagedestroy($dst);
     return $ok;
 }
 
@@ -5607,7 +5605,6 @@ function sauver_document_dossier(string $champ_fichier): ?string {
     $ext    = strtolower(pathinfo($_FILES[$champ_fichier]['name'], PATHINFO_EXTENSION));
     $fi     = finfo_open(FILEINFO_MIME_TYPE);
     $mime   = finfo_file($fi, $_FILES[$champ_fichier]['tmp_name']);
-    finfo_close($fi);
     if (!isset($ext_ok[$ext]) || $ext_ok[$ext] !== $mime || $_FILES[$champ_fichier]['size'] > 750 * 1024) {
         return null;
     }
@@ -5633,7 +5630,6 @@ function blob_est_image(?string $blob): bool {
     if ($blob === null || $blob === '') return false;
     $fi   = finfo_open(FILEINFO_MIME_TYPE);
     $mime = finfo_buffer($fi, $blob);
-    finfo_close($fi);
     return $mime !== false && str_starts_with($mime, 'image/');
 }
 
@@ -5647,7 +5643,6 @@ function photo_eleve_fichier_temp(?string $blob, int $id_eleve): ?string {
     $ext = (($__m5 = finfo_buffer($fi, $blob)) === 'image/png' ? ('png')
         : ($__m5 === 'image/webp' ? ('webp')
         : ('jpg')));
-    finfo_close($fi);
     $chemin = sys_get_temp_dir() . '/jn_photo_' . $id_eleve . '.' . $ext;
     file_put_contents($chemin, $blob);
     return $chemin;
@@ -6023,7 +6018,6 @@ function sauver_photo(?string $photo_b64): ?string {
         $ext    = strtolower(pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION));
         $fi     = finfo_open(FILEINFO_MIME_TYPE);
         $mime   = finfo_file($fi, $_FILES['photo']['tmp_name']);
-        finfo_close($fi);
         if (isset($ext_ok[$ext]) && $ext_ok[$ext] === $mime && $_FILES['photo']['size'] <= 2 * 1024 * 1024) {
             $nom = 'elv_' . bin2hex(random_bytes(8)) . '.' . $ext;
             move_uploaded_file($_FILES['photo']['tmp_name'], UPLOAD_DIR . $nom);
@@ -6118,7 +6112,6 @@ function signature_traiter_transparence(string $chemin_source, string $chemin_de
     // Forcer "None" partout élimine le problème à la source, fichier plus
     // gros mais toujours largement raisonnable pour une signature.
     $ok = imagepng($dst, $chemin_dest, -1, PNG_FILTER_NONE);
-    imagedestroy($src); imagedestroy($dst);
     return $ok;
 }
 
