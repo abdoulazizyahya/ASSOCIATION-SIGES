@@ -156,7 +156,7 @@ function gab_qr_bulletin_secondaire(int $id_eleve, string $vue, int $periode, ar
     require_once __DIR__ . '/../../secondaire/commun/pdf/qrcode.php';
     $f = tempnam(sys_get_temp_dir(), 'abzqr_') . '.png';
     $img = (new QRCode(bulletin_verif_url($id_eleve, $vue, $periode, id_affichage_eleve($eleve)), ['s' => 'qr-h']))->render_image();
-    imagepng($img, $f); imagedestroy($img);
+    imagepng($img, $f);
     register_shutdown_function(function () use ($f) { if (is_file($f)) @unlink($f); });
     return $f;
 }

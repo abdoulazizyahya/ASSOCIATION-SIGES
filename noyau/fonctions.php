@@ -291,6 +291,25 @@ function exiger_connexion(): void {
     // menu : NE bloque plus la page (demande explicite du 11/09/2026 — un
     // menu « retiré » doit rester consultable, seule l'écriture disparaît).
     // Voir acces_page_lecture_seule(), consultée par est_lecture_seule().
+    // Mot de passe par défaut (07/12/2026) : JAMAIS bloquant (demande du
+    // propriétaire, 07/12/2026, après le blocage des utilisateurs de l'APK).
+    // compte/login.php conduit à compte/changer_mot_de_passe.php juste après la
+    // connexion (« Plus tard » y donne accès au système), puis un bandeau
+    // (noyau/layout/header.php) le rappelle sur chaque page tant que ce n'est pas fait.
+}
+
+/**
+ * Changement de mot de passe obligatoire à la connexion (07/12/2026) : le mot de
+ * passe est encore celui donné à la création ou à la réinitialisation du compte,
+ * c'est-à-dire l'identifiant lui-même (règle de tous les comptes SIGES créés ou
+ * remis à zéro). Jamais pour les comptes propriétaires (config.php : le
+ * propriétaire et abz) ni pour un compte système.
+ */
+function mdp_doit_changer(string $login, string $hash, bool $compte_systeme = false): bool {
+    if ($compte_systeme || $login === '' || $hash === '') return false;
+    $proprietaires = function_exists('comptes_proprietaires') ? comptes_proprietaires() : [];
+    foreach (array_keys($proprietaires) as $p) if (strcasecmp($p, $login) === 0) return false;
+    return password_verify($login, $hash) || password_verify(mb_strtolower($login), $hash);
 }
 
 // ── Privilèges par utilisateur (menus / sous-menus retirés) ──────────
@@ -900,6 +919,144 @@ function sec_vue_enseignant(): bool {
     return $role === 'ENSEIGNANT' || ($role === 'SG' && sec_enseigne_connecte());
 }
 
+// ── Périmètre des SG et censeurs (secondaire) ──
+// Pas de périmètre = toutes les classes.
+
+const SEC_PERIMETRE_FONCTIONS = ['SG', 'CENSEUR'];
+const SEC_PERIMETRE_PORTEES   = ['tout', 'section', 'cycle', 'niveau', 'serie', 'filiere', 'classe'];
+
+/** Crée la table si besoin (cf. migration_v41). */
+function sec_perimetre_dispo(): bool {
+    $cle = db_cache_cle('perimetre_dispo');
+    if (isset($GLOBALS['_db_cache_globales'][$cle])) return $GLOBALS['_db_cache_globales'][$cle];
+    try {
+        global $link;
+        mysqli_query($link, "CREATE TABLE IF NOT EXISTS `surveillance_perimetre` (
+            `id` int unsigned NOT NULL AUTO_INCREMENT,
+            `matricule_ens` int NOT NULL,
+            `fonction` enum('SG','CENSEUR') NOT NULL,
+            `portee` enum('tout','section','cycle','niveau','serie','filiere','classe') NOT NULL,
+            `valeur` varchar(50) NOT NULL DEFAULT '',
+            `val_annee` varchar(10) NOT NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uk_perimetre` (`matricule_ens`, `fonction`, `portee`, `valeur`, `val_annee`),
+            KEY `idx_perimetre_annee` (`val_annee`, `fonction`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+        // ajout de 'section' sur une table déjà créée
+        $type = (string) db_val("SELECT column_type FROM information_schema.columns
+                                  WHERE table_schema = DATABASE() AND table_name = 'surveillance_perimetre' AND column_name = 'portee'");
+        if ($type !== '' && !str_contains($type, "'section'")) {
+            mysqli_query($link, "ALTER TABLE `surveillance_perimetre` MODIFY `portee`
+                                 enum('tout','section','cycle','niveau','serie','filiere','classe') NOT NULL");
+        }
+        $ok = true;
+    } catch (\Throwable $e) {
+        $ok = false;
+    }
+    return $GLOBALS['_db_cache_globales'][$cle] = $ok;
+}
+
+function sec_perimetre_regles(int $matricule_ens, string $fonction, ?string $val_annee = null): array {
+    if (!$matricule_ens || !in_array($fonction, SEC_PERIMETRE_FONCTIONS, true) || !sec_perimetre_dispo()) return [];
+    $val_annee ??= (string) (get_annee_active()['libelle'] ?? '');
+    return db_all("SELECT id, portee, valeur FROM surveillance_perimetre
+                    WHERE matricule_ens=? AND fonction=? AND val_annee=? ORDER BY FIELD(portee,'tout','section','cycle','niveau','serie','filiere','classe'), valeur",
+                  [$matricule_ens, $fonction, $val_annee]);
+}
+
+/** Ids des classes du périmètre, null = toutes. Repli sur l'ancienne table `sg`. */
+function sec_perimetre_classes(int $matricule_ens, string $fonction, ?string $val_annee = null): ?array {
+    $val_annee ??= (string) (get_annee_active()['libelle'] ?? '');
+    $regles = sec_perimetre_regles($matricule_ens, $fonction, $val_annee);
+    if (!$regles && $fonction === 'SG') {
+        try {
+            $ids = db_all("SELECT DISTINCT sg.IDClasses AS id FROM sg JOIN classe c ON c.id=sg.IDClasses AND c.archivee=0
+                            WHERE sg.matricule_ens=? AND sg.val_annee=?", [$matricule_ens, $val_annee]);
+        } catch (\Throwable $e) { $ids = []; }
+        if ($ids) return array_map('intval', array_column($ids, 'id'));
+    }
+    if (!$regles) return null;
+    $cond = []; $par = [];
+    foreach ($regles as $r) {
+        $v = (string) $r['valeur'];
+        switch ($r['portee']) {
+            case 'tout':    return null;
+            case 'section': $cond[] = 'c.libelle_section = ?'; $par[] = $v; break;
+            case 'classe':  $cond[] = 'c.id = ?';           $par[] = (int) $v; break;
+            case 'niveau':  $cond[] = 'c.code_niveau = ?';  $par[] = $v; break;
+            case 'cycle':   $cond[] = 'n.id_cycle = ?';     $par[] = $v; break;
+            case 'serie':   $cond[] = 'c.id_serie = ?';     $par[] = (int) $v; break;
+            case 'filiere': $cond[] = 'c.id_filiere = ?';   $par[] = $v; break;
+        }
+    }
+    if (!$cond) return [];
+    return array_map('intval', array_column(db_all(
+        "SELECT DISTINCT c.id FROM classe c LEFT JOIN niveau n ON n.code_niveau=c.code_niveau
+          WHERE c.archivee=0 AND (" . implode(' OR ', $cond) . ")", $par), 'id'));
+}
+
+/** Périmètre de l'utilisateur connecté (+ ses classes de PP), null = toutes. */
+function sec_perimetre_connecte(): ?array {
+    $role = role_connecte();
+    if (!in_array($role, SEC_PERIMETRE_FONCTIONS, true)) return null;
+    $mat = (int) (matricule_ens_courant() ?? 0);
+    if (!$mat) return $role === 'SG' ? [] : null;
+    $va  = (string) (get_annee_active()['libelle'] ?? '');
+    $ids = sec_perimetre_classes($mat, $role, $va);
+    if ($ids === null) return null;
+    foreach (db_all("SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?", [$mat, $va]) as $r) $ids[] = (int) $r['IDClasses'];
+    return array_values(array_unique($ids));
+}
+
+/** Classes accessibles en Discipline / Conseil de classe. */
+function sec_classes_vie_scolaire(): array {
+    $role = role_connecte();
+    $sql  = "SELECT c.*, n.libelle_niv AS niveau_lib, s.libelle AS serie_lib
+               FROM classe c LEFT JOIN niveau n ON n.code_niveau=c.code_niveau LEFT JOIN serie s ON s.id=c.id_serie
+              WHERE c.archivee=0";
+    $tri  = " ORDER BY c.ordre, c.designation";
+    if (in_array($role, ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'MEMBRE_ASSOCIATION'], true)) return db_all($sql . $tri);
+    $va = (string) (get_annee_active()['libelle'] ?? '');
+    if (in_array($role, SEC_PERIMETRE_FONCTIONS, true)) {
+        $ids = sec_perimetre_connecte();
+        if ($ids === null) return db_all($sql . $tri);
+    } elseif ($role === 'ENSEIGNANT') {
+        $mat = (int) (matricule_ens_courant() ?? 0);
+        $ids = $mat ? array_map('intval', array_column(db_all("SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?", [$mat, $va]), 'IDClasses')) : [];
+    } else {
+        return [];
+    }
+    if (!$ids) return [];
+    return db_all($sql . " AND c.id IN (" . implode(',', array_map('intval', $ids)) . ")" . $tri);
+}
+
+function sec_perimetre_libelle(array $r): string {
+    $v = (string) ($r['valeur'] ?? '');
+    switch ($r['portee'] ?? '') {
+        case 'tout':    return 'Tout l\'établissement';
+        case 'section': return 'Section : ' . (function_exists('section_langue_libelle') && section_langue_libelle($v) !== '' ? section_langue_libelle($v) . " ($v)" : $v);
+        case 'classe':  return 'Classe : ' . (db_val("SELECT designation FROM classe WHERE id=?", [(int) $v]) ?? $v);
+        case 'niveau':  return 'Niveau : ' . (db_val("SELECT libelle_niv FROM niveau WHERE code_niveau=?", [$v]) ?: $v);
+        case 'cycle':   return 'Cycle : ' . $v;
+        case 'serie':   return 'Spécialité / série : ' . (db_val("SELECT libelle FROM serie WHERE id=?", [(int) $v]) ?? $v);
+        case 'filiere': return 'Filière / spécialité : ' . (db_val("SELECT libelle FROM filiere WHERE id=?", [$v]) ?? $v);
+    }
+    return $v;
+}
+
+/** SG et censeurs en service : [matricule => [nom, fonction]] */
+function sec_personnel_perimetre(): array {
+    $res = [];
+    foreach (db_all("SELECT e.matricule_ens, e.nom_ens, e.prenom_ens, e.id_fonction,
+                            (SELECT u.role FROM utilisateur u WHERE u.matricule_ens=e.matricule_ens ORDER BY u.compte_systeme, u.id LIMIT 1) AS role_compte
+                       FROM enseignant e WHERE " . sec_sql_ens_en_service('e') . " ORDER BY e.nom_ens, e.prenom_ens") as $e) {
+        $f = in_array($e['role_compte'], SEC_PERIMETRE_FONCTIONS, true) ? $e['role_compte'] : sec_role_depuis_fonction($e['id_fonction']);
+        if (!in_array($f, SEC_PERIMETRE_FONCTIONS, true)) continue;
+        $res[(int) $e['matricule_ens']] = ['nom' => trim($e['nom_ens'] . ' ' . ($e['prenom_ens'] ?? '')), 'fonction' => $f];
+    }
+    return $res;
+}
+
 /**
  * À la création d'une classe (secondaire), copie les matières (groupe de
  * compétence, coefficient, ordre) d'une classe SŒUR déjà existante — même
@@ -984,8 +1141,11 @@ function secondaire_deriver_matieres_competences(int $id_classe, ?string $code_n
     }
     $matieres = db_all($sql, $params);
     $reference = secondaire_reference_coefficients();
+    $ordre_form = array_flip(SEC_ORDRE_MATIERES_FORM);
     foreach ($matieres as $m) {
         [$coef, $ordre] = $reference[$code_niveau . '|' . trim($m['libelle'])] ?? [1, 1];   // clés sans espaces superflus (04/10/2026)
+        // Niveaux anglophones (FORM 1-5) : ordre des matières du REPORT BOOKLET CBA (07/12/2026).
+        if (secondaire_niveau_form($code_niveau)) $ordre = ($ordre_form[mb_strtoupper(trim($m['libelle']))] ?? 90) + 1;
         db_exec(
             "INSERT IGNORE INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
             [$m['id_matiere'], $id_classe, (int) $id_groupe, $coef, (string) $ordre]
@@ -1003,12 +1163,74 @@ function secondaire_deriver_matieres_competences(int $id_classe, ?string $code_n
  * et dans l'onglet « Affectation par classe » dès qu'une classe sans
  * aucune matière est sélectionnée. Demande explicite du 25/09/2026.
  */
+/** Niveau anglophone du 1er cycle (FORM 1 … FORM 5). */
+function secondaire_niveau_form(?string $code_niveau): bool {
+    return (bool) preg_match('/^FORM\s*[1-5]$/i', trim((string) $code_niveau));
+}
+
+/** Ordre des matières sur les REPORT BOOKLET CBA (Form 1-5, modèles du Lycée de Lam). */
+const SEC_ORDRE_MATIERES_FORM = [
+    'FRENCH', 'COMPUTER SCIENCES', 'ART AND CULTURE', 'LITERATURE IN ENGLISH', 'ENGLISH LANGUAGE',
+    'NATIONAL CULTURE', 'NATIONAL LANGUAGES', 'CITIZENSHIP EDUCATION', 'GEOGRAPHY', 'HISTORY',
+    'ECONOMICS', 'LOGIC', 'BIOLOGY', 'HUMAN BIOLOGY', 'CHEMISTRY', 'HOME ECONOMICS', 'FOOD AND NUTRITION',
+    'GEOLOGY', 'ADDITIONAL MATHEMATICS', 'MATHEMATICS', 'PHYSICS', 'ACCOUNTING', 'COMMERCE',
+    'SPORTS AND PHYSICAL EDUCATION', 'MANUAL LABOUR',
+];
+
+/**
+ * Met une classe FORM existante en conformité avec le programme des REPORT BOOKLET CBA :
+ * ajoute les matières manquantes et corrige coefficient / groupe des matières du
+ * programme. Ne retire jamais une matière (les matières propres à l'école, ses notes
+ * et ses affectations restent). Retourne [ajoutées, corrigées].
+ */
+function secondaire_conformer_classe_form(int $id_classe): array {
+    $c = db_one("SELECT code_niveau, libelle_section FROM classe WHERE id=?", [$id_classe]);
+    if (!$c || !secondaire_niveau_form($c['code_niveau'])) return [0, 0];
+    $section = $c['libelle_section'] ?: 'An';
+    $id_groupe = (int) db_val("SELECT id_groupe_comp FROM groupe WHERE id_section=? ORDER BY id_groupe_comp LIMIT 1", [$section]);
+    if (!$id_groupe) return [0, 0];
+    $ref = secondaire_reference_coefficients();
+    $ordre_form = array_flip(SEC_ORDRE_MATIERES_FORM);
+    $ajout = 0; $corr = 0;
+    foreach (db_all("SELECT DISTINCT k.id_matiere, m.libelle FROM competence k JOIN matiere m ON m.id=k.id_matiere
+                     WHERE k.code_niveau=? AND m.libelle_section=?", [$c['code_niveau'], $section]) as $m) {
+        $lib = mb_strtoupper(trim($m['libelle']));
+        $coef = (int) (($ref[$c['code_niveau'] . '|' . $lib][0] ?? 1));
+        $ordre = (string) (($ordre_form[$lib] ?? 90) + 1);
+        $act = db_one("SELECT id_groupe, coef FROM discipline WHERE IDClasses=? AND id_mat=?", [$id_classe, $m['id_matiere']]);
+        if (!$act) {
+            db_exec("INSERT INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
+                    [$m['id_matiere'], $id_classe, $id_groupe, $coef, $ordre]);
+            $ajout++;
+        } else {
+            if ((int) $act['coef'] !== $coef || (int) $act['id_groupe'] !== $id_groupe) $corr++;
+            db_exec("UPDATE discipline SET coef=?, id_groupe=?, ordre=? WHERE IDClasses=? AND id_mat=?",
+                    [$coef, $id_groupe, $ordre, $id_classe, $m['id_matiere']]);
+        }
+    }
+    db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+    if (function_exists('sec_renumeroter_disciplines')) sec_renumeroter_disciplines($id_classe);
+    return [$ajout, $corr];
+}
+
 function secondaire_auto_matieres_classe(int $id_classe, ?string $code_niveau, ?string $libelle_section): int {
     if ($id_classe <= 0 || (int) db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses=?", [$id_classe])) {
         return 0;
     }
     if (est_technique()) return secondaire_auto_matieres_classe_technique($id_classe);
     if (in_array($code_niveau, ['2nde', '1ere', 'Tle'], true)) return secondaire_auto_matieres_2nd_cycle($id_classe, $code_niveau);
+    // Niveaux anglophones FORM 1-5 (07/12/2026) : toujours le programme officiel des
+    // REPORT BOOKLET CBA (matières ayant des compétences pour le niveau, coefficients
+    // de référence, ordre du bulletin), jamais la copie d'une classe sœur qui
+    // propagerait un réglage erroné. Les matières ajoutées ensuite à la main restent.
+    if (secondaire_niveau_form($code_niveau)) {
+        $n = secondaire_deriver_matieres_competences($id_classe, $code_niveau, $libelle_section ?: 'An');
+        if ($n > 0) {
+            db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+            if (function_exists('sec_renumeroter_disciplines')) sec_renumeroter_disciplines($id_classe);
+        }
+        return (int) db_val("SELECT COUNT(*) FROM discipline WHERE IDClasses=?", [$id_classe]);
+    }
     $n = secondaire_copier_matieres_niveau($id_classe, $code_niveau, $libelle_section);
     if ($n <= 0) $n = secondaire_deriver_matieres_competences($id_classe, $code_niveau, $libelle_section);
     if ($n <= 0) return $n;
@@ -1198,22 +1420,25 @@ function exiger_acces_eleve(int $id_eleve, string $piste = 'union'): void {
 // bulletin d'un élève hors de son périmètre en modifiant l'identifiant dans
 // la barre d'adresse (?id=, ?eleve=, ?classe=).
 //   ENSEIGNANT : classes où il enseigne (dispenser) + dont il est PP ;
-//   SG         : ses classes (table sg) + celles où il enseigne / est PP ;
+//   SG, CENSEUR : son périmètre + classes où il enseigne / est PP ;
 //   autres     : non restreints (null) — leurs pages restent gardées par rôle.
 // $pp_seulement : seulement les classes dont il est professeur principal
 // (règle des bulletins, comme secondaire/general/pages/bulletins/pdf_classe.php).
 function sec_classes_ids_visibles(bool $pp_seulement = false): ?array {
     $role = role_connecte();
-    if (!in_array($role, ['ENSEIGNANT', 'SG'], true)) return null;
+    if ($role === 'CENSEUR' && $pp_seulement) return null;
+    if (!in_array($role, ['ENSEIGNANT', 'SG', 'CENSEUR'], true)) return null;
     $mat   = matricule_ens_courant();
-    if (!$mat) return [];
+    $ids   = [];
+    if (!$pp_seulement && $role !== 'ENSEIGNANT') {
+        $perim = sec_perimetre_connecte();
+        if ($perim === null) return null;
+        foreach ($perim as $id) $ids[$id] = true;
+    }
+    if (!$mat) return array_keys($ids);
     $annee = get_annee_active()['libelle'] ?? '';
     $sql   = ["SELECT IDClasses FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?"];
-    if (!$pp_seulement) {
-        $sql[] = "SELECT IDClasses FROM dispenser WHERE matricule_ens=? AND val_annee=?";
-        if ($role === 'SG') $sql[] = "SELECT IDClasses FROM sg WHERE matricule_ens=? AND val_annee=?";
-    }
-    $ids = [];
+    if (!$pp_seulement) $sql[] = "SELECT IDClasses FROM dispenser WHERE matricule_ens=? AND val_annee=?";
     foreach ($sql as $q) foreach (db_all($q, [$mat, $annee]) as $r) $ids[(int) $r['IDClasses']] = true;
     return array_keys($ids);
 }
@@ -1261,19 +1486,32 @@ function utilisateur_a_questions(int $id_user): bool {
     return (int) db_val("SELECT COUNT(*) FROM user_question_secrete WHERE id_user = ?", [$id_user]) >= 2;
 }
 
-/**
- * « Plus tard » sur le bandeau des questions de sécurité (01/12/2026) :
- * mémorisé sur CE navigateur pour CE compte (cookie, 5 ans) — le bandeau ne
- * revient plus à chaque connexion. Les questions restent configurables à tout
- * moment depuis Mon compte (« Modifier mes questions »). Avant : masqué
- * seulement pour la session en cours.
- */
+// « Plus tard » sur les questions de sécurité : rappel reporté de 3 semaines
+// (cookie par navigateur et par compte).
+const QUESTIONS_SECURITE_REPORT_JOURS = 21;
+
 function questions_securite_cookie(): string {
     $base = (function_exists('ecole_courante') && ecole_courante()) ? (string) (ecole_courante()['db_name'] ?? '') : (defined('DB_NAME') ? DB_NAME : '');
-    return 'siges_qs_' . substr(sha1($base . '|' . (int) ($_SESSION['user_id'] ?? 0)), 0, 12);
+    return 'siges_qs2_' . substr(sha1($base . '|' . (int) ($_SESSION['user_id'] ?? 0)), 0, 12);
 }
 function questions_securite_reportees(): bool {
-    return !empty($_SESSION['questions_securite_reportees']) || ($_COOKIE[questions_securite_cookie()] ?? '') === '1';
+    if (!empty($_SESSION['questions_securite_reportees'])) return true;
+    $fin = (int) ($_COOKIE[questions_securite_cookie()] ?? 0);
+    return $fin > time();
+}
+function questions_securite_reporter(): void {
+    $_SESSION['questions_securite_reportees'] = true;
+    $fin = time() + QUESTIONS_SECURITE_REPORT_JOURS * 86400;
+    if (!headers_sent()) {
+        setcookie(questions_securite_cookie(), (string) $fin, [
+            'expires'  => $fin,
+            'path'     => '/',
+            'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
+    $_COOKIE[questions_securite_cookie()] = (string) $fin;
 }
 
 function normaliser_reponse(string $r): string {
@@ -1449,47 +1687,75 @@ function post(string $key, string $default = ''): string {
 // 31/10/2026 : position GPS demandée à la connexion, d'abord OBLIGATOIRE.
 // 30/11/2026 : devenue FACULTATIVE (demande explicite) :
 //  - après connexion, petite carte « Autoriser / Plus tard » ;
-//  - « Plus tard » : plus jamais redemandé sur ce navigateur (cookie
-//    LOCALISATION_COOKIE = 'non', 5 ans) ; se réactive dans Mon compte
-//    (compte/profil.php, secondaire/commun/profil_contenu.php,
-//    association/securite.php) via localisation_reglage_html() ;
+//  - « Plus tard » : plus redemandé sur ce navigateur pendant 3 MOIS
+//    (cookie LOCALISATION_COOKIE = 'plus_tard' — 5 ans jusqu'au 01/12/2026) ;
+//    se réactive dans Mon compte (compte/profil.php,
+//    secondaire/commun/profil_contenu.php, association/securite.php) via
+//    localisation_reglage_html() ;
+//  - « Autoriser » : retenu aussi (cookie 'autorise', 3 mois, 01/12/2026) —
+//    la carte ne revient plus : la position est demandée directement au
+//    navigateur (silencieux s'il l'a mémorisée, sinon sa propre fenêtre).
+//    Avant : Chrome « Autoriser cette fois » oubliait l'accord, et la carte
+//    revenait à chaque connexion ;
 //  - « Réinitialiser » (Mon compte) : redemande une position FRAÎCHE
 //    (maximumAge 0 — certains navigateurs resservaient une ancienne position
 //    en cache) et remplace celle de la connexion en cours.
 const LOCALISATION_COOKIE = 'siges_localisation';
+const LOCALISATION_DUREE  = 90 * 86400;   // 3 mois
 
+/** Choix retenu sur ce navigateur : 'plus_tard', 'autorise' ou '' (rien de retenu). */
+function localisation_choix(): string {
+    $v = (string) ($_COOKIE[LOCALISATION_COOKIE] ?? '');
+    // Ancien cookie « non » (5 ans, 30/11/2026) : ramené à 3 mois à partir d'aujourd'hui.
+    if ($v === 'non') { localisation_definir('plus_tard'); return 'plus_tard'; }
+    return in_array($v, ['plus_tard', 'autorise'], true) ? $v : '';
+}
 /** Localisation désactivée sur ce navigateur (« Plus tard » ou Mon compte) ? */
 function localisation_desactivee(): bool {
-    return ($_COOKIE[LOCALISATION_COOKIE] ?? '') === 'non';
+    return localisation_choix() === 'plus_tard';
 }
-/** Écrit (true = désactivée) ou efface (false = réactivée) la préférence du navigateur. */
-function localisation_definir_desactivee(bool $desactivee): void {
+/** « Autoriser » déjà choisi sur ce navigateur ? */
+function localisation_autorisee(): bool {
+    return localisation_choix() === 'autorise';
+}
+/** Retient le choix ('plus_tard' | 'autorise') pour 3 mois, ou l'efface ('' = redemander). */
+function localisation_definir(string $choix): void {
+    $choix = in_array($choix, ['plus_tard', 'autorise'], true) ? $choix : '';
     $opts = [
-        'expires'  => $desactivee ? time() + 5 * 365 * 86400 : time() - 3600,
+        'expires'  => $choix !== '' ? time() + LOCALISATION_DUREE : time() - 3600,
         'path'     => '/',
         'secure'   => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off',
         'httponly' => true,
         'samesite' => 'Lax',
     ];
-    if (!headers_sent()) setcookie(LOCALISATION_COOKIE, $desactivee ? 'non' : '', $opts);
-    if ($desactivee) $_COOKIE[LOCALISATION_COOKIE] = 'non'; else unset($_COOKIE[LOCALISATION_COOKIE]);
+    if (!headers_sent()) setcookie(LOCALISATION_COOKIE, $choix, $opts);
+    if ($choix !== '') $_COOKIE[LOCALISATION_COOKIE] = $choix; else unset($_COOKIE[LOCALISATION_COOKIE]);
+}
+/** Compatibilité : true = « Plus tard » (désactivée), false = redemander. */
+function localisation_definir_desactivee(bool $desactivee): void {
+    localisation_definir($desactivee ? 'plus_tard' : '');
 }
 
 // Demande facultative, une fois par connexion (pied de page). Rien si
-// « Plus tard » a été choisi sur ce navigateur. Position déjà autorisée par
-// le navigateur : prise sans rien afficher ; refusée : rien n'est affiché
-// (réactivation depuis Mon compte) ; sinon carte « Autoriser / Plus tard ».
+// « Plus tard » a été choisi sur ce navigateur. « Autoriser » déjà choisi
+// (01/12/2026) : pas de carte, position demandée directement au navigateur.
+// Sinon : position déjà autorisée par le navigateur → prise sans rien
+// afficher ; refusée → rien n'est affiché (réactivation depuis Mon compte) ;
+// sinon carte « Autoriser / Plus tard ».
 function audit_gps_script(): string {
     $g = $_SESSION['audit_gps'] ?? null;
     if (!is_array($g) || empty($g['jeton'])) return '';
     if (localisation_desactivee()) { unset($_SESSION['audit_gps']); return ''; }
     $url = APP_URL . '/noyau/ajax/geo_position.php';
-    return '<script>(function(){var u=' . json_encode($url) . ',t=' . json_encode($g['jeton']) . ';'
+    $deja_autorise = localisation_autorisee();
+    return '<script>(function(){var u=' . json_encode($url) . ',t=' . json_encode($g['jeton']) . ',deja=' . ($deja_autorise ? 'true' : 'false') . ';'
          . 'function env(d){d.jeton=t;var f=new FormData();for(var k in d)f.append(k,d[k]);'
          . 'fetch(u,{method:"POST",body:f,credentials:"same-origin"}).catch(function(){});}'
          . 'if(!navigator.geolocation||!window.isSecureContext){env({refus:"indisponible"});return;}'
-         . 'function pos(){navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0)});},'
-         . 'function(e){env({refus:e&&e.code===1?"refus":"echec"});},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}'
+         // a = clic sur « Autoriser » : le serveur retient ce choix (cookie 3 mois).
+         . 'function pos(a){navigator.geolocation.getCurrentPosition(function(p){env({lat:p.coords.latitude,lon:p.coords.longitude,precision:Math.round(p.coords.accuracy||0),autorise:a?1:""});},'
+         . 'function(e){env({refus:e&&e.code===1?"refus":"echec",autorise:a?1:""});},{enableHighAccuracy:true,timeout:20000,maximumAge:0});}'
+         . 'if(deja){pos(false);return;}'
          . 'function carte(){var c=document.createElement("div");c.setAttribute("role","dialog");c.setAttribute("aria-label","Localisation");'
          . 'c.style.cssText="position:fixed;right:16px;bottom:16px;z-index:2000;max-width:340px;background:#fff;border:1px solid #dbe2ef;border-radius:14px;box-shadow:0 10px 30px rgba(15,26,58,.25);padding:14px 16px;font:13px/1.45 system-ui,sans-serif;color:#1e2a3a";'
          . 'c.innerHTML=\'<div style="display:flex;gap:10px;align-items:flex-start"><div style="font-size:22px;color:#c9a227;line-height:1">&#9873;</div><div>'
@@ -1498,9 +1764,9 @@ function audit_gps_script(): string {
          . '<div style="display:flex;gap:8px;margin-top:10px"><button type="button" data-r="oui" class="btn btn-primary btn-sm">Autoriser</button>'
          . '<button type="button" data-r="non" class="btn btn-light btn-sm border">Plus tard</button></div></div></div>\';'
          . 'c.addEventListener("click",function(e){var b=e.target.closest("button[data-r]");if(!b)return;c.remove();'
-         . 'if(b.getAttribute("data-r")==="oui")pos();else env({plus_tard:1});});document.body.appendChild(c);}'
+         . 'if(b.getAttribute("data-r")==="oui")pos(true);else env({plus_tard:1});});document.body.appendChild(c);}'
          . 'if(navigator.permissions&&navigator.permissions.query){navigator.permissions.query({name:"geolocation"}).then(function(s){'
-         . 'if(s.state==="granted")pos();else if(s.state==="denied")env({refus:"refus"});else carte();}).catch(carte);}else{carte();}'
+         . 'if(s.state==="granted")pos(false);else if(s.state==="denied")env({refus:"refus"});else carte();}).catch(carte);}else{carte();}'
          . '})();</script>';
 }
 
@@ -1529,13 +1795,14 @@ function localisation_reglage_html(): string {
     <i class="bi bi-geo-alt text-primary"></i>
     <span class="fw-semibold" style="font-size:.82rem">Localisation</span>
     <span class="ms-auto badge <?= $desact ? 'bg-secondary' : 'bg-success' ?>" id="loc-badge-pref" style="font-size:.65rem">
-      <?= $desact ? 'Désactivée sur ce navigateur' : 'Demandée à la connexion' ?>
+      <?= $desact ? 'Désactivée sur ce navigateur (3 mois)'
+                  : (localisation_autorisee() ? 'Autorisée sur ce navigateur' : 'Demandée à la connexion') ?>
     </span>
   </div>
   <div class="card-body" style="font-size:.78rem">
     <p class="text-muted mb-2">
       Facultative. Votre position est seulement notée dans le journal des connexions (sécurité du compte).
-      Ce réglage vaut pour <strong>ce navigateur</strong>.
+      Ce réglage vaut pour <strong>ce navigateur</strong> et est retenu 3 mois.
     </p>
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <form method="post" action="<?= h($act) ?>" class="m-0" id="loc-form-pref">
@@ -1772,7 +2039,7 @@ function localisation_reglage_html(): string {
   // réactivée côté serveur : la carte le reflète sans recharger la page.
   function reactivee() {
     var badge = document.getElementById('loc-badge-pref');
-    if (badge) { badge.className = 'ms-auto badge bg-success'; badge.textContent = 'Demandée à la connexion'; }
+    if (badge) { badge.className = 'ms-auto badge bg-success'; badge.textContent = 'Autorisée sur ce navigateur'; }
     var f = document.getElementById('loc-form-pref');
     if (f) {
       f.querySelector('input[name="action"]').value = 'desactiver';
@@ -2741,7 +3008,6 @@ function generer_filigrane_logo(string $source_abs, string $dest_abs): bool {
     imagesavealpha($dst, true);
     imagefill($dst, 0, 0, imagecolorallocatealpha($dst, 0, 0, 0, 127));
     imagecopyresampled($dst, $src, 0, 0, 0, 0, $nw, $nh, $w, $h);
-    imagedestroy($src);
 
     // Niveaux de gris + alpha réduit (~18% d'opacité) directement dans le
     // fichier généré : le fond de case n'a besoin d'aucun style CSS
@@ -2754,7 +3020,6 @@ function generer_filigrane_logo(string $source_abs, string $dest_abs): bool {
     $dir = dirname($dest_abs);
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $ok = imagepng($dst, $dest_abs);
-    imagedestroy($dst);
     return $ok;
 }
 
@@ -3124,6 +3389,7 @@ function sec_traces_enseignant(int $matricule_ens): array {
         'historique d\'affectations' => "SELECT COUNT(*) FROM dispenser_periode WHERE matricule_ens=?",
         'classes (prof. principal)' => "SELECT COUNT(*) FROM enseignat_principal WHERE matricule_ens=?",
         'surveillance générale'     => "SELECT COUNT(*) FROM sg WHERE matricule_ens=?",
+        'périmètre SG / censeur'    => "SELECT COUNT(*) FROM surveillance_perimetre WHERE matricule_ens=?",
         'emploi du temps'           => "SELECT COUNT(*) FROM edt_service WHERE matricule_ens=?",
         'bulletins de paie'         => "SELECT COUNT(*) FROM bulletin_paie WHERE matricule_ens=?",
         'avances sur salaire'       => "SELECT COUNT(*) FROM avance_salaire WHERE matricule_ens=?",
@@ -5339,7 +5605,6 @@ function sauver_document_dossier(string $champ_fichier): ?string {
     $ext    = strtolower(pathinfo($_FILES[$champ_fichier]['name'], PATHINFO_EXTENSION));
     $fi     = finfo_open(FILEINFO_MIME_TYPE);
     $mime   = finfo_file($fi, $_FILES[$champ_fichier]['tmp_name']);
-    finfo_close($fi);
     if (!isset($ext_ok[$ext]) || $ext_ok[$ext] !== $mime || $_FILES[$champ_fichier]['size'] > 750 * 1024) {
         return null;
     }
@@ -5365,7 +5630,6 @@ function blob_est_image(?string $blob): bool {
     if ($blob === null || $blob === '') return false;
     $fi   = finfo_open(FILEINFO_MIME_TYPE);
     $mime = finfo_buffer($fi, $blob);
-    finfo_close($fi);
     return $mime !== false && str_starts_with($mime, 'image/');
 }
 
@@ -5379,7 +5643,6 @@ function photo_eleve_fichier_temp(?string $blob, int $id_eleve): ?string {
     $ext = (($__m5 = finfo_buffer($fi, $blob)) === 'image/png' ? ('png')
         : ($__m5 === 'image/webp' ? ('webp')
         : ('jpg')));
-    finfo_close($fi);
     $chemin = sys_get_temp_dir() . '/jn_photo_' . $id_eleve . '.' . $ext;
     file_put_contents($chemin, $blob);
     return $chemin;
@@ -5755,7 +6018,6 @@ function sauver_photo(?string $photo_b64): ?string {
         $ext    = strtolower(pathinfo($_FILES['photo']['name'], PATHINFO_EXTENSION));
         $fi     = finfo_open(FILEINFO_MIME_TYPE);
         $mime   = finfo_file($fi, $_FILES['photo']['tmp_name']);
-        finfo_close($fi);
         if (isset($ext_ok[$ext]) && $ext_ok[$ext] === $mime && $_FILES['photo']['size'] <= 2 * 1024 * 1024) {
             $nom = 'elv_' . bin2hex(random_bytes(8)) . '.' . $ext;
             move_uploaded_file($_FILES['photo']['tmp_name'], UPLOAD_DIR . $nom);
@@ -5850,7 +6112,6 @@ function signature_traiter_transparence(string $chemin_source, string $chemin_de
     // Forcer "None" partout élimine le problème à la source, fichier plus
     // gros mais toujours largement raisonnable pour une signature.
     $ok = imagepng($dst, $chemin_dest, -1, PNG_FILTER_NONE);
-    imagedestroy($src); imagedestroy($dst);
     return $ok;
 }
 
@@ -6463,6 +6724,7 @@ function sec_ligne_serie(array $eleves, int $i, int $colspan): string {
 function sec_options_eleves_par_serie(array $eleves, int $id_selection): string {
     $groupes = count(array_unique(array_map(fn($e) => $e['serie'] ?? null, $eleves), SORT_REGULAR)) > 1;
     $html = ''; $courante = false;
+    eleves_marquer_homonymes($eleves);
     foreach ($eleves as $e) {
         if ($groupes && ($e['serie'] ?? null) !== $courante) {
             if ($courante !== false) $html .= '</optgroup>';
@@ -6470,9 +6732,73 @@ function sec_options_eleves_par_serie(array $eleves, int $id_selection): string 
             $html .= '<optgroup label="' . h($courante ?? 'Sans série') . '">';
         }
         $html .= '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === $id_selection ? ' selected' : '') . '>'
-               . h(strtoupper($e['nom']) . ' ' . ($e['prenom'] ?? '')) . '</option>';
+               . h(strtoupper($e['nom']) . ' ' . ($e['prenom'] ?? '') . $e['homonyme']) . '</option>';
     }
     return $html . ($groupes && $courante !== false ? '</optgroup>' : '');
+}
+
+// ==== eleves_marquer_homonymes ====
+/** Homonymes dans une liste d'élèves (09/12/2026) : deux élèves d'une même
+ *  liste au même nom + prénom (casse, accents, tirets et espaces ignorés)
+ *  reçoivent dans $el['homonyme'] un suffixe à afficher après le nom :
+ *  « (jj/mm/aaaa) », puis « (jj/mm/aaaa, lieu) » si la date de naissance
+ *  est la même, et en dernier recours le matricule. Les autres élèves
+ *  reçoivent ''. Lignes du primaire (id_eleve, Nom_elv, Prenom_elv) ou du
+ *  secondaire (id, nom, prenom) : détecté d'après la liste. Date et lieu
+ *  sont relus en base pour les seuls homonymes (aucune requête sinon). */
+function eleves_marquer_homonymes(array &$eleves): void {
+    if (!$eleves) return;
+    $prim = array_key_exists('Nom_elv', reset($eleves));
+    [$cid, $cnom, $cpre] = $prim ? ['id_eleve', 'Nom_elv', 'Prenom_elv'] : ['id', 'nom', 'prenom'];
+    $norm = function ($s) {
+        $s = (string) $s;
+        if (function_exists('transliterator_transliterate')) $s = (string) transliterator_transliterate('Any-Latin; Latin-ASCII', $s);
+        else $s = strtr($s, ['é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','É'=>'E','È'=>'E','Ê'=>'E','à'=>'a','â'=>'a','À'=>'A','Â'=>'A',
+                             'î'=>'i','ï'=>'i','Î'=>'I','Ï'=>'I','ô'=>'o','Ô'=>'O','ù'=>'u','û'=>'u','ü'=>'u','Ù'=>'U','Û'=>'U','ç'=>'c','Ç'=>'C']);
+        return trim(preg_replace('/[^A-Z0-9]+/', ' ', mb_strtoupper($s)));
+    };
+    $groupes = [];
+    foreach ($eleves as $k => &$el) {
+        $el['homonyme'] = '';
+        $groupes[$norm(($el[$cnom] ?? '') . ' ' . ($el[$cpre] ?? ''))][] = $k;
+    }
+    unset($el);
+    $groupes = array_filter($groupes, fn($g) => count($g) > 1);
+    if (!$groupes) return;
+
+    $ids = [];
+    foreach ($groupes as $g) foreach ($g as $k) $ids[] = (int) $eleves[$k][$cid];
+    $in = implode(',', array_map('intval', $ids));
+    $infos = [];
+    try {
+        $sql = $prim
+            ? "SELECT id_eleve AS id, Date_naiss_elv AS d, Lieu_naiss_elv AS l, Mat_elv AS m FROM eleve WHERE id_eleve IN ($in)"
+            : "SELECT id, date_naiss AS d, lieu_naiss AS l, matricule AS m FROM eleve WHERE id IN ($in)";
+        foreach (db_all($sql) as $r) $infos[(int) $r['id']] = $r;
+    } catch (\Throwable $e) { error_log('[homonymes] ' . $e->getMessage()); }
+
+    $date = function ($d) {
+        $d = trim((string) $d);
+        if ($d === '' || str_starts_with($d, '0000')) return '';
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m) ? "$m[3]/$m[2]/$m[1]" : $d;
+    };
+    foreach ($groupes as $g) {
+        $det = [];
+        foreach ($g as $k) {
+            $i = $infos[(int) $eleves[$k][$cid]] ?? [];
+            $det[$k] = ['d' => $date($i['d'] ?? ''), 'l' => trim((string) ($i['l'] ?? '')), 'm' => trim((string) ($i['m'] ?? ''))];
+        }
+        $nb = fn(callable $cle) => array_count_values(array_map($cle, $det));
+        $par_date = $nb(fn($x) => $x['d']);
+        $par_dl   = $nb(fn($x) => $x['d'] . '|' . mb_strtoupper($x['l']));
+        foreach ($det as $k => $x) {
+            $parts = [];
+            if ($x['d'] !== '') $parts[] = $x['d'];
+            if ($par_date[$x['d']] > 1 && $x['l'] !== '') $parts[] = $x['l'];
+            if (($par_dl[$x['d'] . '|' . mb_strtoupper($x['l'])] > 1 || !$parts) && $x['m'] !== '') $parts[] = 'mat. ' . $x['m'];
+            if ($parts) $eleves[$k]['homonyme'] = ' (' . implode(', ', $parts) . ')';
+        }
+    }
 }
 
 // ==== sec_filtrer_eleves_matiere ====

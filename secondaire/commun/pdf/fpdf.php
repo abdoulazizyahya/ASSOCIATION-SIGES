@@ -954,7 +954,6 @@ function Image($file, $x=null, $y=null, $w=0, $h=0, $type='', $link='')
             // Cr�er un fichier temporaire PNG non interlaced
             $tmpFile = tempnam(sys_get_temp_dir(), 'fpdf_png_').'.png';
             imagepng($img, $tmpFile, 9);
-            imagedestroy($img);
             $file = $tmpFile;
             $this->tmpImages[] = $tmpFile; // garder pour nettoyage
             $this->pngConvertis[$source] = $tmpFile;
@@ -1555,7 +1554,6 @@ protected function _parsegif($file)
 	ob_start();
 	imagepng($im);
 	$data = ob_get_clean();
-	imagedestroy($im);
 	$f = fopen('php://temp','rb+');
 	if(!$f)
 		$this->Error('Unable to create memory stream');

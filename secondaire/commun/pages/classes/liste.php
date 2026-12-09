@@ -10,7 +10,9 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
-exiger_role(['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR']);
+exiger_role(['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR', 'SG']);
+// SG : lecture seule
+$peut_modifier = role_connecte() !== 'SG';
 
 $annee    = get_annee_active();
 $id_annee = (int) ($annee['id'] ?? 0);
@@ -18,7 +20,7 @@ $id_annee = (int) ($annee['id'] ?? 0);
 // Onglet « Classes » (actives, défaut) / « Classes archivées » — même page,
 // juste le filtre archivee qui change (0 ou 1) ; demande explicite du
 // 17/09/2026 (les classes archivées n'étaient visibles nulle part avant).
-$onglet        = ($_GET['onglet'] ?? 'actives') === 'archivees' ? 'archivees' : 'actives';
+$onglet        = ($_GET['onglet'] ?? 'actives') === 'archivees' && $peut_modifier ? 'archivees' : 'actives';
 $val_archivee  = $onglet === 'archivees' ? 1 : 0;
 
 $f_section = trim($_GET['section'] ?? '');
@@ -71,7 +73,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
     <h4><i class="bi bi-door-open me-1 text-primary"></i>Classes</h4>
     <div class="sub"><?= count($classes) ?> classe(s)<?= $onglet === 'archivees' ? ' archivée(s)' : '' ?></div>
   </div>
-  <?php if ($onglet !== 'archivees'): ?>
+  <?php if ($onglet !== 'archivees' && $peut_modifier): ?>
   <a href="<?= APP_URL ?>/secondaire/commun/pages/classes/form.php" class="btn btn-primary btn-sm">
     <i class="bi bi-plus-lg me-1"></i>Nouvelle classe
   </a>
@@ -84,11 +86,13 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <i class="bi bi-door-open me-1"></i>Classes
     </a>
   </li>
+  <?php if ($peut_modifier): ?>
   <li class="nav-item">
     <a class="nav-link <?= $onglet === 'archivees' ? 'active' : '' ?>" href="<?= APP_URL ?>/secondaire/commun/pages/classes/liste.php?onglet=archivees">
       <i class="bi bi-archive me-1"></i>Classes archivées
     </a>
   </li>
+  <?php endif; ?>
 </ul>
 
 <?= flash_html() ?>
@@ -175,7 +179,8 @@ foreach ($classes as $c) {
                  class="btn btn-sm" style="background:#eef2ff;color:#1e4fd8;padding:3px 7px" title="Élèves">
                 <i class="bi bi-people" style="font-size:.78rem"></i>
               </a>
-              <?php if ($onglet === 'archivees'): ?>
+              <?php if (!$peut_modifier): ?>
+              <?php elseif ($onglet === 'archivees'): ?>
               <a href="<?= APP_URL ?>/secondaire/commun/pages/classes/restaurer.php?id=<?= (int) $c['id'] ?>&csrf=<?= csrf_generer() ?>"
                  class="btn btn-sm btn-light text-success" style="padding:3px 7px" title="Désarchiver"
                  onclick="return confirm('Désarchiver cette classe et la rendre à nouveau active ?')">

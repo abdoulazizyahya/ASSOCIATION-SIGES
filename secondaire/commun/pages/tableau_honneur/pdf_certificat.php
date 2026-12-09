@@ -279,10 +279,8 @@ function photo_circulaire_th(string $photo_path, int $taille_px = 240): string {
             if ((($x - $r) ** 2 + ($y - $r) ** 2) > $r * $r) imagesetpixel($dst, $x, $y, $transparent);
         }
     }
-    imagedestroy($src);
     $tmp = tempnam(sys_get_temp_dir(), 'abzcirc_') . '.png';
     imagepng($dst, $tmp);
-    imagedestroy($dst);
     return $tmp;
 }
 
@@ -300,7 +298,6 @@ function dessiner_qr_th(FPDF $pdf, array $el, string $vue_verif, int $id_periode
         $qr_img = $qr_gen->render_image();
         qr_incruster_photo_th($qr_img, photo_eleve_th($el));
         imagepng($qr_img, $qr_tmp);
-        imagedestroy($qr_img);
         $pdf->Image($qr_tmp, $x, $y, $size, $size, 'PNG');
     } finally {
         if (is_file($qr_tmp)) unlink($qr_tmp);
@@ -323,7 +320,6 @@ function qr_incruster_photo_th($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int)(($pw - $cote) / 2); $sy = (int)(($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 $pdf = new PDF_TH('L', 'mm', 'A4');

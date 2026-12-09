@@ -57,7 +57,6 @@ $qr_tmp = tempnam(sys_get_temp_dir(), 'abzqr_') . '.png';
 $qr_gen = new QRCode($qr_url, ['s' => 'qr-m']);
 $qr_img = $qr_gen->render_image();
 imagepng($qr_img, $qr_tmp);
-imagedestroy($qr_img);
 
 $avec_sig_intendant  = ($_GET['sig_intendant'] ?? '0') === '1';
 $avec_sig_proviseur  = ($_GET['sig_chef_etablissement'] ?? '0') === '1';

@@ -75,7 +75,6 @@ function honneur_qr_fichier_temp(array $eleve, string $vue, int $id_periode, str
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo($qr_img, $photo_path);
     imagepng($qr_img, $chemin_cache);
-    imagedestroy($qr_img);
     if ($photo_est_temp) @unlink($photo_path);
     return is_file($chemin_cache) ? $chemin_cache : null;
 }

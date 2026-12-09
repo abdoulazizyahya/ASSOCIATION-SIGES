@@ -39,7 +39,6 @@ function qr_incruster_photo_c($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int)(($pw - $cote) / 2); $sy = (int)(($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 // Ajuste un texte à une largeur de cellule donnée : réduit d'abord la taille
@@ -308,7 +307,7 @@ $disciplines = db_all(
     "SELECT d.id_mat, d.coef, d.ordre, " . sec_sql_matiere_bilingue() . " AS matiere,   -- « FR / EN » (01/11/2026)
             " . sec_sql_groupe_bilingue() . " AS groupe_lib, d.id_groupe,
             TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
-     FROM discipline d JOIN matiere m ON m.id=d.id_mat
+     FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
      LEFT JOIN groupe g ON g.id_groupe_comp=d.id_groupe
      LEFT JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses AND disp.val_annee=?
      LEFT JOIN enseignant e ON e.matricule_ens=" . sec_sql_enseignant_trimestre($val_annee, (int) db_val("SELECT ordre FROM trimestre WHERE id=?", [(int) $id_trim])) . "   -- enseignant DE CE TRIMESTRE (remplacements, v22)
@@ -1205,7 +1204,6 @@ foreach ($eleves as $el) {
             $qr_img_c = $qr_gen_c->render_image();
             qr_incruster_photo_c($qr_img_c, $photo_path_c);
             imagepng($qr_img_c, $qr_tmp_c);
-            imagedestroy($qr_img_c);
         }
 
         $qr_size_c = min(26, $wDec - 6, $h_rempli_qr_c - 4);

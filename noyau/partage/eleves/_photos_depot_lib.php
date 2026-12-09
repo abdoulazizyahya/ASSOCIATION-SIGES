@@ -118,7 +118,7 @@ function photos_depot_preparer(string $chemin): ?string {
     if ($info[2] === IMAGETYPE_JPEG && function_exists('exif_read_data')) {
         $o = (int) (@exif_read_data($chemin)['Orientation'] ?? 1);
         $angle = [3 => 180, 6 => -90, 8 => 90][$o] ?? 0;
-        if ($angle) { $r = imagerotate($src, $angle, 0); if ($r) { imagedestroy($src); $src = $r; } }
+        if ($angle) { $r = imagerotate($src, $angle, 0); if ($r) { $src = $r; } }
     }
     $sw = imagesx($src); $sh = imagesy($src);
     $cw = $sw; $ch = $sw * 4 / 3;
@@ -127,9 +127,7 @@ function photos_depot_preparer(string $chemin): ?string {
     $dst = imagecreatetruecolor(300, 400);
     imagefill($dst, 0, 0, imagecolorallocate($dst, 255, 255, 255));
     imagecopyresampled($dst, $src, 0, 0, (int) $cx, (int) $cy, 300, 400, (int) $cw, (int) $ch);
-    imagedestroy($src);
     ob_start(); imagejpeg($dst, null, 88); $jpg = (string) ob_get_clean();
-    imagedestroy($dst);
     return $jpg !== '' ? $jpg : null;
 }
 

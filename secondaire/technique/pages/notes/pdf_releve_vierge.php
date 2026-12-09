@@ -286,7 +286,9 @@ foreach ($classes_a_generer as $classe) {
         $pdf->Ln(2); $pdf->SetFont('Arial', '', 7);
         foreach ($seqs_rv as $sq) {
             if ($pdf->GetY() + 4 > $ph - 10) { pdf_pied_par_classe($pdf, $val_annee, $pw, $ph, $ml); $pdf->AddPage(); pdf_filigrane($pdf, $etab, $pw, $ph); $pdf->SetY($ml); $pdf->SetFont('Arial', '', 7); }
-            $pdf->SetX($ml); $pdf->Cell($uw, 4, pdf_u($sq['libelle'] . ' : ' . $sq['legende']), 0, 1, 'L');
+            $lg = pdf_u($sq['libelle'] . ' : ' . $sq['legende']);
+            while (strlen($lg) > 20 && $pdf->GetStringWidth($lg) > $uw - 2) $lg = rtrim(substr($lg, 0, -4), ' ,;:.') . '...';   // une ligne, coupée par « ... »
+            $pdf->SetX($ml); $pdf->Cell($uw, 4, $lg, 0, 1, 'L');
         }
     }
 

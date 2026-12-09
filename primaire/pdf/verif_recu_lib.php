@@ -69,7 +69,6 @@ function recu_qr_fichier_temp(int $id_eleve, string $val_annee, string $numero):
     $qr_gen = new QRCode($verif_url, ['s' => 'qr-h']);
     $qr_img = $qr_gen->render_image();
     imagepng($qr_img, $chemin_cache);
-    imagedestroy($qr_img);
     return is_file($chemin_cache) ? $chemin_cache : null;
 }
 

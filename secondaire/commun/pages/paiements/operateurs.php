@@ -14,7 +14,6 @@ function sauver_logo_operateur(): ?string {
     $ext    = strtolower(pathinfo($_FILES['logo']['name'], PATHINFO_EXTENSION));
     $fi     = finfo_open(FILEINFO_MIME_TYPE);
     $mime   = finfo_file($fi, $_FILES['logo']['tmp_name']);
-    finfo_close($fi);
     if (!isset($ext_ok[$ext]) || $ext_ok[$ext] !== $mime || $_FILES['logo']['size'] > 1024 * 1024) return null;
     $nom = 'op_' . bin2hex(random_bytes(8)) . '.' . $ext;
     move_uploaded_file($_FILES['logo']['tmp_name'], $logo_dir . $nom);

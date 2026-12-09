@@ -34,6 +34,5 @@ if (trim($_SERVER['HTTP_IF_NONE_MATCH'] ?? '') === $etag) {
 }
 $fi   = finfo_open(FILEINFO_MIME_TYPE);
 $mime = finfo_buffer($fi, $bin);
-finfo_close($fi);
 header('Content-Type: ' . $mime);
 echo $bin;

@@ -168,4 +168,20 @@ return [
     'FORM 5|NATIONAL CULTURE' => [1, 1],
     'FORM 5|NATIONAL LANGUAGES' => [1, 1],
     'FORM 5|SPORTS AND PHYSICAL EDUCATION' => [2, 1],
+    // Complétés le 07/12/2026 d'après les REPORT BOOKLET CBA Form 4 et Form 5 (modèles
+    // du Lycée de Lam) : matières jusque-là sans coefficient, donc posées à 1.
+    // Pas de modèle Form 3 : mêmes valeurs que le Form 4.
+    'FORM 3|ADDITIONAL MATHEMATICS' => [2, 1],
+    'FORM 3|COMMERCE' => [3, 1],
+    'FORM 3|GEOLOGY' => [3, 1],
+    'FORM 3|LOGIC' => [3, 1],
+    'FORM 4|ADDITIONAL MATHEMATICS' => [2, 1],
+    'FORM 4|CHEMISTRY' => [3, 1],
+    'FORM 4|GEOLOGY' => [3, 1],
+    'FORM 4|LOGIC' => [3, 1],
+    'FORM 5|ADDITIONAL MATHEMATICS' => [3, 1],
+    'FORM 5|CHEMISTRY' => [3, 1],
+    'FORM 5|GEOLOGY' => [3, 1],
+    'FORM 5|LOGIC' => [3, 1],
+    'FORM 5|PHYSICS' => [3, 1],
 ];

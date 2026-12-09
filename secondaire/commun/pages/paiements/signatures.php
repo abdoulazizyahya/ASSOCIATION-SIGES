@@ -40,7 +40,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ext    = strtolower(pathinfo($_FILES['fichier']['name'], PATHINFO_EXTENSION));
     $fi     = finfo_open(FILEINFO_MIME_TYPE);
     $mime   = finfo_file($fi, $_FILES['fichier']['tmp_name']);
-    finfo_close($fi);
     if (!isset($ext_ok[$ext]) || $ext_ok[$ext] !== $mime) {
         flash_set('erreur', 'Fichier invalide — JPG ou PNG uniquement.');
         rediriger('secondaire/commun/pages/paiements/signatures.php');

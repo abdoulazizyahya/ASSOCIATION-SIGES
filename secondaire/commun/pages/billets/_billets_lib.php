@@ -53,8 +53,17 @@ function billets_assurer_table(): void {
         KEY `k_billet_type_annee` (`type`, `annee`),
         KEY `k_billet_eleve` (`id_eleve`)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"); } catch (\Throwable $e) { /* lecture seule : la table sera créée par un compte en écriture */ }
+    // Retour de l'élève (sortie, infirmerie)
+    try {
+        if (!db_one("SHOW COLUMNS FROM billet LIKE 'retour_le'")) {
+            db_exec("ALTER TABLE billet ADD COLUMN retour_le datetime DEFAULT NULL AFTER heure2, ADD COLUMN retour_par varchar(80) DEFAULT NULL AFTER retour_le");
+        }
+    } catch (\Throwable $e) {}
     $fait = true;
 }
+
+/** Types de billet dont on pointe le retour en classe. */
+const BILLET_TYPES_RETOUR = ['sortie', 'infirmerie'];
 
 /** Numéro suivant : PRÉFIXE-AAAA-NNNN (AAAA = 1re année de l'année scolaire). */
 function billet_numero_suivant(string $type, string $annee): string {

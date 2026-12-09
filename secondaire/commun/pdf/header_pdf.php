@@ -144,7 +144,6 @@ function pdf_filigrane_chemin(array $etab): ?string {
         }
     }
     imagepng($dst, $dest_path);
-    imagedestroy($src); imagedestroy($dst);
     return $dest_path;
 }
 

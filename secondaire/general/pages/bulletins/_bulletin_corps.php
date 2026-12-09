@@ -106,6 +106,8 @@ foreach ($disciplines as $d) {
         }
         unset($c_en);
     }
+    foreach ($competences_par_mat[$d['id_mat']] as &$c_c) $c_c['libelle'] = comp_court((string) $c_c['libelle']);
+    unset($c_c);
 }
 $all_comp_ids = [];
 foreach ($competences_par_mat as $comps) { foreach ($comps as $c) { $all_comp_ids[] = (int)$c['id']; } }
@@ -258,7 +260,6 @@ $qr_img = (new QRCode(bulletin_verif_url(
 ), ['s' => 'qr-h']))->render_image();   // qr-h = correction d'erreur élevée (impression papier)
 qr_incruster_photo($qr_img, $qr_photo);
 imagepng($qr_img, $qr_tmp);
-imagedestroy($qr_img);
 
 // Habillage de chaque page : filigrane + cadre extérieur à coins arrondis
 // (comme le modèle papier) au début, copyright (+ tampon AUTHENTIQUE si

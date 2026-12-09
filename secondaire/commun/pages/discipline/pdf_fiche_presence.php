@@ -40,26 +40,8 @@ if ($acces_public) {
     $val_annee = $annee_act['libelle'] ?? '';
 
     // ── Accès : même règle que secondaire/commun/pages/discipline/index.php ───────────────
-    $full_access = (in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR'], true) || $role === 'MEMBRE_ASSOCIATION');
-    $classes_access = [];
-    if ($full_access) {
-        $classes_access = db_all("SELECT * FROM classe WHERE archivee=0 ORDER BY ordre, designation");
-    } elseif ($role === 'SG') {
-        $mat_ens = get_matricule_ens_connecte();
-        $classes_access = db_all(
-            "SELECT c.* FROM sg JOIN classe c ON c.id=sg.IDClasses
-             WHERE sg.matricule_ens=? AND sg.val_annee=? AND c.archivee=0",
-            [$mat_ens, $val_annee]
-        );
-    } elseif ($role === 'ENSEIGNANT') {
-        $mat_ens = get_matricule_ens_connecte();
-        $classes_access = db_all(
-            "SELECT c.* FROM enseignat_principal ep JOIN classe c ON c.id=ep.IDClasses
-             WHERE ep.matricule_ens=? AND ep.val_annee=? AND c.archivee=0",
-            [$mat_ens, $val_annee]
-        );
-    }
-    $ids_ok = array_column($classes_access, 'id');
+    $classes_access = sec_classes_vie_scolaire();
+    $ids_ok = array_map('intval', array_column($classes_access, 'id'));
     if (empty($ids_ok)) die('Acces non autorise.');
 
     $id_classe_demande = (int)($_GET['classe'] ?? 0);
@@ -107,6 +89,13 @@ function dessiner_entete_fiche(FPDF $pdf, array $etab, array $classe, string $va
     $pdf->Ln(0.5);
 }
 
+// Texte coupé à la largeur de la case (police courante).
+function fiche_ajuster(FPDF $pdf, string $t, float $w): string {
+    $t = trim($t);
+    while ($t !== '' && $pdf->GetStringWidth(pdf_u($t)) > $w - 1.5) $t = mb_substr($t, 0, -1);
+    return $t;
+}
+
 // En-tête du tableau (2 lignes : jours puis T1…T9), répété sur chaque page.
 function dessiner_entete_tableau_fiche(FPDF $pdf, float $ml, array $jours, float $w_no, float $w_nom, float $w_total, float $w_sub, float $h_hdr1, float $h_hdr2): void {
     $y_hdr = $pdf->GetY();
@@ -116,9 +105,9 @@ function dessiner_entete_tableau_fiche(FPDF $pdf, float $ml, array $jours, float
     $pdf->SetDrawColor(0, 0, 0);
 
     $x = $ml;
-    foreach ([['N°', $w_no], ['NOMS ET PRENOMS', $w_nom]] as [$lbl, $w]) {
+    foreach ([['N°', $w_no], ['NIU', FICHE_W_NIU], ['NOMS ET PRENOMS', $w_nom], ['NE(E) LE', FICHE_W_DATE], ['LIEU', FICHE_W_LIEU]] as [$lbl, $w]) {
         $pdf->SetXY($x, $y_hdr);
-        $pdf->SetFont('Arial', 'B', 8);
+        $pdf->SetFont('Arial', 'B', $w < 20 ? 6.5 : 8);
         $pdf->Cell($w, $h_hdr, pdf_u($lbl), 1, 0, 'C', true);
         $x += $w;
     }
@@ -150,14 +139,15 @@ $ph = $pdf->GetPageHeight();
 $ml = 8;
 $uw = $pw - 2 * $ml;
 
-$w_no = 8; $w_nom = 45; $w_total = 12;
-$w_sub = ($uw - $w_no - $w_nom - $w_total) / $nb_sub;
+const FICHE_W_NIU = 20, FICHE_W_DATE = 15, FICHE_W_LIEU = 20;
+$w_no = 7; $w_nom = 42; $w_total = 10;
+$w_sub = ($uw - $w_no - FICHE_W_NIU - $w_nom - FICHE_W_DATE - FICHE_W_LIEU - $w_total) / $nb_sub;
 $h_hdr1 = 6; $h_hdr2 = 6;
 $h_row  = 6;
 
 foreach ($classes_a_generer as $classe) {
     $eleves = db_all(
-        "SELECT e.id, e.nom, e.prenom, e.sexe, i.statut AS statut_insc FROM eleve e
+        "SELECT e.id, e.niu, e.nom, e.prenom, e.date_naiss, e.lieu_naiss, e.sexe, i.statut AS statut_insc FROM eleve e
          JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=?
          WHERE e.statut='actif' ORDER BY e.nom, e.prenom",
         [$classe['id'], $id_annee]
@@ -184,8 +174,21 @@ foreach ($classes_a_generer as $classe) {
         $pdf->SetXY($x, $y);
         $pdf->Cell($w_no, $h_row, (string)$n, 1, 0, 'C');
         $x += $w_no;
+        $pdf->SetFont('Arial', '', 6.5);
+        $pdf->SetXY($x, $y);
+        $pdf->Cell(FICHE_W_NIU, $h_row, pdf_u(fiche_ajuster($pdf, niu_eleve($el), FICHE_W_NIU)), 1, 0, 'C');
+        $x += FICHE_W_NIU;
+        $pdf->SetFont('Arial', '', 7.5);
         pdf_cellule_nom($pdf, $x, $y, $w_nom, $h_row, pdf_u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')), pdf_est_redoublant($el));
         $x += $w_nom;
+        $pdf->SetFont('Arial', '', 6.5);
+        $pdf->SetXY($x, $y);
+        $pdf->Cell(FICHE_W_DATE, $h_row, $el['date_naiss'] ? date('d/m/Y', strtotime($el['date_naiss'])) : '', 1, 0, 'C');
+        $x += FICHE_W_DATE;
+        $pdf->SetXY($x, $y);
+        $pdf->Cell(FICHE_W_LIEU, $h_row, pdf_u(fiche_ajuster($pdf, (string) ($el['lieu_naiss'] ?? ''), FICHE_W_LIEU)), 1, 0, 'L');
+        $x += FICHE_W_LIEU;
+        $pdf->SetFont('Arial', '', 7.5);
         for ($i = 0; $i < $nb_sub; $i++) {
             $pdf->SetXY($x, $y);
             $pdf->Cell($w_sub, $h_row, '', 1, 0, 'C');

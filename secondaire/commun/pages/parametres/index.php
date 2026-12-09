@@ -57,7 +57,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ext    = strtolower(pathinfo($_FILES['logo']['name'], PATHINFO_EXTENSION));
             $fi     = finfo_open(FILEINFO_MIME_TYPE);
             $mime   = finfo_file($fi, $_FILES['logo']['tmp_name']);
-            finfo_close($fi);
             if (isset($ext_ok[$ext]) && $ext_ok[$ext] === $mime) {
                 // Préfixe par école (multi-établissement) + génération du
                 // filigrane, même logique que primaire/pages/parametres/index.php
@@ -102,7 +101,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ext    = strtolower(pathinfo($_FILES['signature']['name'], PATHINFO_EXTENSION));
             $fi     = finfo_open(FILEINFO_MIME_TYPE);
             $mime   = finfo_file($fi, $_FILES['signature']['tmp_name']);
-            finfo_close($fi);
             if (isset($ext_ok[$ext]) && $ext_ok[$ext] === $mime) {
                 // Fond blanc nettoyé/rendu transparent (PNG) : le texte du
                 // document reste visible même si la signature est déplacée

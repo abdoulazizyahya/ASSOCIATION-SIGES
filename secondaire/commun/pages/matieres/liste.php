@@ -16,7 +16,7 @@ exiger_role(['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR']);
 // Matières. Chaque page renvoie vers l'autre un onglet qui n'est pas le sien
 // (anciens liens / favoris compris).
 $page_affectations = defined('SEC_PAGE_AFFECTATIONS');
-$ONGLETS_AFF = ['enseignants', 'pp'];
+$ONGLETS_AFF = ['enseignants', 'pp', 'sg', 'censeurs', 'surveillance'];   // 'surveillance' : ancien lien → 'sg'
 $URL_MATIERES     = 'secondaire/commun/pages/matieres/liste.php';
 $URL_AFFECTATIONS = 'secondaire/commun/pages/affectations/index.php';
 $onglet     = $_GET['onglet'] ?? ($page_affectations ? 'enseignants' : 'catalogue');
@@ -63,7 +63,7 @@ if ($onglet === 'traductions') {
         if (!est_technique()) {
             foreach ((array) ($_POST['comp_en'] ?? []) as $id => $v) {
                 if (($v = trim((string) $v)) === '') continue;
-                db_exec("UPDATE competence SET libelle_en=? WHERE id=?", [mb_substr($v, 0, 150), (int) $id]); $n++;
+                db_exec("UPDATE competence SET libelle_en=? WHERE id=?", [mb_substr($v, 0, 600), (int) $id]); $n++;
             }
         }
         flash_set('succes', $n ? "$n traduction(s) enregistrée(s)." : 'Aucune traduction saisie.');
@@ -762,6 +762,98 @@ if ($onglet === 'enseignants') {
     }
 }
 
+// ══════════════════════════════════════════════════════════════
+//  ONGLETS « Surveillants généraux » et « Censeurs » — périmètre de chacun
+//  (un seul type par personne). Modifiable par la direction uniquement.
+// ══════════════════════════════════════════════════════════════
+if ($onglet === 'surveillance') rediriger("$URL_AFFECTATIONS?onglet=sg");
+$surv_personnel = [];
+$surv_items     = [];   // [type => [valeur => ['lib', 'sec', 'cyc', 'niv', 'groupe']]]
+$surv_filtres   = [];
+$surv_peut_modifier = false;
+$surv_fonction  = $onglet === 'censeurs' ? 'CENSEUR' : 'SG';
+if (in_array($onglet, ['sg', 'censeurs'], true)) {
+    sec_perimetre_dispo();
+    $surv_peut_modifier = in_array(role_connecte(), ['ADMIN', 'PROVISEUR', 'FONDATEUR'], true)
+                          || (function_exists('est_proprietaire_ecole') && est_proprietaire_ecole());
+
+    // sections / cycles / niveaux de chaque élément, pour les filtres
+    $ajout = function (string $type, string $val, string $lib, array $c, string $groupe = '') use (&$surv_items) {
+        if ($val === '') return;
+        $it = $surv_items[$type][$val] ?? ['lib' => $lib, 'sec' => [], 'cyc' => [], 'niv' => [], 'groupe' => $groupe];
+        if ($c['sec'] !== '') $it['sec'][$c['sec']] = true;
+        if ($c['cyc'] !== '') $it['cyc'][$c['cyc']] = true;
+        if ($c['niv'] !== '') $it['niv'][$c['niv']] = true;
+        $surv_items[$type][$val] = $it;
+    };
+    foreach (db_all("SELECT c.id, c.designation, COALESCE(c.libelle_section, '') AS sec, COALESCE(c.code_niveau, '') AS niv,
+                            COALESCE(n.libelle_niv, 'Sans niveau') AS libelle_niv, COALESCE(n.id_cycle, '') AS cyc,
+                            c.id_serie, s.libelle AS serie_lib, COALESCE(c.id_filiere, '') AS id_filiere, f.libelle AS filiere_lib
+                       FROM classe c LEFT JOIN niveau n ON n.code_niveau = c.code_niveau
+                       LEFT JOIN serie s ON s.id = c.id_serie LEFT JOIN filiere f ON f.id = c.id_filiere
+                      WHERE c.archivee = 0
+                      ORDER BY n.id_cycle, n.ordre_niveau, c.libelle_section, c.ordre, c.designation") as $c) {
+        $lib_sec = section_langue_libelle($c['sec']) !== '' ? section_langue_libelle($c['sec']) . ' (' . $c['sec'] . ')' : $c['sec'];
+        $ajout('section', $c['sec'], $lib_sec, $c);
+        $ajout('cycle', $c['cyc'], $c['cyc'], $c);
+        $ajout('niveau', $c['niv'], $c['libelle_niv'], $c);
+        if ($c['id_serie'])         $ajout('serie', (string) $c['id_serie'], (string) $c['serie_lib'], $c);
+        if ($c['id_filiere'] !== '') $ajout('filiere', $c['id_filiere'], (string) ($c['filiere_lib'] ?? $c['id_filiere']), $c);
+        $ajout('classe', (string) $c['id'], $c['designation'], $c, $c['libelle_niv']);
+        $surv_filtres['section'][$c['sec']] = $lib_sec;
+        $surv_filtres['cycle'][$c['cyc']]   = $c['cyc'];
+        $surv_filtres['niveau'][$c['niv']]  = $c['libelle_niv'];
+    }
+    foreach ($surv_filtres as $k => $v) $surv_filtres[$k] = array_filter($v, fn($x, $cle) => $cle !== '', ARRAY_FILTER_USE_BOTH);
+    $url_surv = "$URL_AFFECTATIONS?onglet=$onglet";
+    $personnel_perim = array_filter(sec_personnel_perimetre(), fn($p) => $p['fonction'] === $surv_fonction);
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        csrf_verifier();
+        if (!$surv_peut_modifier) { flash_set('erreur', 'Seule la direction peut modifier le périmètre des SG et des censeurs.'); rediriger($url_surv); }
+        $mat = (int) post('matricule_ens');
+        if (!isset($personnel_perim[$mat])) { flash_set('erreur', 'Personne introuvable parmi le personnel en service de cet onglet.'); rediriger($url_surv); }
+        $nom  = $personnel_perim[$mat]['nom'];
+        $type = (string) post('perim_type');
+        $vals = [];
+        if ($type !== 'tout') {
+            if (!isset($surv_items[$type])) { flash_set('erreur', 'Choisissez d\'abord le type de périmètre.'); rediriger($url_surv . '#p' . $mat); }
+            $vals = array_values(array_unique(array_filter(array_map('strval', (array) ($_POST['perim'][$type] ?? [])),
+                                                           fn($v) => isset($surv_items[$type][$v]))));
+            if (!$vals) { flash_set('erreur', "Cochez au moins un élément pour $nom (ou choisissez « Tout l'établissement »)."); rediriger($url_surv . '#p' . $mat); }
+        }
+        db_exec("DELETE FROM surveillance_perimetre WHERE matricule_ens=? AND fonction=? AND val_annee=?", [$mat, $surv_fonction, $val_annee]);
+        foreach ($vals as $v) {
+            db_exec("INSERT IGNORE INTO surveillance_perimetre (matricule_ens, fonction, portee, valeur, val_annee) VALUES (?,?,?,?,?)",
+                    [$mat, $surv_fonction, $type, $v, $val_annee]);
+        }
+        if (function_exists('journaliser_action')) {
+            journaliser_action('perimetre_' . strtolower($surv_fonction), null, $nom . ' : ' . ($vals ? "$type " . implode(', ', $vals) : 'toutes les classes'));
+        }
+        flash_set('succes', $vals ? "Périmètre de $nom enregistré." : "$nom suit tout l'établissement.");
+        rediriger($url_surv . '#p' . $mat);
+    }
+
+    foreach ($personnel_perim as $mat => $p) {
+        $ids = sec_perimetre_classes($mat, $surv_fonction, $val_annee);
+        $p['regles'] = sec_perimetre_regles($mat, $surv_fonction, $val_annee);
+        $p['ids']    = $ids;   // null = toutes les classes
+        $p['ancien_sg'] = !$p['regles'] && $ids !== null;   // classes reprises de l'ancienne table `sg`
+        $p['type']  = $p['ancien_sg'] ? 'classe' : ($p['regles'][0]['portee'] ?? 'tout');
+        $p['coche'] = [];
+        foreach ($p['regles'] as $r) $p['coche'][$r['portee']][(string) $r['valeur']] = true;
+        if ($p['ancien_sg']) foreach ($ids as $id) $p['coche']['classe'][(string) $id] = true;
+        $p['classes_suivies'] = $ids === null ? null
+            : array_values(array_map(fn($id) => $surv_items['classe'][(string) $id]['lib'] ?? "#$id",
+                                     array_filter($ids, fn($id) => isset($surv_items['classe'][(string) $id]))));
+        $p['cours'] = array_column(db_all("SELECT DISTINCT c.designation FROM dispenser d JOIN classe c ON c.id=d.IDClasses AND c.archivee=0
+                                            WHERE d.matricule_ens=? AND d.val_annee=? ORDER BY c.ordre, c.designation", [$mat, $val_annee]), 'designation');
+        $p['pp']    = array_column(db_all("SELECT c.designation FROM enseignat_principal ep JOIN classe c ON c.id=ep.IDClasses
+                                            WHERE ep.matricule_ens=? AND ep.val_annee=?", [$mat, $val_annee]), 'designation');
+        $surv_personnel[$mat] = $p;
+    }
+}
+
 $titre_page = $page_affectations ? 'Affectations' : 'Matières';
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 
@@ -803,6 +895,18 @@ function grp_style(string $lib, string $part): string {
     <a class="nav-link <?= $onglet==='pp'?'active':'' ?>"
        href="<?= APP_URL . '/' . $URL_AFFECTATIONS ?>?onglet=pp">
       <i class="bi bi-person-check me-1"></i>Professeurs principaux
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='sg'?'active':'' ?>"
+       href="<?= APP_URL . '/' . $URL_AFFECTATIONS ?>?onglet=sg">
+      <i class="bi bi-shield-check me-1"></i>Surveillants généraux
+    </a>
+  </li>
+  <li class="nav-item">
+    <a class="nav-link <?= $onglet==='censeurs'?'active':'' ?>"
+       href="<?= APP_URL . '/' . $URL_AFFECTATIONS ?>?onglet=censeurs">
+      <i class="bi bi-mortarboard me-1"></i>Censeurs
     </a>
   </li>
   <?php else: ?>
@@ -2694,6 +2798,191 @@ document.addEventListener('input', function(e) {
 </script>
 <?php endif; ?>
 
+<?php elseif (in_array($onglet, ['sg', 'censeurs'], true)): ?>
+<!-- ══════════════════════════════════════════════════
+     ONGLETS — Surveillants généraux / Censeurs
+══════════════════════════════════════════════════ -->
+<?php
+$surv_titre = $surv_fonction === 'SG' ? 'Surveillant général' : 'Censeur';
+$surv_types = array_filter([
+    'tout'    => ['Tout l\'établissement', 'building'],
+    'section' => ['Par section', 'translate'],
+    'cycle'   => ['Par cycle', 'diagram-3'],
+    'niveau'  => ['Par niveau', 'layers'],
+    'serie'   => [est_technique() ? 'Par série' : 'Par spécialité / série', 'bookmark'],
+    'filiere' => ['Par filière / spécialité', 'tools'],
+    'classe'  => ['Par classe', 'door-open'],
+], fn($k) => $k === 'tout' || !empty($surv_items[$k]), ARRAY_FILTER_USE_KEY);
+// filtres par type (masqués s'ils n'ont qu'une valeur)
+$surv_filtres_type = ['tout' => [], 'section' => [], 'cycle' => ['section'], 'niveau' => ['section', 'cycle'],
+                      'serie' => ['section', 'cycle'], 'filiere' => ['section', 'cycle'], 'classe' => ['section', 'cycle', 'niveau']];
+foreach ($surv_filtres_type as $t => $fs) $surv_filtres_type[$t] = array_values(array_filter($fs, fn($f) => count($surv_filtres[$f] ?? []) > 1));
+$surv_noms = ['section' => 'Sections', 'cycle' => 'Cycles', 'niveau' => 'Niveaux', 'serie' => 'Séries / spécialités', 'filiere' => 'Filières', 'classe' => 'Classes'];
+$dis = $surv_peut_modifier ? '' : 'disabled';
+$attr = fn(array $it) => 'data-sec="' . h(implode('|', array_keys($it['sec']))) . '" data-cyc="' . h(implode('|', array_keys($it['cyc'])))
+                       . '" data-niv="' . h(implode('|', array_keys($it['niv']))) . '"';
+?>
+<style>
+  .surv-etape { border:1px solid #e5e7eb; border-radius:8px; padding:.55rem .7rem; margin-bottom:.6rem; background:#fff }
+  .surv-etape-titre { font-size:.72rem; font-weight:700; text-transform:uppercase; letter-spacing:.03em; color:#475569; margin-bottom:.45rem }
+  .surv-etape-titre .num { display:inline-flex; width:1.25rem; height:1.25rem; border-radius:50%; background:#1e4fd8; color:#fff; align-items:center; justify-content:center; font-size:.7rem; margin-right:.35rem }
+  .surv-types { display:flex; flex-wrap:wrap; gap:.4rem }
+  .surv-type { display:inline-flex; align-items:center; gap:.35rem; border:1px solid #cbd5e1; border-radius:8px; padding:.3rem .7rem; font-size:.8rem; cursor:pointer; background:#fff; margin:0 }
+  .surv-type input { display:none }
+  .surv-type:has(input:checked) { background:#1e4fd8; border-color:#1e4fd8; color:#fff; font-weight:600 }
+  .surv-items { display:grid; grid-template-columns:repeat(auto-fill, minmax(170px, 1fr)); gap:.35rem }
+  .surv-item { display:flex; align-items:center; gap:.4rem; border:1px solid #e5e7eb; border-radius:6px; padding:.3rem .5rem; font-size:.8rem; cursor:pointer; background:#fff; margin:0 }
+  .surv-item:has(input:checked) { background:#dbeafe; border-color:#60a5fa; color:#1e3a8a; font-weight:600 }
+  .surv-groupe { grid-column:1 / -1; display:flex; align-items:center; gap:.4rem; font-size:.74rem; font-weight:700; color:#312e81; border-bottom:1px solid #e0e7ff; padding:.35rem 0 .15rem; margin-top:.2rem }
+</style>
+
+<div class="text-muted mb-3" style="font-size:.78rem">Année <?= h($val_annee) ?></div>
+
+<?php if (!$surv_personnel): ?>
+  <div class="text-center text-muted py-5">
+    <i class="bi bi-shield-check" style="font-size:2.5rem;display:block;opacity:.15;margin-bottom:.5rem"></i>
+    Aucun <?= $surv_fonction === 'SG' ? 'surveillant général' : 'censeur' ?>.
+  </div>
+<?php else: ?>
+<?php foreach ($surv_personnel as $mat => $p): ?>
+  <div class="card mb-3" id="p<?= $mat ?>">
+    <div class="card-header d-flex align-items-center gap-2 py-2 flex-wrap" style="background:#f8faff">
+      <span class="badge" style="background:<?= $surv_fonction === 'SG' ? '#fee2e2;color:#991b1b' : '#e0e7ff;color:#3730a3' ?>"><?= $surv_titre ?></span>
+      <span class="fw-semibold" style="font-size:.9rem"><?= h($p['nom']) ?></span>
+      <?php if ($p['cours'] || $p['pp']): ?>
+      <span class="text-muted" style="font-size:.72rem">
+        <?= $p['cours'] ? 'Enseigne : ' . h(implode(', ', $p['cours'])) : '' ?>
+        <?= $p['pp'] ? ($p['cours'] ? ' · ' : '') . 'PP : ' . h(implode(', ', $p['pp'])) : '' ?>
+      </span>
+      <?php endif; ?>
+      <span class="ms-auto badge" style="font-size:.75rem;background:<?= $p['ids'] === null ? '#dcfce7;color:#166534' : '#eef2ff;color:#3730a3' ?>">
+        <?= $p['ids'] === null ? 'Tout l\'établissement' : count($p['classes_suivies']) . ' classe(s)' ?>
+      </span>
+    </div>
+    <div class="card-body py-2">
+      <?php if ($p['ids'] !== null): ?>
+      <div class="mb-2" style="font-size:.76rem">
+        <?= $p['regles'] ? h(implode(' · ', array_map('sec_perimetre_libelle', $p['regles']))) . ' — ' : '' ?>
+        <span class="text-muted"><?= $p['classes_suivies'] ? h(implode(', ', $p['classes_suivies'])) : 'aucune classe' ?></span>
+      </div>
+      <?php endif; ?>
+
+      <form method="post" class="surv-form">
+        <?= csrf_champ() ?>
+        <input type="hidden" name="action" value="perim_enregistrer">
+        <input type="hidden" name="matricule_ens" value="<?= $mat ?>">
+
+        <div class="surv-etape">
+          <div class="surv-etape-titre"><span class="num">1</span>Périmètre</div>
+          <div class="surv-types">
+            <?php foreach ($surv_types as $t => [$lib, $ico]): ?>
+              <label class="surv-type"><input type="radio" name="perim_type" value="<?= $t ?>" <?= $p['type'] === $t ? 'checked' : '' ?> <?= $dis ?>>
+                <i class="bi bi-<?= $ico ?>"></i><?= h($lib) ?></label>
+            <?php endforeach; ?>
+          </div>
+        </div>
+
+        <div class="surv-etape surv-etape-filtre">
+          <div class="surv-etape-titre"><span class="num">2</span>Filtrer</div>
+          <div class="d-flex gap-2 flex-wrap">
+            <?php foreach (['section' => 'Section', 'cycle' => 'Cycle', 'niveau' => 'Niveau'] as $f => $flib): if (count($surv_filtres[$f] ?? []) < 2) continue; ?>
+              <div class="surv-filtre" data-filtre="<?= $f ?>">
+                <label class="form-label mb-0" style="font-size:.7rem"><?= $flib ?></label>
+                <select class="form-select form-select-sm" style="min-width:170px;font-size:.78rem">
+                  <option value="">Tous / toutes</option>
+                  <?php foreach ($surv_filtres[$f] as $v => $l):
+                    $it = $f === 'niveau' ? ($surv_items['niveau'][$v] ?? null) : null; ?>
+                    <option value="<?= h((string) $v) ?>" <?= $it ? $attr($it) : '' ?>><?= h($l) ?></option>
+                  <?php endforeach; ?>
+                </select>
+              </div>
+            <?php endforeach; ?>
+          </div>
+        </div>
+
+        <div class="surv-etape surv-etape-choix">
+          <div class="surv-etape-titre d-flex align-items-center flex-wrap gap-2">
+            <span><span class="num">3</span><span class="surv-nom-type"></span></span>
+            <span class="badge bg-light text-dark border fw-normal surv-compte"></span>
+            <?php if ($surv_peut_modifier): ?>
+            <span class="ms-auto d-flex gap-1">
+              <button type="button" class="btn btn-sm btn-outline-primary surv-tout-cocher" style="font-size:.7rem">Tout cocher</button>
+              <button type="button" class="btn btn-sm btn-outline-secondary surv-decocher" style="font-size:.7rem">Tout décocher</button>
+            </span>
+            <?php endif; ?>
+          </div>
+          <div class="surv-items">
+            <?php foreach ($surv_items as $t => $items): $groupe = null; foreach ($items as $v => $it): ?>
+              <?php if ($t === 'classe' && $it['groupe'] !== $groupe): $groupe = $it['groupe']; ?>
+                <div class="surv-groupe" data-type="classe" data-groupe="<?= h($groupe) ?>"><i class="bi bi-layers"></i><?= h($groupe) ?></div>
+              <?php endif; ?>
+              <label class="surv-item" data-type="<?= $t ?>" data-groupe="<?= h($it['groupe']) ?>" <?= $attr($it) ?>>
+                <input type="checkbox" name="perim[<?= $t ?>][]" value="<?= h((string) $v) ?>" <?= isset($p['coche'][$t][(string) $v]) ? 'checked' : '' ?> <?= $dis ?>>
+                <?= h($it['lib']) ?>
+              </label>
+            <?php endforeach; endforeach; ?>
+          </div>
+          <div class="text-muted fst-italic surv-vide" style="font-size:.76rem;display:none">Aucun résultat.</div>
+        </div>
+
+        <?php if ($surv_peut_modifier): ?>
+        <div class="d-flex justify-content-end">
+          <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-check2 me-1"></i>Enregistrer le périmètre</button>
+        </div>
+        <?php endif; ?>
+      </form>
+    </div>
+  </div>
+<?php endforeach; ?>
+<script>
+(() => {
+  const FILTRES = <?= json_encode($surv_filtres_type) ?>;
+  const NOMS = <?= json_encode($surv_noms) ?>;
+  const dans = (el, cle, v) => v === '' || (el.dataset[cle] || '').split('|').includes(v);
+  document.querySelectorAll('.surv-form').forEach(f => {
+    const etFiltre = f.querySelector('.surv-etape-filtre'), etChoix = f.querySelector('.surv-etape-choix');
+    const filtres = {}; f.querySelectorAll('.surv-filtre').forEach(b => filtres[b.dataset.filtre] = b);
+    const val = k => filtres[k] ? filtres[k].querySelector('select').value : '';
+    const type = () => (f.querySelector('input[name=perim_type]:checked') || {}).value || '';
+    const maj = () => {
+      const t = type(), fs = FILTRES[t] || [];
+      etFiltre.style.display = fs.length ? '' : 'none';
+      etChoix.style.display = t && t !== 'tout' ? '' : 'none';
+      Object.entries(filtres).forEach(([k, b]) => { b.style.display = fs.includes(k) ? '' : 'none'; });
+      const sec = fs.includes('section') ? val('section') : '', cyc = fs.includes('cycle') ? val('cycle') : '', niv = fs.includes('niveau') ? val('niveau') : '';
+      if (filtres.niveau) filtres.niveau.querySelectorAll('option[value]:not([value=""])').forEach(o => {
+        o.hidden = !(dans(o, 'sec', sec) && dans(o, 'cyc', cyc));
+      });
+      let visibles = 0;
+      f.querySelectorAll('.surv-item').forEach(it => {
+        const ok = it.dataset.type === t && dans(it, 'sec', sec) && dans(it, 'cyc', cyc) && dans(it, 'niv', niv);
+        it.style.display = ok ? '' : 'none'; if (ok) visibles++;
+      });
+      f.querySelectorAll('.surv-groupe').forEach(g => {
+        g.style.display = t === 'classe' && [...f.querySelectorAll('.surv-item[data-type=classe]')]
+          .some(it => it.dataset.groupe === g.dataset.groupe && it.style.display !== 'none') ? '' : 'none';
+      });
+      f.querySelector('.surv-vide').style.display = t && t !== 'tout' && !visibles ? '' : 'none';
+      f.querySelector('.surv-nom-type').textContent = NOMS[t] || '';
+      const coches = [...f.querySelectorAll(`.surv-item[data-type="${t}"] input:checked`)];
+      const caches = coches.filter(c => c.closest('.surv-item').style.display === 'none').length;
+      f.querySelector('.surv-compte').textContent = coches.length + ' coché(s)' + (caches ? ` (${caches} masqué(s))` : '');
+    };
+    f.querySelectorAll('input[name=perim_type]').forEach(r => r.addEventListener('change', maj));
+    f.querySelectorAll('.surv-filtre select').forEach(s => s.addEventListener('change', () => {
+      if (s.closest('.surv-filtre').dataset.filtre !== 'niveau' && filtres.niveau) filtres.niveau.querySelector('select').value = '';
+      maj();
+    }));
+    f.querySelectorAll('.surv-item input').forEach(c => c.addEventListener('change', maj));
+    const tc = f.querySelector('.surv-tout-cocher'), dc = f.querySelector('.surv-decocher');
+    if (tc) tc.addEventListener('click', () => { f.querySelectorAll(`.surv-item[data-type="${type()}"]`).forEach(it => { if (it.style.display !== 'none') it.querySelector('input').checked = true; }); maj(); });
+    if (dc) dc.addEventListener('click', () => { f.querySelectorAll(`.surv-item[data-type="${type()}"] input`).forEach(c => c.checked = false); maj(); });
+    maj();
+  });
+})();
+</script>
+<?php endif; ?>
+
 <?php elseif ($onglet === 'traductions'): ?>
 <!-- ══════════════════════════════════════════════════
      ONGLET Traductions — intitulés anglais manquants
@@ -2753,7 +3042,7 @@ document.addEventListener('input', function(e) {
             <td class="small"><?= h($c['matiere']) ?></td>
             <td class="small text-muted"><?= h($c['trimestre'] ?? '') ?></td>
             <td class="small"><?= h($c['libelle']) ?></td>
-            <td><input type="text" name="comp_en[<?= (int) $c['id'] ?>]" class="form-control form-control-sm" maxlength="150"></td>
+            <td><input type="text" name="comp_en[<?= (int) $c['id'] ?>]" class="form-control form-control-sm" maxlength="600"></td>
           </tr>
           <?php endforeach; ?>
         </tbody>

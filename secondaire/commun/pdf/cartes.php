@@ -6,7 +6,7 @@ require_once __DIR__ . '/../../../noyau/fonctions.php';
 require_once __DIR__ . '/verif_carte_lib.php';
 
 $id_format = (int)($_GET['format'] ?? 1);
-$id_modele = max(1, min(6, (int)($_GET['modele'] ?? 1)));   // 6 = modèle du concepteur
+$id_modele = max(1, min(7, (int)($_GET['modele'] ?? 1)));   // 6 = modèle du concepteur, 7 = lycée bilingue illustré (recto-verso)
 $id_annee  = (int)($_GET['annee']  ?? 0);
 $id_classe = (int)($_GET['classe'] ?? 0);
 $id_eleve  = (int)($_GET['eleve']  ?? 0);
@@ -30,6 +30,7 @@ if (!$acces_public) {
 require_once __DIR__ . '/fpdf.php';
 require_once __DIR__ . '/header_pdf.php'; // pour pdf_u() (encodage UTF-8 -> Windows-1252 attendu par FPDF)
 require_once __DIR__ . '/qrcode.php';
+require_once __DIR__ . '/carte_modele7.php';   // modèle 7 (recto + verso dédiés)
 // Sens de retournement physique de la pile de feuilles pour l'impression du
 // verso : 'long' = retournement bord long (gauche/droite, comme un livre) →
 // on inverse les colonnes ; 'short' = bord court (haut/bas, comme un bloc-
@@ -121,7 +122,8 @@ foreach ($lots as $lot) {
             $x = $marge + $col * ($cW + $ecart);
             $y = $marge + $lig * ($cH + $ecart);
             bulletin_fixer_langue((int) ($el['id_classe_insc'] ?? 0));
-            dessiner_carte_verso($pdf, $el, $etab, $tuteurs_idx[$el['id']] ?? null, $x, $y, $cW, $cH);
+            if ($id_modele === 7) dessiner_carte_7_verso($pdf, $el, $etab, $annee, $x, $y, $cW, $cH);   // face institutionnelle du modèle
+            else dessiner_carte_verso($pdf, $el, $etab, $tuteurs_idx[$el['id']] ?? null, $x, $y, $cW, $cH);
         }
     }
 }
@@ -323,7 +325,6 @@ function carte_qr_incruster_photo($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int) (($pw - $cote) / 2); $sy = (int) (($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
-    imagedestroy($photo);
 }
 
 function carte_qr_tmp(array $el, array $annee): string {
@@ -335,7 +336,6 @@ function carte_qr_tmp(array $el, array $annee): string {
     $qr_img = $qr_gen->render_image();
     carte_qr_incruster_photo($qr_img, carte_photo_path($el));
     imagepng($qr_img, $qr_tmp);
-    imagedestroy($qr_img);
     return $qr_tmp;
 }
 
@@ -398,7 +398,6 @@ function carte_flag_triangle_tmp(int $w_px = 200, int $h_px = 200): string {
 
     $tmp = tempnam(sys_get_temp_dir(), 'abzflag_') . '.png';
     imagepng($img, $tmp);
-    imagedestroy($img);
     return $tmp;
 }
 

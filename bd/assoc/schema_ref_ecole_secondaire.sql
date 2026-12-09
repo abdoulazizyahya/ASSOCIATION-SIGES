@@ -140,8 +140,8 @@ CREATE TABLE `competence` (
   `id_matiere` int unsigned NOT NULL,
   `code_niveau` varchar(25) NOT NULL,
   `id_trim` int unsigned NOT NULL,
-  `libelle` varchar(150) NOT NULL,
-  `libelle_en` varchar(150) DEFAULT NULL,
+  `libelle` varchar(600) NOT NULL,
+  `libelle_en` varchar(600) DEFAULT NULL,
   `ordre` int unsigned NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   KEY `idx_competence_lookup` (`id_matiere`,`code_niveau`,`id_trim`),
@@ -995,6 +995,18 @@ CREATE TABLE `serie` (
   PRIMARY KEY (`id`)
 ) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
+DROP TABLE IF EXISTS `surveillance_perimetre`;
+CREATE TABLE `surveillance_perimetre` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `matricule_ens` int NOT NULL,
+  `fonction` enum('SG','CENSEUR') NOT NULL,
+  `portee` enum('tout','section','cycle','niveau','serie','filiere','classe') NOT NULL,
+  `valeur` varchar(50) NOT NULL DEFAULT '',
+  `val_annee` varchar(10) NOT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_perimetre` (`matricule_ens`, `fonction`, `portee`, `valeur`, `val_annee`),
+  KEY `idx_perimetre_annee` (`val_annee`, `fonction`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 DROP TABLE IF EXISTS `sg`;
 /*!40101 SET @saved_cs_client     = @@character_set_client */;
 /*!50503 SET character_set_client = utf8mb4 */;

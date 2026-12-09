@@ -170,7 +170,7 @@ if ($id_classe && $periode_choisie) {
             $abs_just[(int)$row['id_eleve']][(int)$row['id_matiere']][(int)$row['id_seq']] = 1;
         }
 
-        $disciplines = db_all("SELECT id_mat, coef FROM discipline WHERE IDClasses=?", [$id_classe]);
+        $disciplines = db_all("SELECT d.id_mat, d.coef FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1 WHERE d.IDClasses=?", [$id_classe]);
 
         // Identique à note_eff_bull()/note_eff_c() utilisées dans pdf.php et pdf_classe.php :
         // note existante > absence justifiée (exclue) > absent majoritaire (0) > pas encore noté (null)

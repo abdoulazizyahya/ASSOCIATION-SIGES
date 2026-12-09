@@ -11,7 +11,6 @@ require_once __DIR__ . '/../../../../noyau/fonctions.php';
 exiger_connexion();
 
 $role = role_connecte();
-$full_access = in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR']) || $role === 'MEMBRE_ASSOCIATION';
 $annee_act   = get_annee_active();
 $id_annee    = (int)($annee_act['id'] ?? 0);
 $val_annee   = $annee_act['libelle'] ?? '';
@@ -25,15 +24,7 @@ $dl        = ($_GET['dl'] ?? '0') === '1';
 if (!$id_classe) die('Classe manquante.');
 
 // ── Contrôle d'accès (même politique que index.php / Discipline) ──────
-$autorise = false;
-if ($full_access) { $autorise = true; }
-elseif ($role === 'SG') {
-    $mat_ens = get_matricule_ens_connecte();
-    $autorise = (bool)db_val("SELECT 1 FROM sg WHERE matricule_ens=? AND IDClasses=? AND val_annee=?", [$mat_ens, $id_classe, $val_annee]);
-} elseif ($role === 'ENSEIGNANT') {
-    $mat_ens = get_matricule_ens_connecte();
-    $autorise = (bool)db_val("SELECT 1 FROM enseignat_principal WHERE matricule_ens=? AND IDClasses=? AND val_annee=?", [$mat_ens, $id_classe, $val_annee]);
-}
+$autorise = in_array($id_classe, array_map('intval', array_column(sec_classes_vie_scolaire(), 'id')), true);
 if (!$autorise) die('Accès refusé.');
 
 $classe_info = db_one(

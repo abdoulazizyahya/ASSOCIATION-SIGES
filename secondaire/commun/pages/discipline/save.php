@@ -10,28 +10,13 @@ $user = utilisateur_connecte();
 // PROVISEUR/FONDATEUR ajoutés le 18/09/2026 — même accès que index.php
 // (voir commentaire là-bas : oubli constaté, le chef d'établissement ne
 // pouvait ni voir ni enregistrer de discipline pour sa propre école).
-$full_access = in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR']);
+// Même accès que index.php ; le membre d'association n'enregistre pas.
 $annee_act   = get_annee_active();
 $id_annee    = (int)($annee_act['id'] ?? 0);
 $val_annee   = $annee_act['libelle'] ?? '';
 
-$classes_access = [];
-if ($full_access) {
-    $classes_access = db_all("SELECT id FROM classe WHERE archivee=0");
-} elseif ($role === 'SG') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT IDClasses AS id FROM sg WHERE matricule_ens=? AND val_annee=?",
-        [$mat_ens, $val_annee]
-    );
-} elseif ($role === 'ENSEIGNANT') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT IDClasses AS id FROM enseignat_principal WHERE matricule_ens=? AND val_annee=?",
-        [$mat_ens, $val_annee]
-    );
-}
-$ids_classes_ok = array_column($classes_access, 'id');
+$classes_access = $role === 'MEMBRE_ASSOCIATION' ? [] : sec_classes_vie_scolaire();
+$ids_classes_ok = array_map('intval', array_column($classes_access, 'id'));
 
 if (empty($ids_classes_ok)) {
     flash_set('erreur', 'Accès non autorisé.');
@@ -81,6 +66,13 @@ if ($type === 'absences') {
     foreach ($matricules_ok as $mat) {
         $hj  = max(0, (int)($jus[$mat] ?? 0));
         $hnj = max(0, (int)($nj[$mat]  ?? 0));
+        // 0 = suppression de la saisie
+        if ($hj === 0 && $hnj === 0) {
+            db_exec("DELETE FROM absence WHERE mat_elv=? AND id_trim=? AND IDClasses=? AND val_annee=?",
+                    [$mat, $id_trim, $id_classe, $val_annee]);
+            $n++;
+            continue;
+        }
         db_exec(
             "INSERT INTO absence (mat_elv, id_trim, IDClasses, nbre_heure_non_jus, nbre_heure_jus, val_annee)
              VALUES (?, ?, ?, ?, ?, ?)
@@ -93,6 +85,12 @@ if ($type === 'absences') {
     $ret = $_POST['retards'] ?? [];
     foreach ($matricules_ok as $mat) {
         $r = max(0, (int)($ret[$mat] ?? 0));
+        if ($r === 0) {
+            db_exec("DELETE FROM retard WHERE mat_elv=? AND id_trim=? AND IDClasses=? AND val_annee=?",
+                    [$mat, $id_trim, $id_classe, $val_annee]);
+            $n++;
+            continue;
+        }
         db_exec(
             "INSERT INTO retard (mat_elv, id_trim, IDClasses, nbre_retards, val_annee)
              VALUES (?, ?, ?, ?, ?)

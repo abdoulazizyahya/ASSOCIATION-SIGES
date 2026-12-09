@@ -20,43 +20,17 @@ $role = role_connecte();
 
 // ── Accès : ADMIN/CENSEUR/PROVISEUR (toutes classes), SG (sa classe),
 //    ENSEIGNANT principal (sa classe) — même politique que le module Discipline. ──
-$full_access = in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR']) || $role === 'MEMBRE_ASSOCIATION';
+//    SG / CENSEUR : leur périmètre.
 $annee_act   = get_annee_active();
 $id_annee    = (int)($annee_act['id'] ?? 0);
 $val_annee   = $annee_act['libelle'] ?? '';
 
-$classes_access = [];
-if ($full_access) {
-    $classes_access = db_all(
-        "SELECT c.*, n.libelle_niv AS niveau_lib, s.libelle AS serie_lib
-         FROM classe c LEFT JOIN niveau n ON n.code_niveau=c.code_niveau LEFT JOIN serie s ON s.id=c.id_serie
-         WHERE c.archivee=0 ORDER BY c.ordre, c.designation"
-    );
-} elseif ($role === 'SG') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.*, n.libelle_niv AS niveau_lib, s.libelle AS serie_lib FROM sg
-         JOIN classe c ON c.id = sg.IDClasses
-         LEFT JOIN niveau n ON n.code_niveau=c.code_niveau LEFT JOIN serie s ON s.id=c.id_serie
-         WHERE sg.matricule_ens=? AND sg.val_annee=? AND c.archivee=0
-         ORDER BY c.ordre, c.designation",
-        [$mat_ens, $val_annee]
-    );
-} elseif ($role === 'ENSEIGNANT') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.*, n.libelle_niv AS niveau_lib, s.libelle AS serie_lib FROM enseignat_principal ep
-         JOIN classe c ON c.id = ep.IDClasses
-         LEFT JOIN niveau n ON n.code_niveau=c.code_niveau LEFT JOIN serie s ON s.id=c.id_serie
-         WHERE ep.matricule_ens=? AND ep.val_annee=? AND c.archivee=0",
-        [$mat_ens, $val_annee]
-    );
-}
+$classes_access = sec_classes_vie_scolaire();
 if (empty($classes_access)) {
-    flash_set('erreur', 'Accès non autorisé au Conseil de Classe.');
+    flash_set('erreur', 'Accès non autorisé au Conseil de Classe : aucune classe dans votre périmètre.');
     rediriger('noyau/dashboard.php');
 }
-$ids_classes_ok = array_column($classes_access, 'id');
+$ids_classes_ok = array_map('intval', array_column($classes_access, 'id'));
 $toutes_classes = db_all("SELECT * FROM classe WHERE archivee=0 ORDER BY ordre, designation");
 
 $trimestres = db_all("SELECT * FROM trimestre WHERE id_annee=? ORDER BY ordre", [$id_annee]);

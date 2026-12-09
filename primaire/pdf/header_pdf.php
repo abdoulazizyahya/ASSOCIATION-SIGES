@@ -138,7 +138,6 @@ function pdf_filigrane_chemin(array $etab): ?string {
         }
     }
     imagepng($dst, $dest_path);
-    imagedestroy($src); imagedestroy($dst);
     return $dest_path;
 }
 
@@ -363,8 +362,7 @@ function pdf_texte_arabe(FPDF $pdf, string $texte, float $x, float $y, float $w,
         imagefill($img, 0, 0, imagecolorallocatealpha($img, 255, 255, 255, 127));
         imagealphablending($img, true);
         imagettftext($img, $px, 0, 4 - $b[0], 3 - $haut_l, imagecolorallocate($img, 0, 0, 0), $ttf, $visuel);
-        if (!@imagepng($img, $png)) { imagedestroy($img); return false; }
-        imagedestroy($img);
+        if (!@imagepng($img, $png)) { return false; }
     }
     [$lpx, $hpx] = getimagesize($png);
     // 96 px rendus = corps de la police : hauteur de l'image en mm pour $taille points, sans déborder de la boîte
@@ -426,7 +424,6 @@ function pdf_fond_degrade_chemin(array $couleurs, float $w, float $h): ?string {
         }
     }
     imagepng($img, $chemin, 6, PNG_FILTER_NONE);
-    imagedestroy($img);
     return $chemin;
 }
 

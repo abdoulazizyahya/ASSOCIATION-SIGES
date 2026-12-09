@@ -320,7 +320,6 @@ $qr_tmp = tempnam(sys_get_temp_dir(), 'abzqrps_') . '.png';
 $qr_gen = new QRCode($verif_url, ['s' => 'qr-h']);
 $qr_img = $qr_gen->render_image();
 imagepng($qr_img, $qr_tmp);
-imagedestroy($qr_img);
 $pdf->Image($qr_tmp, $qr_x, $qr_y, $qr_size, $qr_size, 'PNG');
 unlink($qr_tmp);
 $pdf->SetFont('Arial', 'I', 6);

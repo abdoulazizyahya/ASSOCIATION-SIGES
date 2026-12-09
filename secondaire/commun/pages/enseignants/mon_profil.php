@@ -124,7 +124,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('form') === 'signature') {
     $ext    = strtolower(pathinfo($_FILES['signature']['name'], PATHINFO_EXTENSION));
     $fi     = finfo_open(FILEINFO_MIME_TYPE);
     $mime   = finfo_file($fi, $_FILES['signature']['tmp_name']);
-    finfo_close($fi);
     if (!isset($ext_ok[$ext]) || $ext_ok[$ext] !== $mime) {
         flash_set('erreur', 'Fichier invalide — JPG ou PNG uniquement.');
         rediriger($url_ici);

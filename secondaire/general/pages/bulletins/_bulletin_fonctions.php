@@ -3,6 +3,17 @@
 // pour que le rendu d'un élève (_bulletin_corps.php) puisse être répété pour
 // toute une classe sans les redéclarer (30/10/2026).
 
+// Intitulé de compétence limité à 150 caractères sur le bulletin (« ... » s'il est coupé) :
+// les textes longs des modèles (jusqu'à 600) ne changent pas la hauteur des lignes.
+function comp_court(string $s, int $max = 150): string {
+    $s = trim(preg_replace('/\s+/u', ' ', $s));
+    if (mb_strlen($s) <= $max) return $s;
+    $s = mb_substr($s, 0, $max - 3);
+    $p = mb_strrpos($s, ' ');
+    if ($p !== false && $p > $max - 30) $s = mb_substr($s, 0, $p);   // coupe sur un mot
+    return rtrim($s, " ,;:.-") . '...';
+}
+
 function note_eff_comp(int $eid, int $id_comp, array $ni, array $nc, int $nb_ins): ?float {
     if (isset($ni[$eid][$id_comp])) return $ni[$eid][$id_comp];
     $cnt = $nc[$id_comp] ?? 0;

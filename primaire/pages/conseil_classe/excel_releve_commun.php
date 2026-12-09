@@ -71,7 +71,6 @@ function generer_filigrane_excel(string $logo_path, string $dest_path): bool {
     imagecopy($canvas, $resized, $dx, $dy, 0, 0, $target_w, $target_h);
 
     imagepng($canvas, $dest_path);
-    imagedestroy($src); imagedestroy($resized); imagedestroy($canvas);
     return true;
 }
 

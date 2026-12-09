@@ -12,38 +12,20 @@ $user = utilisateur_connecte();
 //    classe d'affectation), ENSEIGNANT principal (sa classe). Aucun autre
 //    rôle. PROVISEUR/FONDATEUR ajoutés le 18/09/2026 (oubli constaté : le
 //    chef d'établissement ne voyait pas la discipline de sa propre école). ──
-$full_access = in_array($role, ['ADMIN', 'CENSEUR', 'PROVISEUR', 'FONDATEUR']) || $role === 'MEMBRE_ASSOCIATION';
+//    SG / CENSEUR : leur périmètre (toutes les classes s'il n'est pas défini).
 $annee_act   = get_annee_active();
 $id_annee    = (int)($annee_act['id'] ?? 0);
 $val_annee   = $annee_act['libelle'] ?? '';
 
-$classes_access = [];
-if ($full_access) {
-    $classes_access = db_all("SELECT * FROM classe WHERE archivee=0 ORDER BY ordre, designation");
-} elseif ($role === 'SG') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.* FROM sg
-         JOIN classe c ON c.id = sg.IDClasses
-         WHERE sg.matricule_ens=? AND sg.val_annee=? AND c.archivee=0
-         ORDER BY c.ordre, c.designation",
-        [$mat_ens, $val_annee]
-    );
-} elseif ($role === 'ENSEIGNANT') {
-    $mat_ens = get_matricule_ens_connecte();
-    $classes_access = db_all(
-        "SELECT c.* FROM enseignat_principal ep
-         JOIN classe c ON c.id = ep.IDClasses
-         WHERE ep.matricule_ens=? AND ep.val_annee=? AND c.archivee=0",
-        [$mat_ens, $val_annee]
-    );
-}
+$classes_access = sec_classes_vie_scolaire();
 
 if (empty($classes_access)) {
-    flash_set('erreur', 'Accès non autorisé au module Discipline.');
+    flash_set('erreur', $role === 'ENSEIGNANT'
+        ? 'Le module Discipline est réservé au professeur principal d\'une classe.'
+        : 'Accès non autorisé au module Discipline : aucune classe dans votre périmètre.');
     rediriger('noyau/dashboard.php');
 }
-$ids_classes_ok = array_column($classes_access, 'id');
+$ids_classes_ok = array_map('intval', array_column($classes_access, 'id'));
 
 // ── Trimestre actif (dérivé de la séquence active) ─────────────────
 $trim_actif = db_one(
@@ -75,7 +57,7 @@ $csrf = $_SESSION['csrf_discipline'];
 $eleves = [];
 if ($id_classe && $id_trim) {
     $eleves = db_all(
-        "SELECT e.id, e.matricule, e.nom, e.prenom, s.libelle AS serie
+        "SELECT e.id, e.matricule, e.niu, e.nom, e.prenom, e.date_naiss, e.lieu_naiss, s.libelle AS serie
          FROM eleve e
          JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=?
          LEFT JOIN serie s ON s.id=i.id_serie
@@ -115,6 +97,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 .tbl-disc th { background:#1a3c6b; color:#fff; font-size:.78rem; padding:8px 10px; }
 .tbl-disc td { font-size:.85rem; padding:6px 10px; vertical-align:middle; }
 .tbl-disc input[type=number] { width:80px; }
+.tbl-disc .col-id { font-size:.78rem; white-space:nowrap; }
 </style>
 
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
@@ -213,11 +196,14 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       </button>
     </div>
     <div class="table-responsive">
-      <table class="table tbl-disc table-hover mb-0">
+      <table class="table tbl-disc table-hover mb-0" id="tbl-disc">
         <thead>
           <tr>
             <th>N°</th>
-            <th>Nom et Prénom</th>
+            <th>NIU</th>
+            <th>Noms et prénoms</th>
+            <th>Date de naissance</th>
+            <th>Lieu de naissance</th>
             <?php if ($onglet === 'absences'): ?>
               <th>Heures justifiées</th>
               <th>Heures non justifiées</th>
@@ -230,11 +216,14 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         </thead>
         <tbody>
           <?php foreach ($eleves as $i => $el): ?>
-          <?= sec_ligne_serie($eleves, $i, $onglet === 'absences' ? 4 : 3) ?>
+          <?= sec_ligne_serie($eleves, $i, $onglet === 'absences' ? 7 : 6) ?>
           <?php $d = $data_idx[$el['matricule']] ?? []; ?>
           <tr>
             <td class="text-muted"><?= $i + 1 ?></td>
+            <td class="col-id"><?= niu_eleve($el) !== '' ? h(niu_eleve($el)) : '<span class="text-muted">—</span>' ?></td>
             <td class="fw-semibold"><?= h(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')) ?></td>
+            <td class="col-id"><?= date_fr($el['date_naiss'] ?? null) ?></td>
+            <td class="col-id"><?= ($el['lieu_naiss'] ?? '') !== '' ? h($el['lieu_naiss']) : '<span class="text-muted">—</span>' ?></td>
             <?php if ($onglet === 'absences'): ?>
               <td><input type="number" min="0" class="form-control form-control-sm" name="jus[<?= h($el['matricule']) ?>]" value="<?= (int)($d['nbre_heure_jus'] ?? 0) ?>"></td>
               <td><input type="number" min="0" class="form-control form-control-sm" name="nj[<?= h($el['matricule']) ?>]" value="<?= (int)($d['nbre_heure_non_jus'] ?? 0) ?>"></td>
@@ -250,6 +239,33 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
     </div>
   </div>
 </form>
+<script>
+// Flèches : haut / bas d'un élève à l'autre, gauche / droite d'une colonne à l'autre.
+(() => {
+  const lignes = [...document.querySelectorAll('#tbl-disc tbody tr')]
+    .map(tr => [...tr.querySelectorAll('input[type=number]')]).filter(l => l.length);
+  const pos = new Map();
+  lignes.forEach((l, i) => l.forEach((inp, j) => pos.set(inp, [i, j])));
+  const aller = (i, j) => {
+    if (i < 0 || i >= lignes.length) return;
+    const l = lignes[i], inp = l[Math.max(0, Math.min(j, l.length - 1))];
+    inp.focus(); inp.select();
+  };
+  pos.forEach(([i, j], inp) => {
+    inp.addEventListener('focus', () => inp.select());
+    inp.addEventListener('keydown', e => {
+      const d = { ArrowUp: [-1, 0], ArrowDown: [1, 0], ArrowLeft: [0, -1], ArrowRight: [0, 1] }[e.key];
+      if (!d) return;
+      e.preventDefault();   // pas de +1 / -1 sur la valeur
+      if (d[1] && (j + d[1] < 0 || j + d[1] >= lignes[i].length)) {
+        aller(i + d[1], d[1] > 0 ? 0 : lignes[i + d[1]]?.length - 1);   // bout de ligne : élève suivant / précédent
+      } else {
+        aller(i + d[0], j + d[1]);
+      }
+    });
+  });
+})();
+</script>
 
 <?php endif; ?>
 <?php endif; ?>

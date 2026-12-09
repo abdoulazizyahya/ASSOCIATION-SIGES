@@ -19,7 +19,7 @@ function photos_est_secondaire(): bool {
 // Mêmes rôles que la modification d'une fiche élève (save.php de chaque type).
 function photos_roles(): array {
     return photos_est_secondaire()
-        ? ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR', 'SG', 'SECRETAIRE']
+        ? ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR', 'SECRETAIRE']
         : ['DIRECTEUR', 'SECRETAIRE', 'COMPTABLE'];
 }
 

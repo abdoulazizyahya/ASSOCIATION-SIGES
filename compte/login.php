@@ -193,7 +193,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             // disponible sur les autres pages tant que ce n'est pas fait
             // (noyau/layout/header.php + compte/questions_securite_reporter.php).
             // Compte propriétaire : jamais d'étape imposée après la connexion.
-            $dest = (empty($_SESSION['user']['compte_systeme']) && function_exists('utilisateur_a_questions') && !utilisateur_a_questions($u_id))
+            // Mot de passe encore par défaut (= identifiant) : changement obligatoire
+            // avant tout (07/12/2026), sauf comptes propriétaires et système.
+            $_SESSION['mdp_a_changer'] = !$est_proprio && mdp_doit_changer($login, $u_pwd_hash, !empty($_SESSION['user']['compte_systeme']));
+            if ($_SESSION['mdp_a_changer']) {
+                unset($_SESSION['retour_apres_login']);
+                if ($choix_ecole && !empty($ec['code'])) setcookie('siges_app_ecole', $ec['code'], time() + 5 * 365 * 86400, APP_URL . '/', '', false, true);
+                header('Location: ' . APP_URL . '/compte/changer_mot_de_passe.php'); exit;
+            }
+            $dest = (empty($_SESSION['user']['compte_systeme']) && function_exists('utilisateur_a_questions') && !utilisateur_a_questions($u_id)
+                     && !(function_exists('questions_securite_reportees') && questions_securite_reportees()))
                 ? '/compte/configurer_securite.php'
                 : '/noyau/dashboard.php';
             // Retour vers la page demandée avant connexion — posé uniquement

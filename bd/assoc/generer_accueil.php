@@ -104,8 +104,6 @@ if (!function_exists('regenerer_portail_accueil')) {
         if ($png) { imagepng($dst, null, 8); $mime = 'image/png'; }
         else      { imagejpeg($dst, null, 82); $mime = 'image/jpeg'; }
         $bin = ob_get_clean();
-        imagedestroy($src);
-        imagedestroy($dst);
         return 'data:' . $mime . ';base64,' . base64_encode($bin);
     }
 }

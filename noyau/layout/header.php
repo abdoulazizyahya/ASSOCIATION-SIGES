@@ -109,13 +109,11 @@ $licence_bloque_ecriture = $licence_expiree && !$licence_sur_sa_page
 
 // Bandeau « questions de sécurité » — facultatif (demande explicite du
 // 24/09/2026, primaire ET secondaire) : proposé tant que le compte ne les a
-// pas configurées, jamais bloquant. « Plus tard » le masque définitivement sur
-// ce navigateur pour ce compte (01/12/2026, avant : pour la session seulement) ;
-// configuration possible à tout moment depuis Mon compte.
+// pas configurées, jamais bloquant. « Plus tard » le masque 3 semaines.
 // Jamais pour une visite association (pas de compte local) ni sur la page
 // elle-même / la page de connexion.
 $questions_a_proposer = !$visite_asso && !empty($_SESSION['user_id'])
-    && !(function_exists('questions_securite_reportees') ? questions_securite_reportees() : !empty($_SESSION['questions_securite_reportees']))   // « Plus tard » : définitif sur ce navigateur (01/12/2026)
+    && !(function_exists('questions_securite_reportees') ? questions_securite_reportees() : !empty($_SESSION['questions_securite_reportees']))
     && function_exists('utilisateur_a_questions')
     && !utilisateur_a_questions((int) $_SESSION['user_id'])
     && !str_ends_with(page_courante_relative(), 'compte/configurer_securite.php');
@@ -462,6 +460,22 @@ function lien_actif(string $url): string {
     </div>
     <?php endif; ?>
 
+    <?php if (!empty($_SESSION['mdp_a_changer']) && !$visite_asso && !str_ends_with(page_courante_relative(), 'compte/changer_mot_de_passe.php')): ?>
+    <!-- Bandeau « mot de passe par défaut » (07/12/2026) — non bloquant, non
+         fermable : reste affiché tant que le mot de passe n'est pas changé. -->
+    <div class="d-flex flex-wrap align-items-center gap-2 px-3 py-1"
+         style="background:#fff7ed;border-bottom:1px solid #fdba74;color:#9a3412;font-size:.8rem">
+      <span>
+        <i class="bi bi-shield-exclamation me-1"></i>
+        <strong>Mot de passe par défaut</strong>
+        — votre mot de passe est encore votre identifiant. Choisissez le vôtre pour protéger votre compte.
+      </span>
+      <a href="<?= APP_URL ?>/compte/changer_mot_de_passe.php" class="ms-auto btn btn-sm btn-warning py-0 px-2" style="font-size:.78rem">
+        <i class="bi bi-key me-1"></i>Changer maintenant
+      </a>
+    </div>
+    <?php endif; ?>
+
     <?php if ($questions_a_proposer): ?>
     <!-- Bandeau « questions de sécurité » — facultatif, fermable (« Plus
          tard »), indépendant des bandeaux ci-dessus. -->
@@ -477,7 +491,7 @@ function lien_actif(string $url): string {
       </a>
       <a href="<?= APP_URL ?>/compte/questions_securite_reporter.php?retour=<?= urlencode(page_courante_relative()) ?>"
          class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size:.78rem"
-         title="Ne plus afficher ce rappel. Vous pourrez configurer vos questions à tout moment depuis Mon compte.">
+         title="Me le rappeler dans 3 semaines. Vous pourrez configurer vos questions à tout moment depuis Mon compte.">
 
         Plus tard
       </a>
