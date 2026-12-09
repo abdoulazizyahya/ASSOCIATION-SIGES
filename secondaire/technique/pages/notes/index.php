@@ -101,7 +101,7 @@ if ($onglet === 'classe') {
             $mats_c = db_all(
                 "SELECT m.id, m.libelle, m.code, d.coef
                  FROM discipline d
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses
                                     AND disp.matricule_ens=? AND disp.val_annee=?
                  WHERE d.IDClasses=?
@@ -111,7 +111,7 @@ if ($onglet === 'classe') {
         } else {
             $mats_c = db_all(
                 "SELECT m.id, m.libelle, m.code, d.coef
-                 FROM discipline d JOIN matiere m ON m.id=d.id_mat
+                 FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle",
                 [$id_cl_c]
             );
@@ -202,7 +202,7 @@ if ($onglet === 'eleve') {
                 "SELECT m.id, m.libelle, m.code, d.coef,
                         n.valeur AS note, n.id AS id_note
                  FROM discipline d
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses
                                     AND disp.matricule_ens=? AND disp.val_annee=?
                  LEFT JOIN note n ON n.id_matiere=m.id AND n.id_eleve=? AND n.id_seq=?
@@ -215,7 +215,7 @@ if ($onglet === 'eleve') {
                 "SELECT m.id, m.libelle, m.code, d.coef,
                         n.valeur AS note, n.id AS id_note
                  FROM discipline d
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  LEFT JOIN note n ON n.id_matiere=m.id AND n.id_eleve=? AND n.id_seq=?
                  WHERE d.IDClasses=?
                  ORDER BY d.ordre+0, m.libelle",
@@ -284,7 +284,7 @@ if ($onglet === 'copie' && ($is_admin || $is_ens)) {
             // Enseignant : uniquement ses matières dans cette classe
             $mats_cop = db_all(
                 "SELECT m.id, m.libelle FROM discipline d
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses
                                     AND disp.matricule_ens=? AND disp.val_annee=?
                  WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle",
@@ -292,7 +292,7 @@ if ($onglet === 'copie' && ($is_admin || $is_ens)) {
             );
         } else {
             $mats_cop = db_all(
-                "SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat
+                "SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl_cop]
             );
         }
@@ -390,7 +390,7 @@ if ($onglet === 'non_saisis' && $seq_active) {
                      WHERE nn.id_matiere=d.id_mat AND nn.id_seq=?) AS nb_saisis
              FROM discipline d
              JOIN classe c ON c.id=d.IDClasses AND c.archivee=0
-             JOIN matiere m ON m.id=d.id_mat
+             JOIN matiere m ON m.id=d.id_mat AND m.actif=1
              LEFT JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses AND disp.val_annee=?
              LEFT JOIN enseignant e ON e.matricule_ens=disp.matricule_ens
              WHERE 1=1 $where_cl_a
@@ -412,7 +412,7 @@ if ($onglet === 'non_saisis' && $seq_active) {
                          WHERE nn.id_matiere=d.id_mat AND nn.id_seq=?) AS nb_saisis
                  FROM discipline d
                  JOIN classe c ON c.id=d.IDClasses AND c.archivee=0
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  LEFT JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses AND disp.val_annee=?
                  LEFT JOIN enseignant e ON e.matricule_ens=disp.matricule_ens
                  WHERE d.IDClasses=?
@@ -432,7 +432,7 @@ if ($onglet === 'non_saisis' && $seq_active) {
                          WHERE nn.id_matiere=d.id_mat AND nn.id_seq=?) AS nb_saisis
                  FROM discipline d
                  JOIN classe c ON c.id=d.IDClasses AND c.archivee=0
-                 JOIN matiere m ON m.id=d.id_mat
+                 JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                  JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses
                                     AND disp.matricule_ens=? AND disp.val_annee=?
                  LEFT JOIN enseignant e ON e.matricule_ens=disp.matricule_ens
@@ -460,8 +460,8 @@ $matieres_rv = [];
 if ($onglet === 'releve_vierge' && $id_cl_rv) {
     // Matières de la classe ; l'enseignant ne voit que celles qu'il enseigne.
     $matieres_rv = $is_admin
-        ? db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl_rv])
-        : db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat
+        ? db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1 WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl_rv])
+        : db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                   JOIN dispenser p ON p.IDClasses=d.IDClasses AND p.id_mat=d.id_mat AND p.val_annee=? AND p.matricule_ens=?
                   WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$val_annee, (int) $mat_ens, $id_cl_rv]);
     if ($id_mat_rv && !in_array($id_mat_rv, array_map('intval', array_column($matieres_rv, 'id')), true)) $id_mat_rv = 0;

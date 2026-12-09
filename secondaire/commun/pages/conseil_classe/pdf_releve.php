@@ -62,7 +62,7 @@ if ($id_seq && !$id_trim) {
 }
 $trim = db_one("SELECT * FROM trimestre WHERE id=?", [$id_trim]);
 if (!$trim) die('Trimestre introuvable.');
-$titre_periode = bt('TRIMESTRE : ', 'TERM: ') . strtoupper($trim['libelle']);
+$titre_periode = trimestre_titre($trim);   // « 1er TRIMESTRE », pas « TRIMESTRE : TRIMESTRE 1 »
 
 $etab = get_etablissement();
 
@@ -239,53 +239,47 @@ $pdf->Cell($uw / 2, 5, u(bt('CLASSE : ', 'CLASS: ') . $classe['designation']), 0
 $pdf->Cell($uw / 2, 5, u(bt('ANNEE SCOLAIRE : ', 'SCHOOL YEAR: ') . $val_annee), 0, 1, 'R');
 $pdf->Ln(1);
 
-// ── Colonnes : fixes + une par matière (largeur restante répartie) ─────
-$w_no = 8; $w_mat_id = 20; $w_nom = 45; $w_moy = 11; $w_rang = 13; $w_obs = 26;
-$fixe = $w_no + $w_mat_id + $w_nom + $w_moy + $w_rang + $w_obs;
-$w_sub = $nb_mat > 0 ? max(8, ($uw - $fixe) / $nb_mat) : 0;
-// Si le nombre de matières est trop grand pour la largeur mini de 8mm,
-// l'excédent déborde légèrement plutôt que d'écraser les colonnes fixes
-// (mêmes déjà réduites au minimum lisible) — cas rare, classes à >21 matières.
+// ── Colonnes : fixes + une par matière (toujours dans la page, voir
+// _releve_lib.php) ────────────────────────────────────────────────────
+require_once __DIR__ . '/_releve_lib.php';
+$lg = releve_largeurs($nb_mat, $uw);
+$w_no = $lg['no']; $w_mat_id = $lg['mat_id']; $w_nom = $lg['nom']; $w_moy = $lg['moy'];
+$w_rang = $lg['rang']; $w_obs = $lg['obs']; $w_sub = $lg['sub']; $f_note = $lg['f_note'];
 
 $h_hdr1 = 28; $h_hdr2 = 5; $h_hdr = $h_hdr1 + $h_hdr2;
-$y_hdr = $pdf->GetY();
-$pdf->SetFillColor(26, 60, 107);
-$pdf->SetTextColor(255, 255, 255);
-$pdf->SetDrawColor(0, 0, 0);
 
-// Colonnes fixes (texte horizontal, centré sur toute la hauteur d'en-tête)
-$x = $ml;
-foreach ([['N°', $w_no], [bt('MATRICULE', 'REG. NO'), $w_mat_id], [bt('NOM ET PRENOMS', 'NAMES'), $w_nom]] as [$lbl, $w]) {
-    $pdf->SetXY($x, $y_hdr);
-    $pdf->SetFont('Arial', 'B', 7.5);
-    $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
-    $x += $w;
-}
-
-// Colonnes matières (nom en texte vertical + coefficient en dessous)
-foreach ($disciplines as $d) {
-    $pdf->Rect($x, $y_hdr, $w_sub, $h_hdr1, 'DF');
-    $taille = 7;
-    $pdf->SetFont('Arial', 'B', $taille);
-    while ($taille > 4 && $pdf->GetStringWidth(u($d['matiere'])) > $h_hdr1 - 2) {
-        $taille -= 0.25;
-        $pdf->SetFont('Arial', 'B', $taille);
+// En-tête du tableau (redessiné en haut de chaque nouvelle page).
+$dessiner_entete = function (float $y) use ($pdf, $ml, $w_no, $w_mat_id, $w_nom, $w_moy, $w_rang, $w_obs, $w_sub, $h_hdr1, $h_hdr2, $h_hdr, $disciplines) {
+    $pdf->SetFillColor(26, 60, 107);
+    $pdf->SetTextColor(255, 255, 255);
+    $pdf->SetDrawColor(0, 0, 0);
+    // Colonnes fixes (texte horizontal, centré sur toute la hauteur d'en-tête)
+    $x = $ml;
+    foreach ([['N°', $w_no], [bt('MATRICULE', 'REG. NO'), $w_mat_id], [bt('NOM ET PRENOMS', 'NAMES'), $w_nom]] as [$lbl, $w]) {
+        $pdf->SetXY($x, $y);
+        $pdf->SetFont('Arial', 'B', releve_taille_ajustee($pdf, u($lbl), 'B', $w - 1, 7.5, 5));
+        $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
+        $x += $w;
     }
-    $pdf->TextWithDirection($x + $w_sub / 2 + 1, $y_hdr + $h_hdr1 - 1, u($d['matiere']), 'U');
-    $pdf->SetXY($x, $y_hdr + $h_hdr1);
-    $pdf->SetFont('Arial', 'B', 7);
-    $pdf->Cell($w_sub, $h_hdr2, (string)$d['coef'], 1, 0, 'C', true);
-    $x += $w_sub;
-}
-
-foreach ([[bt('MOY /20', 'AVG /20'), $w_moy], [bt('RANG', 'RANK'), $w_rang], [bt('OBSERVATIONS', 'REMARKS'), $w_obs]] as [$lbl, $w]) {
-    $pdf->SetXY($x, $y_hdr);
-    $pdf->SetFont('Arial', 'B', 7.5);
-    $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
-    $x += $w;
-}
-$pdf->SetTextColor(0, 0, 0);
-$pdf->SetXY($ml, $y_hdr + $h_hdr);
+    // Colonnes matières : nom de bas en haut (1 à 2 lignes) + coefficient
+    foreach ($disciplines as $d) {
+        $pdf->Rect($x, $y, $w_sub, $h_hdr1, 'DF');
+        releve_nom_matiere_vertical($pdf, $x, $y, $w_sub, $h_hdr1, u($d['matiere']));
+        $pdf->SetXY($x, $y + $h_hdr1);
+        $pdf->SetFont('Arial', 'B', 7);
+        $pdf->Cell($w_sub, $h_hdr2, (string)$d['coef'], 1, 0, 'C', true);
+        $x += $w_sub;
+    }
+    foreach ([[bt('MOY /20', 'AVG /20'), $w_moy], [bt('RANG', 'RANK'), $w_rang], [bt('OBSERVATIONS', 'REMARKS'), $w_obs]] as [$lbl, $w]) {
+        $pdf->SetXY($x, $y);
+        $pdf->SetFont('Arial', 'B', releve_taille_ajustee($pdf, u($lbl), 'B', $w - 1, 7.5, 5));
+        $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
+        $x += $w;
+    }
+    $pdf->SetTextColor(0, 0, 0);
+    $pdf->SetXY($ml, $y + $h_hdr);
+};
+$dessiner_entete($pdf->GetY());
 
 // ── Lignes élèves ────────────────────────────────────────────────────────
 $h_row = 5;
@@ -295,38 +289,7 @@ foreach ($eleves as $el) {
     if ($pdf->GetY() + $h_row > $pdf->GetPageHeight() - 12) {
         $pdf->AddPage();
         pdf_filigrane($pdf, $etab, $pw, $pdf->GetPageHeight());
-        $y_hdr2 = $pdf->GetY();
-        $x = $ml;
-        $pdf->SetFillColor(26, 60, 107);
-        $pdf->SetTextColor(255, 255, 255);
-        foreach ([['N°', $w_no], [bt('MATRICULE', 'REG. NO'), $w_mat_id], [bt('NOM ET PRENOMS', 'NAMES'), $w_nom]] as [$lbl, $w]) {
-            $pdf->SetXY($x, $y_hdr2);
-            $pdf->SetFont('Arial', 'B', 7.5);
-            $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
-            $x += $w;
-        }
-        foreach ($disciplines as $d) {
-            $pdf->Rect($x, $y_hdr2, $w_sub, $h_hdr1, 'DF');
-            $taille = 7;
-            $pdf->SetFont('Arial', 'B', $taille);
-            while ($taille > 4 && $pdf->GetStringWidth(u($d['matiere'])) > $h_hdr1 - 2) {
-                $taille -= 0.25;
-                $pdf->SetFont('Arial', 'B', $taille);
-            }
-            $pdf->TextWithDirection($x + $w_sub / 2 + 1, $y_hdr2 + $h_hdr1 - 1, u($d['matiere']), 'U');
-            $pdf->SetXY($x, $y_hdr2 + $h_hdr1);
-            $pdf->SetFont('Arial', 'B', 7);
-            $pdf->Cell($w_sub, $h_hdr2, (string)$d['coef'], 1, 0, 'C', true);
-            $x += $w_sub;
-        }
-        foreach ([[bt('MOY /20', 'AVG /20'), $w_moy], [bt('RANG', 'RANK'), $w_rang], [bt('OBSERVATIONS', 'REMARKS'), $w_obs]] as [$lbl, $w]) {
-            $pdf->SetXY($x, $y_hdr2);
-            $pdf->SetFont('Arial', 'B', 7.5);
-            $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
-            $x += $w;
-        }
-        $pdf->SetTextColor(0, 0, 0);
-        $pdf->SetXY($ml, $y_hdr2 + $h_hdr);
+        $dessiner_entete($pdf->GetY());
     }
 
     $fill = ($n % 2 === 0);
@@ -335,7 +298,10 @@ foreach ($eleves as $el) {
     $pdf->SetFont('Arial', '', 7);
     $pdf->Cell($w_no, $h_row, (string)$n, 1, 0, 'C', $fill);
     $pdf->Cell($w_mat_id, $h_row, u($el['matricule'] ?? ''), 1, 0, 'C', $fill);
-    $pdf->Cell($w_nom, $h_row, u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')), 1, 0, 'L', $fill);
+    $nom_el = u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? ''));
+    $pdf->SetFont('Arial', '', releve_taille_ajustee($pdf, $nom_el, '', $w_nom - 1.5, 7, 5));
+    $pdf->Cell($w_nom, $h_row, $nom_el, 1, 0, 'L', $fill);
+    $pdf->SetFont('Arial', '', $f_note);
     foreach ($disciplines as $d) {
         $v = $moys_mat[$eid][$d['id_mat']] ?? null;
         $pdf->Cell($w_sub, $h_row, $v !== null ? fmt2($v) : '', 1, 0, 'C', $fill);

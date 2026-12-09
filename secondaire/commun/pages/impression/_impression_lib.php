@@ -28,7 +28,7 @@ function imp_matieres_classes(): array {
                                (SELECT GROUP_CONCAT(CONCAT(UPPER(e.nom_ens), ' ', COALESCE(e.prenom_ens, '')) SEPARATOR ', ')
                                   FROM dispenser ds JOIN enseignant e ON e.matricule_ens=ds.matricule_ens
                                  WHERE ds.IDClasses=d.IDClasses AND ds.id_mat=d.id_mat AND ds.val_annee=?) AS enseignant
-                        FROM discipline d JOIN matiere m ON m.id=d.id_mat
+                        FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                         ORDER BY d.IDClasses, d.id_groupe, d.ordre" . sec_ordre_num() . ", m.libelle", [$an['libelle']]);
         foreach ($rows as $r) $out[(int) $r['c']][] = $r;
     } catch (\Throwable $e) {}

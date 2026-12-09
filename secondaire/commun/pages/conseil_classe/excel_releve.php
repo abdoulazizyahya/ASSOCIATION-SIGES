@@ -63,7 +63,7 @@ if ($id_seq && !$id_trim) {
 }
 $trim = db_one("SELECT * FROM trimestre WHERE id=?", [$id_trim]);
 if (!$trim) die('Trimestre introuvable.');
-$titre_periode = 'TRIMESTRE : ' . strtoupper($trim['libelle']);
+$titre_periode = trimestre_titre($trim);   // « 1er TRIMESTRE », pas « TRIMESTRE : TRIMESTRE 1 »
 
 $etab = get_etablissement();
 

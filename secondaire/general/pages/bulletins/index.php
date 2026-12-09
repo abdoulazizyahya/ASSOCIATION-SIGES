@@ -109,7 +109,7 @@ function bull_moys_classe_comp(int $id_classe, int $id_trim_x, int $id_annee, ar
     $competences_par_mat = [];
     foreach ($disciplines as $d) {
         $competences_par_mat[$d['id_mat']] = db_all(
-            "SELECT id FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=? ORDER BY ordre",
+            "SELECT id FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=?" . sec_comp_actif_sql() . " ORDER BY ordre",
             [$d['id_mat'], $code_niveau, $id_trim_x]
         );
     }

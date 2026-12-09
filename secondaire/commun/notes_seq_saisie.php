@@ -86,13 +86,13 @@ function notes_seq_matieres(array $ctx, int $id_cl): array {
         return db_all(
             "SELECT m.id, m.libelle, m.code, d.coef
              FROM discipline d
-             JOIN matiere m ON m.id=d.id_mat
+             JOIN matiere m ON m.id=d.id_mat AND m.actif=1
              JOIN dispenser disp ON disp.id_mat=d.id_mat AND disp.IDClasses=d.IDClasses
                                 AND disp.matricule_ens=? AND disp.val_annee=?
              WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle",
             [$ctx['mat_ens'], $ctx['val_annee'], $id_cl]);
     }
-    return db_all("SELECT m.id, m.libelle, m.code, d.coef FROM discipline d JOIN matiere m ON m.id=d.id_mat
+    return db_all("SELECT m.id, m.libelle, m.code, d.coef FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                    WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl]);
 }
 

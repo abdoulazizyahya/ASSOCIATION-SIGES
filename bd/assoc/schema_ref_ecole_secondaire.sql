@@ -143,6 +143,7 @@ CREATE TABLE `competence` (
   `libelle` varchar(600) NOT NULL,
   `libelle_en` varchar(600) DEFAULT NULL,
   `ordre` int unsigned NOT NULL DEFAULT '1',
+  `actif` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
   KEY `idx_competence_lookup` (`id_matiere`,`code_niveau`,`id_trim`),
   KEY `fk_competence_niveau` (`code_niveau`),

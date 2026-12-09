@@ -264,7 +264,9 @@ function db_val(string $sql, array $params = []) {
 // user.derniere_connexion — migration_v54).
 function db_colonne_existe(string $table, string $colonne): bool {
     static $cache = [];
-    $cle = $table . '.' . $colonne;
+    // Par base : un même traitement peut passer d'une école à l'autre
+    // (selectionner_base_link) et elles ne sont pas toutes migrées pareil.
+    $cle = ($GLOBALS['_base_selectionnee'] ?? '') . '|' . $table . '.' . $colonne;
     if (!array_key_exists($cle, $cache)) {
         try {
             $cache[$cle] = (bool) db_val(

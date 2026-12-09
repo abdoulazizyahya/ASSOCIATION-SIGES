@@ -155,7 +155,7 @@ if ($onglet === 'classe') {
         $ids_mat = array_map('intval', array_column($mats_c, 'id'));
         $toutes  = db_all(
             "SELECT * FROM competence
-             WHERE id_matiere IN (" . implode(',', $ids_mat) . ") AND code_niveau=? AND id_trim=?
+             WHERE id_matiere IN (" . implode(',', $ids_mat) . ") AND code_niveau=? AND id_trim=?" . sec_comp_actif_sql() . "
              ORDER BY ordre, id",
             [$classe_c_info['code_niveau'], $id_trim_c]
         );
@@ -478,8 +478,8 @@ $matieres_rv = [];
 if ($onglet === 'releve_vierge' && $id_cl_rv) {
     // Matières de la classe ; l'enseignant ne voit que celles qu'il enseigne.
     $matieres_rv = $is_admin
-        ? db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl_rv])
-        : db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat
+        ? db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1 WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$id_cl_rv])
+        : db_all("SELECT m.id, m.libelle FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                   JOIN dispenser p ON p.IDClasses=d.IDClasses AND p.id_mat=d.id_mat AND p.val_annee=? AND p.matricule_ens=?
                   WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$va_rv, (int) $mat_ens, $id_cl_rv]);
     if ($id_mat_rv && !in_array($id_mat_rv, array_map('intval', array_column($matieres_rv, 'id')), true)) $id_mat_rv = 0;

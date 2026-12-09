@@ -113,7 +113,7 @@ if ($id_mat > 0 && !$acces_public && count($classes_a_generer) === 1) {
         // une légende sous le tableau. Choisi quand ces notes sont plus nombreuses que
         // celles par séquence.
         $comps = db_all("SELECT cp.id, cp.libelle, t.ordre t_ordre FROM competence cp JOIN trimestre t ON t.id=cp.id_trim
-                          WHERE cp.id_matiere=? AND cp.code_niveau=? AND t.id_annee=? ORDER BY t.ordre, cp.ordre, cp.id",
+                          WHERE cp.id_matiere=? AND cp.code_niveau=? AND t.id_annee=?" . sec_comp_actif_sql('cp') . " ORDER BY t.ordre, cp.ordre, cp.id",
                          [$id_mat, (string) ($classes_a_generer[0]['code_niveau'] ?? ''), $id_annee]);
         if ($comps) {
             $n_cl = "FROM note n JOIN inscription i ON i.id_eleve=n.id_eleve AND i.id_classe=? AND i.id_annee=? WHERE n.id_matiere=? AND n.valeur IS NOT NULL";
