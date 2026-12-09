@@ -803,6 +803,220 @@ initAjaxZone(<?= json_encode($ajax_zone_id) ?>);
 })();
 </script>
 <script>
+// ═══ Enregistrement automatique des formulaires de saisie de notes (09/12/2026) ═══
+// Tout <form data-autosave-form> : dès qu'une case notes[...] change (on
+// quitte la case), SA LIGNE (tous les champs « notes[id]… » de la même clé)
+// est envoyée seule au gestionnaire habituel du formulaire (même action,
+// mêmes contrôles côté serveur : il n'enregistre que les lignes reçues).
+// Un envoi à la fois par formulaire ; ce qui change pendant l'envoi part
+// juste après. Succès = message vert dans #flash-zone de la réponse.
+// Les valeurs pas encore confirmées sont gardées dans le navigateur
+// (localStorage) et renvoyées au prochain affichage du même formulaire.
+(function () {
+  var etats = new WeakMap();
+  function etat(f) { var e = etats.get(f); if (!e) { e = { sales: new Set(), enCours: false }; etats.set(f, e); } return e; }
+  function cleLigne(nom) { var m = /^notes\[[^\]]*\]/.exec(nom || ''); return m ? m[0] : null; }
+  function cleBrouillon(f) {
+    var p = [];
+    f.querySelectorAll('input[type="hidden"]').forEach(function (h) { if (h.name && h.name !== 'csrf') p.push(h.name + '=' + h.value); });
+    return 'siges_brouillon_form:' + location.pathname + ':' + p.join('&');
+  }
+  function brouillon(f) { try { return JSON.parse(localStorage.getItem(cleBrouillon(f)) || '{}'); } catch (e) { return {}; } }
+  function brouillonEcrire(f, b) {
+    try { if (Object.keys(b).length) localStorage.setItem(cleBrouillon(f), JSON.stringify(b)); else localStorage.removeItem(cleBrouillon(f)); } catch (e) {}
+  }
+  function champsLigne(f, cle) {
+    return Array.prototype.filter.call(f.elements, function (c) { return c.name && c.name.indexOf(cle) === 0; });
+  }
+  function marquer(f, cle, classe, titre) {
+    champsLigne(f, cle).forEach(function (c) {
+      c.classList.remove('as-att', 'as-ok', 'as-err');
+      if (classe) c.classList.add(classe);
+      if (titre !== undefined) c.title = titre;
+    });
+  }
+  function statut(f) {
+    var s = f.querySelector('.as-statut');
+    if (!s) {
+      var btn = f.querySelector('button:not([type="button"]), input[type="submit"]');
+      s = document.createElement('span');
+      s.className = 'as-statut ms-2';
+      s.style.fontSize = '.78rem';
+      if (btn && btn.parentNode) btn.parentNode.insertBefore(s, btn.nextSibling); else f.appendChild(s);
+    }
+    var e = etat(f), nbErr = f.querySelectorAll('.as-err').length;
+    if (e.enCours || e.sales.size) s.innerHTML = '<span class="text-warning"><span class="spinner-border spinner-border-sm me-1"></span>Enregistrement…</span>';
+    else if (nbErr) s.innerHTML = '<span class="text-danger"><i class="bi bi-exclamation-triangle-fill me-1"></i>' + nbErr + ' case(s) non enregistrée(s) — cliquez sur « Enregistrer »</span>';
+    else s.innerHTML = '<span class="text-success"><i class="bi bi-cloud-check-fill me-1"></i>Enregistrement automatique</span>';
+  }
+  function envoyer(f) {
+    var e = etat(f);
+    if (e.enCours || !e.sales.size) { statut(f); return; }
+    var cles = Array.from(e.sales); e.sales.clear(); e.enCours = true;
+    var fd = new FormData(), complet = new FormData(f);
+    complet.forEach(function (v, n) {
+      var c = cleLigne(n);
+      if (!c || cles.indexOf(c) >= 0) fd.append(n, v);
+    });
+    var valeurs = {};
+    cles.forEach(function (c) { champsLigne(f, c).forEach(function (x) { valeurs[x.name] = x.value; }); marquer(f, c, 'as-att'); });
+    statut(f);
+    fetch(f.getAttribute('action') || location.href, { method: 'POST', body: fd, credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest' } })
+      .then(function (r) {
+        if (r.redirected && /\/login\.php(\?|$)/.test(r.url)) throw new Error('Session expirée — reconnectez-vous puis cliquez sur « Enregistrer ».');
+        if (!r.ok) throw new Error('Erreur ' + r.status + ' du serveur.');
+        return r.text();
+      })
+      .then(function (html) {
+        var i = html.indexOf('id="flash-zone"'), zone = i >= 0 ? html.substr(i, 3000) : '';
+        if (zone.indexOf('alert-success') < 0) {
+          var m = /alert-danger[\s\S]*?<span>([\s\S]*?)<\/span>/.exec(zone);
+          var tmp = document.createElement('div'); tmp.innerHTML = m ? m[1] : (i < 0 ? html.slice(0, 300) : '');
+          throw new Error((tmp.textContent || 'Enregistrement refusé par le serveur.').trim());
+        }
+        var b = brouillon(f);
+        cles.forEach(function (c) {
+          if (e.sales.has(c)) return;   // modifiée de nouveau pendant l'envoi
+          var change = champsLigne(f, c).some(function (x) { return x.value !== valeurs[x.name]; });
+          if (change) return;
+          champsLigne(f, c).forEach(function (x) { delete b[x.name]; });
+          marquer(f, c, 'as-ok', 'Enregistrée');
+          setTimeout(function () { marquer(f, c, null); }, 1200);
+        });
+        brouillonEcrire(f, b);
+      })
+      .catch(function (err) {
+        cles.forEach(function (c) { if (!e.sales.has(c)) marquer(f, c, 'as-err', err.message || 'Non enregistrée'); });
+      })
+      .then(function () { e.enCours = false; if (e.sales.size) envoyer(f); else statut(f); });
+  }
+  document.addEventListener('input', function (ev) {
+    var c = ev.target, f = c.form;
+    if (!f || !f.hasAttribute('data-autosave-form') || !cleLigne(c.name)) return;
+    var b = brouillon(f); b[c.name] = c.value; brouillonEcrire(f, b);
+  });
+  document.addEventListener('change', function (ev) {
+    var c = ev.target, f = c.form;
+    if (!f || !f.hasAttribute('data-autosave-form')) return;
+    var cle = cleLigne(c.name);
+    if (!cle) return;
+    var b = brouillon(f); b[c.name] = c.value; brouillonEcrire(f, b);
+    etat(f).sales.add(cle);
+    envoyer(f);
+  });
+  document.addEventListener('submit', function (ev) {
+    if (ev.target.hasAttribute && ev.target.hasAttribute('data-autosave-form')) window.__notesEnvoiForm = true;
+  }, true);
+  function restaurer(racine) {
+    (racine || document).querySelectorAll('form[data-autosave-form]').forEach(function (f) {
+      statut(f);
+      var b = brouillon(f), reste = {};
+      var aRenvoyer = [];
+      Object.keys(b).forEach(function (n) {
+        var c = f.elements.namedItem(n);
+        if (!c || c.length || c.disabled || c.readOnly) return;   // case disparue / fermée : abandonnée
+        if (c.value === b[n]) return;                              // déjà la valeur du serveur : enregistrée
+        reste[n] = b[n];
+        c.value = b[n];
+        aRenvoyer.push(c);
+      });
+      brouillonEcrire(f, reste);
+      aRenvoyer.forEach(function (c) {
+        c.dispatchEvent(new Event('input', { bubbles: true }));
+        c.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    });
+  }
+  document.addEventListener('DOMContentLoaded', function () { restaurer(document); });
+  document.addEventListener('partielCharge', function (ev) { restaurer(ev.target); });
+  window.addEventListener('beforeunload', function (ev) {
+    if (window.__notesEnvoiForm) return;
+    if (document.querySelector('form[data-autosave-form] .as-att, form[data-autosave-form] .as-err')) { ev.preventDefault(); ev.returnValue = ''; }
+  });
+  var st = document.createElement('style');
+  st.textContent = '.as-att{border-color:#f59e0b!important;background:#fffbeb!important}'
+    + '.as-ok{border-color:#16a34a!important;background:#f0fdf4!important;transition:background .4s}'
+    + '.as-err{border-color:#dc2626!important;background:#fef2f2!important}';
+  document.head.appendChild(st);
+})();
+
+// ═══ Navigation au clavier dans les grilles de saisie (09/12/2026) ═══
+// Dans TOUT tableau de l'application contenant des champs (notes, heures
+// d'absence, coefficients...) : flèches ↑ ↓ = même colonne, ligne
+// précédente / suivante ; flèches ← → = case précédente / suivante de la
+// ligne (puis ligne voisine), seulement quand le curseur est déjà au début
+// / à la fin du texte (ou le texte entier sélectionné) pour ne pas gêner
+// la correction d'une valeur. Le contenu de la case atteinte est
+// sélectionné : la frappe remplace l'ancienne valeur.
+// Écouteur unique sur document : couvre aussi les contenus rechargés en
+// AJAX partiel. Une page qui gère déjà une flèche (preventDefault) garde
+// son comportement ; un tableau peut s'exclure avec data-sans-fleches.
+(function () {
+  var TYPES_EXCLUS = { hidden: 1, radio: 1, file: 1, button: 1, submit: 1, reset: 1, image: 1, range: 1, color: 1, date: 1, time: 1, 'datetime-local': 1, month: 1, week: 1 };
+  function navigable(el) {
+    if (!el || el.tagName !== 'INPUT' || TYPES_EXCLUS[(el.type || '').toLowerCase()]) return false;
+    return !el.disabled && !el.readOnly && el.offsetParent !== null;
+  }
+  function colonne(td) {   // position visuelle de la cellule (colspan compris)
+    var c = 0, x = td.previousElementSibling;
+    while (x) { c += x.colSpan || 1; x = x.previousElementSibling; }
+    return c;
+  }
+  function champsLigne(tr, table) {
+    var res = [];
+    tr.querySelectorAll('input').forEach(function (i) {
+      var td = i.closest('td, th');
+      if (td && td.parentElement === tr && i.closest('table') === table && navigable(i)) res.push(i);
+    });
+    return res;
+  }
+  function aller(i) { i.focus(); try { if (i.select) i.select(); } catch (e) {} }
+  function auBord(el, gauche) {
+    if (el.type === 'checkbox') return true;
+    try {
+      var d = el.selectionStart, f = el.selectionEnd, n = (el.value || '').length;
+      if (d === null) return true;
+      if (d === 0 && f === n) return true;            // tout sélectionné
+      return gauche ? (d === 0 && f === 0) : (d === n && f === n);
+    } catch (e) { return true; }
+  }
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k !== 'ArrowUp' && k !== 'ArrowDown' && k !== 'ArrowLeft' && k !== 'ArrowRight') return;
+    if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
+    var el = e.target;
+    if (!navigable(el)) return;
+    var td = el.closest('td, th'), table = el.closest('table');
+    if (!td || !table || table.closest('[data-sans-fleches]')) return;
+    var tr = td.parentElement;
+    var lignes = Array.prototype.filter.call(table.rows, function (r) { return r.closest('table') === table; });
+    var li = lignes.indexOf(tr);
+    if (li < 0) return;
+    var cible = null;
+    if (k === 'ArrowUp' || k === 'ArrowDown') {
+      var col = colonne(td), pas = k === 'ArrowDown' ? 1 : -1;
+      for (var r = li + pas; r >= 0 && r < lignes.length && !cible; r += pas) {
+        champsLigne(lignes[r], table).some(function (i) {
+          if (colonne(i.closest('td, th')) === col) { cible = i; return true; }
+          return false;
+        });
+      }
+    } else {
+      if (!auBord(el, k === 'ArrowLeft')) return;
+      var ch = champsLigne(tr, table), idx = ch.indexOf(el), sens = k === 'ArrowRight' ? 1 : -1;
+      cible = ch[idx + sens] || null;
+      for (var r2 = li + sens; !cible && r2 >= 0 && r2 < lignes.length; r2 += sens) {   // bout de ligne : ligne voisine
+        var ch2 = champsLigne(lignes[r2], table);
+        if (ch2.length) cible = sens > 0 ? ch2[0] : ch2[ch2.length - 1];
+      }
+    }
+    if (!cible) return;
+    e.preventDefault();
+    aller(cible);
+  });
+})();
+</script>
+<script>
 // Tableaux triables (24/10/2026) : <table class="table-triable">, clic sur un
 // en-tête = tri croissant puis décroissant de cette colonne. Valeur triée :
 // attribut data-tri de la cellule, sinon son texte (ordre alphabétique

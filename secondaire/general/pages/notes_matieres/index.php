@@ -75,6 +75,19 @@ if (!$is_admin) $seq_bloquee = empty($seqs);   // rien d'ouvert à la saisie
 // Toutes sequences pour onglet copie (admin + enseignant)
 $seqs_copie = $id_annee ? db_all("SELECT s.*, t.libelle AS trim_lib FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE t.id_annee=? ORDER BY t.ordre, s.ordre", [$id_annee]) : [];
 
+// ── Saisie commune par séquence (09/12/2026) : enregistrement automatique
+//    d'une note dès qu'on quitte la case (AJAX save_cellule) et onglet
+//    « Saisie par trimestre » (toutes les évaluations du trimestre côte à
+//    côte) — voir secondaire/commun/notes_seq_saisie.php.
+require_once __DIR__ . '/../../../commun/notes_seq_saisie.php';
+$ctx_notes = [
+    'is_admin' => $is_admin, 'is_ens' => $is_ens, 'mat_ens' => $mat_ens,
+    'val_annee' => $val_annee, 'id_annee' => $id_annee,
+    'ids_seqs_ens' => $ids_seqs_ens, 'url' => 'secondaire/general/pages/notes_matieres/index.php',
+];
+notes_seq_ajax_cellule($ctx_notes);   // répond en JSON et termine si action=save_cellule
+$nt = (($onglet === 'trimestre' || post('action') === 'save_trimestre') && !($seq_bloquee && !$is_admin)) ? notes_seq_trimestre($ctx_notes, $seqs_copie, $seq_active) : null;
+
 // ══════════════════════════════════════════════════════════════
 //  ONGLET 1 — Saisie par classe
 // ══════════════════════════════════════════════════════════════
@@ -122,6 +135,7 @@ if ($onglet === 'classe') {
         );
         // Classe mixte : seuls les élèves qui suivent cette matière (série).
         $eleves_c = sec_filtrer_eleves_matiere($eleves_c, $id_cl_c, $id_annee, $id_mat_c);
+        eleves_marquer_homonymes($eleves_c);   // homonymes : « (date de naissance) » après le nom
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'save_classe') {
@@ -299,6 +313,7 @@ if ($onglet === 'copie' && ($is_admin || $is_ens)) {
              ORDER BY e.nom, e.prenom",
             [$ajust, $id_annee, $id_cl_cop, $id_mat_cop, $id_seq_src]
         );
+        eleves_marquer_homonymes($preview);
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'exec_copie') {
         csrf_verifier();
@@ -510,6 +525,12 @@ if (!$es_partiel) {
     </a>
   </li>
   <li class="nav-item">
+    <a class="nav-link <?= $onglet==='trimestre'?'active':'' ?>" data-ajax-nav
+       href="<?= APP_URL ?>/secondaire/general/pages/notes_matieres/index.php?onglet=trimestre<?= $id_cl_c?"&classe_t=$id_cl_c":'' ?><?= $id_mat_c?"&mat_t=$id_mat_c":'' ?>">
+      <i class="bi bi-layout-three-columns me-1"></i>Saisie par trimestre
+    </a>
+  </li>
+  <li class="nav-item">
     <a class="nav-link <?= $onglet==='eleve'?'active':'' ?>" data-ajax-nav
        href="<?= APP_URL ?>/secondaire/general/pages/notes_matieres/index.php?onglet=eleve<?= $id_cl_e?"&classe_e=$id_cl_e":'' ?><?= $id_eleve?"&eleve_e=$id_eleve":'' ?>">
       <i class="bi bi-person me-1"></i>Saisie par élève
@@ -618,6 +639,7 @@ if (!$es_partiel) {
   <span style="background:#f3f4f6;color:#6b7280;padding:2px 8px;border-radius:10px;font-size:.72rem">
     <?= $saisi ?>/<?= count($eleves_c) ?> note(s)
   </span>
+  <span id="tbl-notes-statut" class="ms-auto" style="font-size:.78rem"></span>
 </div>
 
 <div class="card">
@@ -628,7 +650,9 @@ if (!$es_partiel) {
       <input type="hidden" name="id_seq" value="<?= $id_seq_c ?>">
       <input type="hidden" name="id_mat" value="<?= $id_mat_c ?>">
       <input type="hidden" name="id_cl"  value="<?= $id_cl_c ?>">
-      <table class="table table-abz table-hover mb-0 table-triable" id="tbl-notes">   <!-- tri par en-tête (31/10/2026) -->
+      <table class="table table-abz table-hover mb-0 table-triable" id="tbl-notes"
+             data-autosave-url="<?= h(APP_URL . '/secondaire/general/pages/notes_matieres/index.php') ?>" data-autosave-csrf="<?= h(csrf_generer()) ?>"
+             data-autosave-cl="<?= $id_cl_c ?>" data-autosave-mat="<?= $id_mat_c ?>">   <!-- tri par en-tête (31/10/2026) -->
         <thead>
           <tr>
             <th style="width:40px">N°</th>
@@ -650,11 +674,12 @@ if (!$es_partiel) {
           <?= sec_ligne_serie($eleves_c, $i, 6) ?>
           <tr>
             <td class="text-muted"><?= $i+1 ?></td>
-            <td class="fw-semibold"><?= h(strtoupper($el['nom']).' '.($el['prenom']??'')) ?></td>
+            <td class="fw-semibold"><?= h(strtoupper($el['nom']).' '.($el['prenom']??'').($el['homonyme']??'')) ?></td>
             <td class="text-muted" style="font-size:.78rem"><?= h(niu_eleve($el) ?: '—') ?></td>
             <td>
               <input type="number" name="notes[<?= $el['id'] ?>]"
-                     class="form-control form-control-sm note-inp text-center"
+                     class="form-control form-control-sm note-inp note-auto text-center"
+                     data-seq="<?= $id_seq_c ?>" data-eleve="<?= (int) $el['id'] ?>"
                      min="0" max="20" step="0.25"
                      value="<?= $el['note'] !== null ? $el['note'] : '' ?>"
                      placeholder="—">
@@ -680,11 +705,13 @@ if (!$es_partiel) {
         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="remplirTout()">
           <i class="bi bi-arrow-down me-1"></i>Appliquer à tous
         </button>
-        <span class="ms-auto text-muted" style="font-size:.75rem">Entrée / Tab pour naviguer</span>
+        <span class="ms-auto text-muted" style="font-size:.75rem">Chaque note est enregistrée dès que vous quittez la case · Entrée / Tab pour naviguer</span>
       </div>
     </form>
   </div>
 </div>
+
+<?= notes_seq_script_autosave('tbl-notes') ?>
 
 <?php elseif ($id_cl_c && $id_mat_c): ?>
   <div class="alert alert-info py-2"><i class="bi bi-info-circle me-1"></i>Aucun élève actif dans cette classe.</div>
@@ -726,21 +753,20 @@ function majCote(inp) {
     var c = getCote(v);
     coteCell.textContent = c[1]; coteCell.style.color = c[2];
 }
-document.addEventListener('DOMContentLoaded', function(){
-    var inps = Array.from(document.querySelectorAll('.note-inp'));
-    inps.forEach(function(inp, idx){
+(function(){   // exécuté tout de suite : DOMContentLoaded n'a pas lieu en rechargement AJAX partiel
+    document.querySelectorAll('.note-inp').forEach(function(inp){
         inp.addEventListener('input', function(){ majCote(this); });
-        inp.addEventListener('keydown', function(e){
-            if (e.key==='Enter') { e.preventDefault(); if (inps[idx+1]) inps[idx+1].focus(); }
-        });
-        inp.addEventListener('change', function(){
-            var v = parseFloat(this.value);
-            if (!isNaN(v)) this.value = Math.min(20, Math.max(0, Math.round(v*4)/4));
-            majCote(this);
-        });
+        inp.addEventListener('change', function(){ majCote(this); });   // arrondi + Entrée : notes_seq_script_autosave()
     });
-});
+})();
 </script>
+
+
+<?php elseif ($onglet === 'trimestre' && $nt !== null): ?>
+<!-- ══════════════════════════════════════════════════
+     ONGLET — Saisie par trimestre (toutes les évaluations)
+══════════════════════════════════════════════════ -->
+<?php include __DIR__ . '/../../../commun/notes_seq_onglet_trimestre.php'; ?>
 
 
 <?php elseif ($onglet === 'eleve'): ?>
@@ -794,6 +820,8 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <?php if ($id_cl_e && $id_eleve && $id_seq_e && !empty($mats_e)):
   $eleve_info = db_one("SELECT * FROM eleve WHERE id=?", [$id_eleve]);
+  eleves_marquer_homonymes($eleves_e);
+  $homo_info = ''; foreach ($eleves_e as $x) { if ((int) $x['id'] === (int) $id_eleve) { $homo_info = $x['homonyme']; break; } }
   $saisi_e    = count(array_filter($mats_e, fn($m) => $m['note'] !== null));
   $seq_lbl    = $seq_active ? h($seq_active['trim_lib'].' — '.$seq_active['libelle']) : '';
   if ($choix_seq) {
@@ -809,7 +837,7 @@ document.addEventListener('DOMContentLoaded', function(){
     </div>
     <div>
       <div class="fw-bold" style="font-size:.9rem">
-        <?= h(strtoupper($eleve_info['nom']).' '.($eleve_info['prenom']??'')) ?>
+        <?= h(strtoupper($eleve_info['nom']).' '.($eleve_info['prenom']??'').$homo_info) ?>
       </div>
       <div style="font-size:.72rem;color:#6b7280">
         NIU <?= h(niu_eleve($eleve_info) ?: '—') ?> &nbsp;|&nbsp;
@@ -822,7 +850,7 @@ document.addEventListener('DOMContentLoaded', function(){
 
 <div class="card">
   <div class="card-body p-0">
-    <form method="post">
+    <form method="post" data-autosave-form>
       <?= csrf_champ() ?>
       <input type="hidden" name="action"   value="save_eleve">
       <input type="hidden" name="id_seq"   value="<?= $id_seq_e ?>">
@@ -1110,7 +1138,7 @@ document.addEventListener('DOMContentLoaded', function(){
         ?>
         <tr <?= $no_note?'style="opacity:.5"':'' ?>>
           <td class="text-muted"><?= $i+1 ?></td>
-          <td class="fw-semibold"><?= h(strtoupper($r['nom']).' '.($r['prenom']??'')) ?></td>
+          <td class="fw-semibold"><?= h(strtoupper($r['nom']).' '.($r['prenom']??'').($r['homonyme']??'')) ?></td>
           <td class="text-center"><span style="background:#f3f4f6;padding:2px 8px;border-radius:8px;font-weight:600"><?= $r['note_src']!==null ? rtrim(rtrim(number_format((float)$r['note_src'],2,'.',''),'0'),'.') : '—' ?></span></td>
           <?php if ($ajust!=0): ?><td class="text-center" style="color:<?= $ajust>0?'#15803d':'#dc2626' ?>"><?= $r['note_src']!==null?($ajust>0?'+':'').$ajust:'—' ?></td><?php endif; ?>
           <td class="text-center">

@@ -6724,6 +6724,7 @@ function sec_ligne_serie(array $eleves, int $i, int $colspan): string {
 function sec_options_eleves_par_serie(array $eleves, int $id_selection): string {
     $groupes = count(array_unique(array_map(fn($e) => $e['serie'] ?? null, $eleves), SORT_REGULAR)) > 1;
     $html = ''; $courante = false;
+    eleves_marquer_homonymes($eleves);
     foreach ($eleves as $e) {
         if ($groupes && ($e['serie'] ?? null) !== $courante) {
             if ($courante !== false) $html .= '</optgroup>';
@@ -6731,9 +6732,73 @@ function sec_options_eleves_par_serie(array $eleves, int $id_selection): string 
             $html .= '<optgroup label="' . h($courante ?? 'Sans série') . '">';
         }
         $html .= '<option value="' . (int) $e['id'] . '"' . ((int) $e['id'] === $id_selection ? ' selected' : '') . '>'
-               . h(strtoupper($e['nom']) . ' ' . ($e['prenom'] ?? '')) . '</option>';
+               . h(strtoupper($e['nom']) . ' ' . ($e['prenom'] ?? '') . $e['homonyme']) . '</option>';
     }
     return $html . ($groupes && $courante !== false ? '</optgroup>' : '');
+}
+
+// ==== eleves_marquer_homonymes ====
+/** Homonymes dans une liste d'élèves (09/12/2026) : deux élèves d'une même
+ *  liste au même nom + prénom (casse, accents, tirets et espaces ignorés)
+ *  reçoivent dans $el['homonyme'] un suffixe à afficher après le nom :
+ *  « (jj/mm/aaaa) », puis « (jj/mm/aaaa, lieu) » si la date de naissance
+ *  est la même, et en dernier recours le matricule. Les autres élèves
+ *  reçoivent ''. Lignes du primaire (id_eleve, Nom_elv, Prenom_elv) ou du
+ *  secondaire (id, nom, prenom) : détecté d'après la liste. Date et lieu
+ *  sont relus en base pour les seuls homonymes (aucune requête sinon). */
+function eleves_marquer_homonymes(array &$eleves): void {
+    if (!$eleves) return;
+    $prim = array_key_exists('Nom_elv', reset($eleves));
+    [$cid, $cnom, $cpre] = $prim ? ['id_eleve', 'Nom_elv', 'Prenom_elv'] : ['id', 'nom', 'prenom'];
+    $norm = function ($s) {
+        $s = (string) $s;
+        if (function_exists('transliterator_transliterate')) $s = (string) transliterator_transliterate('Any-Latin; Latin-ASCII', $s);
+        else $s = strtr($s, ['é'=>'e','è'=>'e','ê'=>'e','ë'=>'e','É'=>'E','È'=>'E','Ê'=>'E','à'=>'a','â'=>'a','À'=>'A','Â'=>'A',
+                             'î'=>'i','ï'=>'i','Î'=>'I','Ï'=>'I','ô'=>'o','Ô'=>'O','ù'=>'u','û'=>'u','ü'=>'u','Ù'=>'U','Û'=>'U','ç'=>'c','Ç'=>'C']);
+        return trim(preg_replace('/[^A-Z0-9]+/', ' ', mb_strtoupper($s)));
+    };
+    $groupes = [];
+    foreach ($eleves as $k => &$el) {
+        $el['homonyme'] = '';
+        $groupes[$norm(($el[$cnom] ?? '') . ' ' . ($el[$cpre] ?? ''))][] = $k;
+    }
+    unset($el);
+    $groupes = array_filter($groupes, fn($g) => count($g) > 1);
+    if (!$groupes) return;
+
+    $ids = [];
+    foreach ($groupes as $g) foreach ($g as $k) $ids[] = (int) $eleves[$k][$cid];
+    $in = implode(',', array_map('intval', $ids));
+    $infos = [];
+    try {
+        $sql = $prim
+            ? "SELECT id_eleve AS id, Date_naiss_elv AS d, Lieu_naiss_elv AS l, Mat_elv AS m FROM eleve WHERE id_eleve IN ($in)"
+            : "SELECT id, date_naiss AS d, lieu_naiss AS l, matricule AS m FROM eleve WHERE id IN ($in)";
+        foreach (db_all($sql) as $r) $infos[(int) $r['id']] = $r;
+    } catch (\Throwable $e) { error_log('[homonymes] ' . $e->getMessage()); }
+
+    $date = function ($d) {
+        $d = trim((string) $d);
+        if ($d === '' || str_starts_with($d, '0000')) return '';
+        return preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m) ? "$m[3]/$m[2]/$m[1]" : $d;
+    };
+    foreach ($groupes as $g) {
+        $det = [];
+        foreach ($g as $k) {
+            $i = $infos[(int) $eleves[$k][$cid]] ?? [];
+            $det[$k] = ['d' => $date($i['d'] ?? ''), 'l' => trim((string) ($i['l'] ?? '')), 'm' => trim((string) ($i['m'] ?? ''))];
+        }
+        $nb = fn(callable $cle) => array_count_values(array_map($cle, $det));
+        $par_date = $nb(fn($x) => $x['d']);
+        $par_dl   = $nb(fn($x) => $x['d'] . '|' . mb_strtoupper($x['l']));
+        foreach ($det as $k => $x) {
+            $parts = [];
+            if ($x['d'] !== '') $parts[] = $x['d'];
+            if ($par_date[$x['d']] > 1 && $x['l'] !== '') $parts[] = $x['l'];
+            if (($par_dl[$x['d'] . '|' . mb_strtoupper($x['l'])] > 1 || !$parts) && $x['m'] !== '') $parts[] = 'mat. ' . $x['m'];
+            if ($parts) $eleves[$k]['homonyme'] = ' (' . implode(', ', $parts) . ')';
+        }
+    }
 }
 
 // ==== sec_filtrer_eleves_matiere ====

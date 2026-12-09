@@ -112,6 +112,7 @@ if ($onglet === 'classe') {
              ORDER BY e.Nom_elv, e.Prenom_elv",
             [$id_mat_c, $id_cl_c, $id_seq_c, $id_cl_c, $val_annee]
         );
+        eleves_marquer_homonymes($eleves_c);   // homonymes : « (date de naissance) » après le nom
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'save_classe') {
@@ -195,6 +196,7 @@ if ($onglet === 'eleve') {
              WHERE e.statut = 'actif' ORDER BY e.Nom_elv, e.Prenom_elv",
             [$id_cl_e, $val_annee]
         );
+        eleves_marquer_homonymes($eleves_e);   // homonymes : « (date de naissance) » après le nom
     }
     if ($id_cl_e && $id_eleve && $id_seq_e) {
         $mats_brutes = matieres_classe_arabe_avec_bareme($id_cl_e, $val_annee);
@@ -295,6 +297,7 @@ if ($onglet === 'copie') {
              WHERE e.statut = 'actif' ORDER BY e.Nom_elv, e.Prenom_elv",
             [$id_cl_cop, $val_annee]
         );
+        eleves_marquer_homonymes($preview_brut);   // homonymes : « (date de naissance) » après le nom
         foreach ($preview_brut as $pb) {
             $note_src = note_matiere_sequence_arabe((int) $pb['id_eleve'], $id_mat_cop, $id_cl_cop, $id_seq_src);
             $pb['note_src'] = $note_src;
@@ -583,7 +586,7 @@ if (!$es_partiel) {
             ?>
               <tr>
                 <td class="text-muted" style="font-size:.72rem"><?= $i + 1 ?></td>
-                <td class="fw-semibold" style="font-size:.82rem"><?= h(mb_strtoupper($el['Nom_elv'])) . ' ' . h($el['Prenom_elv'] ?? '') ?></td>
+                <td class="fw-semibold" style="font-size:.82rem"><?= h(mb_strtoupper($el['Nom_elv'])) . ' ' . h(($el['Prenom_elv'] ?? '') . ($el['homonyme'] ?? '')) ?></td>
                 <td class="text-muted" dir="rtl" lang="ar" style="font-size:.82rem"><?= h($el['Nom_arabe_elv'] ?? '') ?: '—' ?></td>
                 <?php foreach (['orale', 'ecrite', 'pratique'] as $champ): ?>
                   <td>
@@ -750,7 +753,7 @@ if (!$es_partiel) {
           <option value="">— Choisir —</option>
           <?php foreach ($eleves_e as $el): ?>
             <option value="<?= $el['id_eleve'] ?>" <?= $id_eleve == $el['id_eleve'] ? 'selected' : '' ?>>
-              <?= nom_eleve_aff($el['Nom_elv'], $el['Prenom_elv'] ?? '', $el['Nom_arabe_elv'] ?? '', false) ?>
+              <?= nom_eleve_aff($el['Nom_elv'], $el['Prenom_elv'] ?? '', $el['Nom_arabe_elv'] ?? '', false) . h($el['homonyme'] ?? '') ?>
             </option>
           <?php endforeach; ?>
         </select>
@@ -780,6 +783,7 @@ if (!$es_partiel) {
   </div>
 <?php elseif ($id_cl_e && $id_eleve && $id_seq_e && !empty($mats_e)):
   $eleve_info = db_one("SELECT * FROM eleve WHERE id_eleve=?", [$id_eleve]);
+  $homo_info = ''; foreach ($eleves_e ?? [] as $x) { if ((int) $x['id_eleve'] === (int) $id_eleve) { $homo_info = $x['homonyme'] ?? ''; break; } }
   $saisi_e    = count(array_filter($mats_e, fn($m) => $m['note'] !== null));
   $seq_lbl    = '';
   foreach ($seqs as $s) { if ($s['id_seq'] == $id_seq_e) { $seq_lbl = h($s['libelle_trim'] . ' — ' . $s['libelle_seq']); break; } }
@@ -800,7 +804,7 @@ if (!$es_partiel) {
     </div>
     <div>
       <div class="fw-bold" style="font-size:.9rem">
-        <?= nom_eleve_aff($eleve_info['Nom_elv'], $eleve_info['Prenom_elv'] ?? '', $eleve_info['Nom_arabe_elv'] ?? '') ?>
+        <?= nom_eleve_aff($eleve_info['Nom_elv'], $eleve_info['Prenom_elv'] ?? '', $eleve_info['Nom_arabe_elv'] ?? '') . h($homo_info) ?>
       </div>
       <div style="font-size:.72rem;color:#6b7280">
         Matricule <?= h($eleve_info['Mat_elv']) ?> &nbsp;|&nbsp;
@@ -1135,7 +1139,7 @@ if (!$es_partiel) {
         ?>
         <tr <?= $no_note ? 'style="opacity:.5"' : '' ?>>
           <td class="text-muted"><?= $i + 1 ?></td>
-          <td class="fw-semibold"><?= h(mb_strtoupper($r['Nom_elv'])) . ' ' . h($r['Prenom_elv'] ?? '') ?></td>
+          <td class="fw-semibold"><?= h(mb_strtoupper($r['Nom_elv'])) . ' ' . h(($r['Prenom_elv'] ?? '') . ($r['homonyme'] ?? '')) ?></td>
           <td class="text-muted" dir="rtl" lang="ar"><?= h($r['Nom_arabe_elv'] ?? '') ?: '—' ?></td>
           <td class="text-center"><span style="background:#f3f4f6;padding:2px 8px;border-radius:8px;font-weight:600"><?= $r['note_src'] !== null ? rtrim(rtrim(number_format((float) $r['note_src'], 2, '.', ''), '0'), '.') : '—' ?></span></td>
           <?php if ($ajust != 0): ?><td class="text-center" style="color:<?= $ajust > 0 ? '#15803d' : '#dc2626' ?>"><?= $r['note_src'] !== null ? ($ajust > 0 ? '+' : '') . $ajust : '—' ?></td><?php endif; ?>

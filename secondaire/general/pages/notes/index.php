@@ -187,6 +187,7 @@ if ($onglet === 'classe') {
         );
         // Classe mixte : seuls les élèves qui suivent cette matière (série).
         $eleves_c = sec_filtrer_eleves_matiere($eleves_c, $id_cl_c, $id_annee, $id_mat_c);
+        eleves_marquer_homonymes($eleves_c);   // homonymes : « (date de naissance) » après le nom
     }
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'save_classe') {
@@ -405,6 +406,7 @@ if ($onglet === 'copie' && ($is_admin || $is_ens)) {
              ORDER BY e.nom, e.prenom",
             [$ajust, $id_annee, $id_cl_cop, $id_mat_cop, $id_seq_src]
         );
+        eleves_marquer_homonymes($preview);
     }
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'exec_copie') {
         csrf_verifier();
@@ -772,7 +774,7 @@ async function ajaxSelectReload(selectEl, containerId) {
 
 <div class="card">
   <div class="card-body p-0">
-    <form method="post">
+    <form method="post" data-autosave-form>
       <?= csrf_champ() ?>
       <input type="hidden" name="action" value="save_classe">
       <input type="hidden" name="id_comp" value="<?= $id_comp_c ?>">
@@ -801,7 +803,7 @@ async function ajaxSelectReload(selectEl, containerId) {
           <?= sec_ligne_serie($eleves_c, $i, 6 + ($series_c ? 1 : 0)) ?>
           <tr>
             <td class="text-muted"><?= $i+1 ?></td>
-            <td class="fw-semibold"><?= h(strtoupper($el['nom']).' '.($el['prenom']??'')) ?></td>
+            <td class="fw-semibold"><?= h(strtoupper($el['nom']).' '.($el['prenom']??'').($el['homonyme']??'')) ?></td>
             <td class="text-muted" style="font-size:.78rem"><?= h(niu_eleve($el) ?: '—') ?></td>
             <?php if ($series_c): ?><td style="font-size:.75rem"><?= h($el['serie'] ?? '—') ?></td><?php endif; ?>
             <td>
@@ -994,6 +996,8 @@ document.addEventListener('submit', function(e){
 
 <?php if ($id_cl_e && $id_eleve && $id_seq_e && !empty($mats_e)):
   $eleve_info = db_one("SELECT * FROM eleve WHERE id=?", [$id_eleve]);
+  eleves_marquer_homonymes($eleves_e);
+  $homo_info = ''; foreach ($eleves_e as $x) { if ((int) $x['id'] === (int) $id_eleve) { $homo_info = $x['homonyme']; break; } }
   $saisi_e    = count(array_filter($mats_e, fn($m) => $m['note'] !== null));
   $seq_lbl    = $seq_active ? h($seq_active['trim_lib'].' — '.$seq_active['libelle']) : '';
   if ($is_admin) {
@@ -1009,7 +1013,7 @@ document.addEventListener('submit', function(e){
     </div>
     <div>
       <div class="fw-bold" style="font-size:.9rem">
-        <?= h(strtoupper($eleve_info['nom']).' '.($eleve_info['prenom']??'')) ?>
+        <?= h(strtoupper($eleve_info['nom']).' '.($eleve_info['prenom']??'').$homo_info) ?>
       </div>
       <div style="font-size:.72rem;color:#6b7280">
         NIU <?= h(niu_eleve($eleve_info) ?: '—') ?> &nbsp;|&nbsp;
@@ -1022,7 +1026,7 @@ document.addEventListener('submit', function(e){
 
 <div class="card">
   <div class="card-body p-0">
-    <form method="post">
+    <form method="post" data-autosave-form>
       <?= csrf_champ() ?>
       <input type="hidden" name="action"   value="save_eleve">
       <input type="hidden" name="id_seq"   value="<?= $id_seq_e ?>">
@@ -1358,7 +1362,7 @@ document.addEventListener('submit', function(e){
         ?>
         <tr <?= $no_note?'style="opacity:.5"':'' ?>>
           <td class="text-muted"><?= $i+1 ?></td>
-          <td class="fw-semibold"><?= h(strtoupper($r['nom']).' '.($r['prenom']??'')) ?></td>
+          <td class="fw-semibold"><?= h(strtoupper($r['nom']).' '.($r['prenom']??'').($r['homonyme']??'')) ?></td>
           <td class="text-center"><span style="background:#f3f4f6;padding:2px 8px;border-radius:8px;font-weight:600"><?= $r['note_src']!==null ? rtrim(rtrim(number_format((float)$r['note_src'],2,'.',''),'0'),'.') : '—' ?></span></td>
           <?php if ($ajust!=0): ?><td class="text-center" style="color:<?= $ajust>0?'#15803d':'#dc2626' ?>"><?= $r['note_src']!==null?($ajust>0?'+':'').$ajust:'—' ?></td><?php endif; ?>
           <td class="text-center">
