@@ -649,6 +649,25 @@ if ($onglet === 'competences_trim') {
             flash_set('succes', 'Compétence supprimée.');
             rediriger("$redir_comp_base&niveau_comp=" . urlencode($niveau) . "&trim_comp=$id_trim");
         }
+
+        // Activer / désactiver (migration secondaire v44) : une compétence
+        // désactivée disparaît de la saisie, des bulletins, relevés, fiches et
+        // des moyennes ; ses notes restent en base et reviennent si on la réactive.
+        if ($action === 'comp_basculer') {
+            $id      = (int)post('comp_id');
+            $niveau  = post('code_niveau');
+            $id_trim = (int)post('id_trim');
+            if (!db_colonne_existe('competence', 'actif')) {
+                flash_set('erreur', "Mise à jour de la base nécessaire (migration secondaire v44) avant de pouvoir désactiver une compétence.");
+            } elseif ($id) {
+                db_exec("UPDATE competence SET actif = 1 - actif WHERE id=?", [$id]);
+                $actif = (int) db_val("SELECT actif FROM competence WHERE id=?", [$id]);
+                flash_set('succes', $actif
+                    ? 'Compétence réactivée : elle compte de nouveau, avec ses notes.'
+                    : 'Compétence désactivée : elle n’apparaît plus et ne compte plus dans les moyennes (ses notes sont conservées).');
+            }
+            rediriger("$redir_comp_base&niveau_comp=" . urlencode($niveau) . "&trim_comp=$id_trim");
+        }
     }
 
     if ($f_niveau_comp && $f_trim_comp) {
@@ -2225,6 +2244,8 @@ function reinitForm() {
       <div class="card-header py-2 px-3 d-flex align-items-center" style="background:#f8faff;border-bottom:1px solid #e5e7eb">
         <span class="fw-bold" style="font-size:.8rem;color:#374151">
           Compétences &mdash; <?= count($competences) ?>
+          <?php $nb_comp_inactives = count(array_filter($competences, fn($c) => isset($c['actif']) && !$c['actif'])); ?>
+          <?php if ($nb_comp_inactives): ?><span class="text-muted fw-normal">(<?= $nb_comp_inactives ?> désactivée<?= $nb_comp_inactives > 1 ? 's' : '' ?>)</span><?php endif; ?>
         </span>
       </div>
       <div class="table-responsive">
@@ -2234,26 +2255,42 @@ function reinitForm() {
               <th style="width:110px;white-space:normal">Matière</th>
               <th>Compétence</th>
               <th style="width:60px" class="text-center">Ordre</th>
+              <th style="width:70px" class="text-center">État</th>
               <th style="width:80px" class="text-end">Actions</th>
             </tr>
           </thead>
           <tbody>
             <?php if (!$competences): ?>
-              <tr><td colspan="4" class="text-center text-muted py-3">Aucune compétence pour ce niveau/trimestre.</td></tr>
-            <?php else: foreach ($competences as $c): ?>
-              <tr>
+              <tr><td colspan="5" class="text-center text-muted py-3">Aucune compétence pour ce niveau/trimestre.</td></tr>
+            <?php else: foreach ($competences as $c): $comp_inactive = isset($c['actif']) && !$c['actif']; ?>
+              <tr style="<?= $comp_inactive ? 'opacity:.55' : '' ?>">
                 <td style="white-space:normal"><?= h($c['mat_libelle']) ?></td>
                 <td style="white-space:normal">
                   <?= h($c['libelle']) ?>
                   <?php if ($c['libelle_en']): ?><br><span class="text-muted" style="font-size:.7rem"><?= h($c['libelle_en']) ?></span><?php endif; ?>
                 </td>
                 <td class="text-center"><?= (int)$c['ordre'] ?></td>
+                <td class="text-center">
+                  <!-- Activer / désactiver : la compétence disparaît de la saisie, des
+                       bulletins, relevés, fiches et des moyennes ; notes conservées. -->
+                  <form method="post" class="d-inline">
+                    <?= csrf_champ() ?>
+                    <input type="hidden" name="action" value="comp_basculer">
+                    <input type="hidden" name="comp_id" value="<?= $c['id'] ?>">
+                    <input type="hidden" name="code_niveau" value="<?= h($f_niveau_comp) ?>">
+                    <input type="hidden" name="id_trim" value="<?= $f_trim_comp ?>">
+                    <button type="submit" class="btn btn-sm" style="padding:1px 8px;font-size:.68rem;border:none;background:<?= $comp_inactive?'#fee2e2':'#dcfce7' ?>;color:<?= $comp_inactive?'#991b1b':'#15803d' ?>"
+                            title="<?= $comp_inactive ? 'Réactiver (elle compte de nouveau, avec ses notes)' : 'Désactiver (elle n’apparaît plus et ne compte plus ; notes conservées)' ?>">
+                      <?= $comp_inactive ? 'Inactive' : 'Active' ?>
+                    </button>
+                  </form>
+                </td>
                 <td class="text-end">
                   <button type="button" class="btn btn-sm btn-light" style="padding:3px 7px"
                           onclick="editComp(<?= $c['id'] ?>,<?= h(json_encode($c['libelle'])) ?>,<?= h(json_encode($c['libelle_en']??'')) ?>,<?= (int)$c['ordre'] ?>,<?= h(json_encode($c['mat_libelle'])) ?>)">
                     <i class="bi bi-pencil" style="font-size:.72rem"></i>
                   </button>
-                  <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette compétence ?\nToutes les notes déjà saisies pour elle seront perdues.')">
+                  <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette compétence ?\nToutes les notes déjà saisies pour elle seront perdues.\n\nPour la retirer en gardant ses notes, cliquez plutôt sur « Active » (désactiver).')">
                     <?= csrf_champ() ?>
                     <input type="hidden" name="action" value="comp_supprimer">
                     <input type="hidden" name="comp_id" value="<?= $c['id'] ?>">

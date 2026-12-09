@@ -95,7 +95,7 @@ $code_niveau = db_val("SELECT code_niveau FROM classe WHERE id=?", [$insc['id_cl
 $competences_par_mat = []; // [id_mat] => [ {id, libelle, ordre}, ... ]
 foreach ($disciplines as $d) {
     $competences_par_mat[$d['id_mat']] = db_all(
-        "SELECT * FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=? ORDER BY ordre",
+        "SELECT * FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=?" . sec_comp_actif_sql() . " ORDER BY ordre",
         [$d['id_mat'], $code_niveau, $id_trim]
     );
     // Section anglophone : intitulé anglais de la compétence s'il est saisi
@@ -884,9 +884,18 @@ foreach ($disciplines as $d) {
 // via cell2l() défini plus haut.)
 // Mode lisible : le bas du bulletin reste d'un seul tenant — s'il ne tient
 // plus sous le tableau, il part sur la page suivante.
-if ($lisible && $pdf->GetY() + $h_pied_l > $bas_dispo) {
+// Mode 1 page (09/12/2026) : quand le tableau a trop de compétences pour
+// laisser la place du bas (classes FORM surtout, même à la police minimale),
+// le bas part lui aussi entier sur une 2e page. Auparavant, chaque case qui
+// dépassait déclenchait un saut de page automatique puis revenait à sa
+// position (SetXY) : une page presque vide PAR CASE, ~24 pages par élève et
+// des PDF de classe énormes. Limite : le cadre OBSERVATIONS s'étire jusqu'à
+// $ph - 4.8 (section 6) et doit garder sa hauteur minimale ($footer_fixe la
+// compte) — tant que c'est le cas, le bulletin reste sur 1 page.
+if ($lisible ? $pdf->GetY() + $h_pied_l > $bas_dispo : $pdf->GetY() + $footer_fixe > $ph - 4.8) {
     $nouvelle_page();
 }
+$pdf->SetAutoPageBreak(false);   // le bas du bulletin tient sur sa page : jamais de saut automatique
 $pdf->Ln(1);
 $y_bas    = $pdf->GetY();
 $f5_fr = $lisible ? 8.5 : 9;  // libellés FR (gras) — en mode lisible, la place gagnée sert à aérer

@@ -321,6 +321,7 @@ function selectionner_base_link(string $db): void {
         $GLOBALS['_link_identifiants'] = $cle;
     }
     mysqli_select_db($link, $db);
+    $GLOBALS['_base_selectionnee'] = $db;   // clé du cache de db_colonne_existe() (une base par école)
 }
 
 // ── Exécution d'un traitement DANS la base d'une autre école ─────────

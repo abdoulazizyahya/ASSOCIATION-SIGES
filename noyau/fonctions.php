@@ -3622,7 +3622,7 @@ function sec_controle_notes_html(int $id_classe, int $id_trim, string $mode): st
         $nb = (int) db_val("SELECT COUNT(*) FROM inscription WHERE id_classe=? AND id_annee=?", [$id_classe, $t['id_annee']]);
         if (!$nb) return '';
         $filtre = $mode === 'comp'
-            ? "n.id_competence IN (SELECT cp.id FROM competence cp WHERE cp.id_trim=? AND cp.id_matiere=d.id_mat AND cp.code_niveau=?)"
+            ? "n.id_competence IN (SELECT cp.id FROM competence cp WHERE cp.id_trim=? AND cp.id_matiere=d.id_mat AND cp.code_niveau=?" . sec_comp_actif_sql('cp') . ")"
             : "n.id_seq IN (SELECT s.id FROM sequence s WHERE s.id_trim=?)";
         $pf = $mode === 'comp' ? [$id_trim, (string) ($cl['code_niveau'] ?? '')] : [$id_trim];
         $ens = sec_sql_enseignant_trimestre((string) $t['annee'], (int) $t['ordre']);
@@ -3630,7 +3630,7 @@ function sec_controle_notes_html(int $id_classe, int $id_trim, string $mode): st
                                (SELECT COUNT(DISTINCT n.id_eleve) FROM note n JOIN inscription i ON i.id_eleve=n.id_eleve AND i.id_classe=d.IDClasses AND i.id_annee=?
                                  WHERE n.id_matiere=d.id_mat AND n.valeur IS NOT NULL AND $filtre) notes,
                                e.nom_ens, e.prenom_ens, " . (db_colonne_existe('enseignant', 'statut_ens') ? 'e.statut_ens' : "'actif'") . " statut
-                        FROM discipline d JOIN matiere m ON m.id=d.id_mat
+                        FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
                         LEFT JOIN dispenser disp ON disp.IDClasses=d.IDClasses AND disp.id_mat=d.id_mat AND disp.val_annee=?
                         LEFT JOIN enseignant e ON e.matricule_ens=$ens
                         WHERE d.IDClasses=? ORDER BY d.ordre" . sec_ordre_num() . ", m.libelle",
@@ -3694,6 +3694,28 @@ function desactiver_periodes_annee(?int $id_annee, ?int $sauf_annee = null): voi
 // auto-amorçage à l'usage plutôt qu'un écran dédié (hors scope de cette
 // étape). Nom volontairement distinct de sequences_trimestre_actif() (même
 // fichier, système du PRIMAIRE) — deux systèmes non interchangeables.
+// ==== trimestre_titre ====
+/** Titre court d'un trimestre pour les documents : « 1er TRIMESTRE »,
+ *  « 2e TRIMESTRE »… (« 1st TERM » en anglais), d'après son ordre dans
+ *  l'année — jamais « TRIMESTRE : TRIMESTRE 1 ». */
+function trimestre_titre(array $trim): string {
+    $o = (int) ($trim['ordre'] ?? 0);
+    if ($o < 1) return strtoupper((string) ($trim['libelle'] ?? ''));
+    $en = [1 => '1st', 2 => '2nd', 3 => '3rd'][$o] ?? $o . 'th';
+    return bt(($o === 1 ? '1er' : $o . 'e') . ' TRIMESTRE', $en . ' TERM');
+}
+
+// ==== sec_comp_actif_sql ====
+/** Filtre SQL « compétence active » (migration secondaire v44) :
+ *  " AND c.actif=1" — vide tant que la colonne n'existe pas (école pas
+ *  encore migrée : toutes les compétences restent prises). Une compétence
+ *  désactivée n'apparaît ni à la saisie, ni sur les bulletins, relevés et
+ *  fiches, et ne compte dans aucune moyenne ; ses notes sont conservées. */
+function sec_comp_actif_sql(string $alias = ''): string {
+    if (!db_colonne_existe('competence', 'actif')) return '';
+    return ' AND ' . ($alias !== '' ? $alias . '.' : '') . 'actif=1';
+}
+
 function get_trimestre_actif(): array {
     $annee = get_annee_active();
     if (empty($annee['id'])) return [];
@@ -7081,7 +7103,7 @@ function pv_charger_donnees_comp(int $id_classe, int $id_trim, int $id_annee): a
     $competences_par_mat = [];
     foreach ($disciplines as $d) {
         $competences_par_mat[$d['id_mat']] = db_all(
-            "SELECT id, id_matiere FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=? ORDER BY ordre",
+            "SELECT id, id_matiere FROM competence WHERE id_matiere=? AND code_niveau=? AND id_trim=?" . sec_comp_actif_sql() . " ORDER BY ordre",
             [$d['id_mat'], $code_niveau, $id_trim]
         );
     }
@@ -7213,14 +7235,14 @@ function stat_jointures_notes_periode(string $in_t): array {
         return ["JOIN trimestre tq ON tq.id IN ($in_t)
                  LEFT JOIN competence comp ON comp.id = n.id_competence
                  LEFT JOIN sequence sq ON sq.id = n.id_seq",
-                "JOIN classe cl ON cl.id=i.id_classe AND ((comp.id IS NOT NULL AND comp.id_trim = tq.id AND cl.code_niveau = comp.code_niveau)
+                "JOIN classe cl ON cl.id=i.id_classe AND ((comp.id IS NOT NULL AND comp.id_trim = tq.id AND cl.code_niveau = comp.code_niveau" . sec_comp_actif_sql('comp') . ")
                                                        OR (comp.id IS NULL AND sq.id_trim = tq.id))"];
     }
     if (est_technique()) {
         return ["JOIN sequence sq ON sq.id = n.id_seq AND sq.id_trim IN ($in_t)",
                 "JOIN classe cl ON cl.id=i.id_classe"];
     }
-    return ["JOIN competence comp ON comp.id = n.id_competence AND comp.id_trim IN ($in_t)",
+    return ["JOIN competence comp ON comp.id = n.id_competence AND comp.id_trim IN ($in_t)" . sec_comp_actif_sql('comp'),
             "JOIN classe cl ON cl.id=i.id_classe AND cl.code_niveau=comp.code_niveau"];
 }
 
@@ -7395,7 +7417,7 @@ function calc_bilan_classe_genre(int $id_classe, int $id_annee, string $val_anne
     $nb_inscrits = count($eleves);
     if ($nb_inscrits === 0 || empty($seq_ids)) return $vide;
 
-    $disciplines = db_all("SELECT id_mat, coef FROM discipline WHERE IDClasses=?", [$id_classe]);
+    $disciplines = db_all("SELECT d.id_mat, d.coef FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1 WHERE d.IDClasses=?", [$id_classe]);   // matière désactivée : hors calcul
     $in_ph = implode(',', array_fill(0, count($seq_ids), '?'));
     $notes_idx = []; $abs_just = []; $notes_count = [];
     $all_notes = db_all(
