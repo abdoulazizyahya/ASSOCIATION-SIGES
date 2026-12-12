@@ -919,7 +919,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
         // Nom de la matière/compétence : taille agrandie par défaut (8pt) pour
         // les noms courts, réduite automatiquement (jusqu'à 5.5pt) pour les
         // noms longs afin de ne jamais déborder sur une 2e ligne (demande explicite).
-        [, $mat_lib] = fpdf_texte_ajuste($pdf, (bulletin_en() && ($d['matiere_en'] ?? '') !== '' ? $d['matiere_en'] : $d['matiere']), $cD, 8.0, 5.5);
+        [, $mat_lib] = fpdf_texte_ajuste($pdf, sec_libelle_matiere_bulletin($d), $cD, 8.0, 5.5);
         $pdf->SetX($ml);
         $pdf->Cell($cD, $row_h, u($mat_lib), 1, 0, 'L', true);
         $pdf->SetFont('Arial', '', 6.5);

@@ -1281,8 +1281,25 @@ function secondaire_ajuster_lv2_classe(int $id_classe, ?string $code_niveau): vo
  * l'école est ignoré. INSERT IGNORE : jamais d'écrasement.
  */
 function secondaire_auto_matieres_classe_technique(int $id_classe): int {
-    $c = db_one("SELECT code_niveau, id_filiere FROM classe WHERE id=?", [$id_classe]);
-    if (!$c || !$c['code_niveau'] || !$c['id_filiere']) return 0;
+    $c = db_one("SELECT code_niveau, id_filiere, libelle_section FROM classe WHERE id=?", [$id_classe]);
+    if (!$c || !$c['code_niveau']) return 0;
+    // Modèle « Matières par niveau » du niveau + filière + section, s'il existe
+    // (technique anglophone FORM 1-5 sans filière, 12/12/2026 :
+    // bd/assoc/seed_ref_ecole_technique_anglophone.sql).
+    if (sec_modeles_niveau_dispo()) {
+        $modele = db_all("SELECT dn.id_mat, dn.id_groupe, dn.coef, dn.ordre FROM discipline_niveau dn JOIN matiere m ON m.id = dn.id_mat
+                          WHERE dn.code_niveau = ? AND dn.id_serie = 0 AND dn.id_filiere = ? AND dn.libelle_section = ? ORDER BY dn.ordre",
+                         [$c['code_niveau'], (string) ($c['id_filiere'] ?? ''), (string) ($c['libelle_section'] ?? '')]);
+        if ($modele) {
+            foreach ($modele as $r) {
+                db_exec("INSERT IGNORE INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
+                        [(int) $r['id_mat'], $id_classe, (int) $r['id_groupe'], (int) $r['coef'], (string) $r['ordre']]);
+            }
+            db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+            return count($modele);
+        }
+    }
+    if (!$c['id_filiere']) return 0;
 
     $source = db_val(
         "SELECT cl.id FROM classe cl
@@ -2383,11 +2400,12 @@ function sec_bulletin_regroupement(int $id_classe): string {
     static $cache = [];
     if (!array_key_exists($id_classe, $cache)) {
         $cache[$id_classe] = 'groupe';
-        // Technique : toujours par groupe (Enseignement général / professionnel / autres).
-        if (!est_technique() && sec_regroupement_dispo()) {
+        // Technique : par groupe (Enseignement général / professionnel / autres)
+        // ou sans regroupement (technique anglophone, 12/12/2026) — pas par catégorie.
+        if (sec_regroupement_dispo()) {
             $m = db_val("SELECT r.mode FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau
                           JOIN bulletin_regroupement r ON r.id_cycle = n.id_cycle COLLATE utf8mb4_unicode_ci WHERE c.id = ?", [$id_classe]);
-            if ($m === 'categorie' || $m === 'aucun') $cache[$id_classe] = $m;
+            if ($m === 'aucun' || ($m === 'categorie' && !est_technique())) $cache[$id_classe] = $m;
         }
     }
     return $cache[$id_classe];
@@ -6672,6 +6690,12 @@ function sec_sql_matiere_bilingue(string $m = 'm'): string {
     // Traduction identique au nom, majuscules mises à part (« Business
     // Mathematics » pour BUSINESS MATHEMATICS, 12/12/2026) : pas de « X / X ».
     return "CASE WHEN COALESCE($m.libelle_en,'') <> '' AND UPPER(TRIM($m.libelle_en)) <> UPPER(TRIM($m.libelle)) THEN CONCAT($paire) ELSE $m.libelle END";
+}
+/** Libellé d'une matière sur un bulletin TECHNIQUE (colonnes matiere / matiere_en) :
+ *  l'anglais sur un bulletin anglais, sauf s'il ne diffère que par les majuscules (12/12/2026). */
+function sec_libelle_matiere_bulletin(array $d): string {
+    $fr = (string) ($d['matiere'] ?? ''); $en = trim((string) ($d['matiere_en'] ?? ''));
+    return bulletin_en() && $en !== '' && mb_strtoupper($en) !== mb_strtoupper(trim($fr)) ? $en : $fr;
 }
 function sec_sql_groupe_bilingue(string $g = 'g'): string {
     return db_colonne_existe('groupe', 'libelle_en')

@@ -15,6 +15,16 @@ if (!$e) { asso_haut('Établissement introuvable'); asso_bas(); exit; }
 
 $msg = ''; $err = '';
 
+// École secondaire : ordre (général / technique) et langue d'enseignement,
+// lus dans la base de l'école (12/12/2026). null = base absente ou illisible.
+$lire_ordre = function () use ($id, $e): ?array {
+    if (($e['type_enseignement'] ?? '') !== 'secondaire') return null;
+    try {
+        return avec_ecole($id, fn($l) => ecole_one($l, "SELECT ordre_enseignement, langue_enseignement FROM etablissement LIMIT 1"));
+    } catch (\Throwable $ex) { return null; }
+};
+$ordre_ecole = $lire_ordre();
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
     $nom     = trim($_POST['nom'] ?? '');
@@ -83,6 +93,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
         $e = assoc_one("SELECT * FROM etablissement WHERE id=?", [$id]);
         $msg = "Établissement mis à jour.";
+        // Enseignement général / technique et langue (base de l'école).
+        if ($ordre_ecole !== null && isset($_POST['ordre_enseignement'], $_POST['langue_enseignement'])) {
+            $ordre_n  = $_POST['ordre_enseignement'] === 'technique' ? 'technique' : 'general';
+            $langue_n = in_array($_POST['langue_enseignement'], ['anglophone', 'bilingue'], true) ? $_POST['langue_enseignement'] : 'francophone';
+            if ($ordre_n !== ($ordre_ecole['ordre_enseignement'] ?? 'general') || $langue_n !== ($ordre_ecole['langue_enseignement'] ?? 'francophone')) {
+                try {
+                    $cr = avec_ecole($id, fn($l) => ecole_changer_ordre_langue($l, $ordre_n, $langue_n));
+                    journaliser_action('etablissement_ordre_langue', $id, "$ordre_n / $langue_n");
+                    $msg .= ' Enseignement ' . ($ordre_n === 'technique' ? 'technique' : 'général') . " $langue_n." . ($cr !== '' ? " $cr" : '');
+                } catch (\Throwable $ex) {
+                    $err = "Enseignement / langue non modifiés : " . $ex->getMessage();
+                }
+                $ordre_ecole = $lire_ordre();
+            }
+        }
     }
 }
 
@@ -154,6 +179,28 @@ asso_haut('Modifier — ' . $e['nom']);
              placeholder="<?= ($e['db_user'] ?? '') !== '' ? 'inchangé' : '' ?>">
       <div class="form-text small text-muted2">Laisser vide pour ne pas le changer · testé avant enregistrement</div>
     </div>
+    <?php if ($ordre_ecole !== null): $oe = $ordre_ecole['ordre_enseignement'] ?? 'general'; $le = $ordre_ecole['langue_enseignement'] ?? 'francophone'; ?>
+    <div class="col-6">
+      <label class="form-label small">Enseignement</label>
+      <select name="ordre_enseignement" class="form-select form-select-sm">
+        <option value="general" <?= $oe !== 'technique' ? 'selected' : '' ?>>Général</option>
+        <option value="technique" <?= $oe === 'technique' ? 'selected' : '' ?>>Technique</option>
+      </select>
+    </div>
+    <div class="col-6">
+      <label class="form-label small">Langue d'enseignement</label>
+      <select name="langue_enseignement" class="form-select form-select-sm">
+        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue'] as $v => $lib): ?>
+          <option value="<?= $v ?>" <?= $le === $v ? 'selected' : '' ?>><?= $lib ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="col-12 form-text small text-muted2 mt-0">
+      Général : notes par compétence (APC) ou par matière selon le cycle. Technique : notes par séquence, bulletins par matière.
+      Technique anglophone ou bilingue : niveaux FORM 1-5, matières et coefficients de référence ajoutés s'ils manquent
+      (aucune classe, note ou matière existante n'est retirée).
+    </div>
+    <?php endif; ?>
     <div class="col-12">
       <div class="form-check">
         <input class="form-check-input" type="checkbox" name="actif" id="actif" <?= $e['actif'] ? 'checked' : '' ?>>

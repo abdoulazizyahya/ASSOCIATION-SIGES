@@ -886,7 +886,7 @@ foreach ($eleves as $el) {
             // pour les noms courts, réduite automatiquement (jusqu'à 5.5pt)
             // pour les noms longs afin de ne jamais déborder (demande
             // explicite) — identique à secondaire/technique/pages/bulletins/pdf.php.
-            [, $mat_lib_c] = fpdf_texte_ajuste_c($pdf, (bulletin_en() && ($d['matiere_en'] ?? '') !== '' ? $d['matiere_en'] : $d['matiere']), $cD, 8.0, 5.5);
+            [, $mat_lib_c] = fpdf_texte_ajuste_c($pdf, sec_libelle_matiere_bulletin($d), $cD, 8.0, 5.5);
             $pdf->SetX($ml);
             $pdf->Cell($cD, $row_h, uc($mat_lib_c), 1, 0, 'L', true);
             $pdf->SetFont('Arial', '', 6.5);
