@@ -47,14 +47,7 @@ function fmt_note_b(?float $v): string {
 // appreciation_moyenne_apc() : noyau/fonctions.php (partagée avec le bulletin annuel).
 
 function mention_gen_b(float $a): string {
-    if (bulletin_en()) {
-        if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Very good';
-        if ($a >= 12) return 'Good'; if ($a >= 10) return 'Fairly good';
-        if ($a >= 8)  return 'Average'; return 'Insufficient';
-    }
-    if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Tres bien';
-    if ($a >= 12) return 'Bien'; if ($a >= 10) return 'Assez bien';
-    if ($a >= 8)  return 'Passable'; return 'Insuffisant';
+    return mention_appreciation($a);   // grille d'appréciation (12/12/2026), FR ou EN selon le bulletin
 }
 
 function rang_eleve_b(float $avg, array $avgs_sorted): int {

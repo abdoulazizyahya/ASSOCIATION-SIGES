@@ -321,10 +321,7 @@ function lettre_groupe_b(float $a): string {
     if ($a >= 10) return 'C'; if ($a >= 8)  return 'D'; return 'E';
 }
 function mention_gen_b(float $a): string {
-    if (bulletin_en()) return mention_gen_en($a);
-    if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Tres bien';
-    if ($a >= 12) return 'Bien'; if ($a >= 10) return 'Assez bien';
-    if ($a >= 8)  return 'Passable'; return 'Insuffisant';
+    return mention_appreciation($a);   // grille d'appréciation (12/12/2026), FR ou EN selon le bulletin
 }
 
 // ── Décisions du conseil de classe (fournies par l'utilisateur) ────

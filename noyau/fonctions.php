@@ -2891,11 +2891,40 @@ function rang_suffixe(int $rang): string {
     return [1 => 'st', 2 => 'nd', 3 => 'rd'][$rang % 10] ?? 'th';
 }
 
-// Mention générale en anglais (Excellent, Tres bien… du bulletin français).
+// Grille d'appréciation des notes (12/12/2026, fournie par l'utilisateur) :
+// [seuil, français, anglais], du plus haut au plus bas. Une moyenne vaut
+// l'appréciation du premier seuil qu'elle atteint.
+const GRILLE_APPRECIATION = [
+    [20, 'Parfait',     'Perfect'],       // 20
+    [18, 'Excellent',   'Excellent'],     // [18 – 19,99]
+    [16, 'Très bien',   'Very good'],     // [16 – 17,99]
+    [14, 'Bien',        'Good'],          // [14 – 15,99]
+    [12, 'Assez bien',  'Fairly good'],   // [12 – 13,99]
+    [10, 'Passable',    'Fair'],          // [10 – 11,99]
+    [9,  'Médiocre',    'Mediocre'],      // [9 – 9,99]
+    [8,  'Insuffisant', 'Insufficient'],  // [8 – 8,99]
+    [7,  'Faible',      'Weak'],          // [7 – 7,99]
+    [2,  'Très faible', 'Very weak'],     // [2 – 6,99]
+    [0,  'Nul',         'Nil'],           // [0 – 1,99]
+];
+
+/**
+ * Appréciation d'une note ou d'une moyenne sur 20 (GRILLE_APPRECIATION).
+ * Arrondie à 2 décimales comme à l'affichage : 9,999 imprimé « 10.00 » vaut
+ * « Passable ». $en : null = langue du bulletin en cours (bulletin_en()).
+ */
+function mention_appreciation(float $a, ?bool $en = null): string {
+    $en ??= function_exists('bulletin_en') && bulletin_en();
+    $a = round($a, 2);
+    foreach (GRILLE_APPRECIATION as [$seuil, $fr, $an]) {
+        if ($a >= $seuil) return $en ? $an : $fr;
+    }
+    return $en ? 'Nil' : 'Nul';
+}
+
+// Mention générale en anglais (grille d'appréciation).
 function mention_gen_en(float $a): string {
-    if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Very good';
-    if ($a >= 12) return 'Good'; if ($a >= 10) return 'Fairly good';
-    if ($a >= 8)  return 'Average'; return 'Insufficient';
+    return mention_appreciation($a, true);
 }
 
 // Mention d'une matière en anglais, sur 2 lignes (« Compétences\nacquises »).

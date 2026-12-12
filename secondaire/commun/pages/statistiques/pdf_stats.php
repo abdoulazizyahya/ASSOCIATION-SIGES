@@ -197,7 +197,7 @@ if ($onglet === 'eleves') {
         $st = calc_stats_pdf((int)$c['id'], $id_annee, $vue, $id_trim_comp);
         $g_nb += $st['nb']; $g_admis += $st['admis'];
         if ($st['moy']!==null) $g_moys[]=$st['moy'];
-        $mention = $st['moy']!==null ? ($st['moy']>=16?'Excellent':($st['moy']>=14?'Très bien/Very good':($st['moy']>=12?'Bien/Good':($st['moy']>=10?'Assez bien/Fairly good':'Insuffisant/Poor')))) : '—';
+        $mention = $st['moy']!==null ? mention_appreciation((float) $st['moy'], false) . '/' . mention_appreciation((float) $st['moy'], true) : '—';   // grille d'appréciation (12/12/2026)
         $fill = ($st['moy']!==null && $st['moy']<10);
         $pdf->SetFillColor(255,235,235);
         $pdf->SetX($ml);

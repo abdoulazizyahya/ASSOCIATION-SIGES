@@ -6,6 +6,13 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
+// Technique ANGLOPHONE (12/12/2026) : même bulletin par matière que le général
+// (anglais à gauche, présentation commune, B.P. / adresse / e-mail) — même
+// requête, mêmes données (discipline, notes par séquence).
+if (langue_enseignement_courante() === 'anglophone') {
+    header('Location: ' . APP_URL . '/secondaire/general/pages/bulletins_matieres/pdf_classe.php' . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''), true, 302);
+    exit;
+}
 exiger_connexion();
 bulletin_fixer_langue((int) ($_GET['classe'] ?? 0));   // section anglophone : anglais / traduction française
 
@@ -486,7 +493,7 @@ $fmt = function (?float $v): string {
 // la largeur de cMEN a été vérifiée pour accueillir ces libellés sur 2 lignes.
 $mention_mat = fn(?float $a): string => $a === null ? '' : (bulletin_en() ? mention_mat_en($a) : null) ?? ($a >= 14 ? "Compétences TB\nacquises" : ($a >= 12 ? "Compétences\nbien acquises" : ($a >= 10 ? "Compétences\nacquises" : "Compétences\nnon acquises")));
 $lettre_grp  = fn(?float $a): string => $a === null ? '' : ($a >= 16 ? 'A' : ($a >= 14 ? 'B' : ($a >= 12 ? 'C+' : ($a >= 10 ? 'C' : ($a >= 8 ? 'D' : 'E')))));
-$mention_gen = fn(?float $a): string => $a === null ? '' : (bulletin_en() ? mention_gen_en($a) : null) ?? ($a >= 16 ? 'Excellent' : ($a >= 14 ? 'Tres bien' : ($a >= 12 ? 'Bien' : ($a >= 10 ? 'Assez bien' : ($a >= 8 ? 'Passable' : 'Insuffisant')))));
+$mention_gen = fn(?float $a): string => $a === null ? '' : mention_appreciation($a);   // grille d'appréciation (12/12/2026)
 $rang_eleve  = function (float $avg, array $sorted): int { $r = 1; foreach ($sorted as $a) { if ($a > $avg) $r++; else break; } return $r; };
 
 // Constantes mise en page
