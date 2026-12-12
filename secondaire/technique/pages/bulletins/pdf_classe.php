@@ -249,7 +249,7 @@ if ($is_seq_mode) {
 } else {
     $trim_info  = db_one("SELECT * FROM trimestre WHERE id=?", [$id_trim]);
     $seqs_trim  = db_all("SELECT s.*, t.libelle AS trimestre FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE s.id_trim=? ORDER BY s.ordre", [$id_trim]);
-    $titre_bull = strtoupper($trim_info['libelle'] ?? '');
+    $titre_bull = mb_strtoupper($trim_info['libelle'] ?? '');
 }
 $nb_seqs = count($seqs_trim);
 $seq_ids = array_column($seqs_trim, 'id');
@@ -658,7 +658,7 @@ foreach ($eleves as $el) {
         ($etab['region_fr'] ?? '') . "\n" .
         ($etab['departement_fr'] ?? '') . "\n" .
         ($etab['arrondissement_fr'] ?? '') . "\n" .
-        strtoupper($etab['nom_fr'] ?? '') . "\n" .
+        mb_strtoupper($etab['nom_fr'] ?? '') . "\n" .
         "B.P. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Tel.: " . ($etab['telephone'] ?? '') . "\n" .
         ($etab['email'] ?? '')
     ), 0, 'C');
@@ -691,7 +691,7 @@ foreach ($eleves as $el) {
         ($etab['region_en'] ?? '') . "\n" .
         ($etab['division_en'] ?? '') . "\n" .
         ($etab['subdivision_en'] ?? '') . "\n" .
-        strtoupper($etab['nom_en'] ?? '') . "\n" .
+        mb_strtoupper($etab['nom_en'] ?? '') . "\n" .
         "P.O. BOX. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Phone: " . ($etab['telephone'] ?? '') . "\n" .
         ($etab['email'] ?? '')
     ),
@@ -768,7 +768,7 @@ foreach ($eleves as $el) {
 	cell2l_c($pdf, 30, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 8, 7.5, $gris, true);
 	//	cell2l($pdf, 26, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 28, 7.5, $gris, true);
 	$pdf->SetFont('Arial', 'BI', 9);
-	$pdf->Cell(110, 5.5, uc(strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
+	$pdf->Cell(110, 5.5, uc(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
 	cell2l_c($pdf, 16, 5.5, 'GENRE :', 'Gender', 'L', true, 8, 7.5, $gris, true);
 	$pdf->SetFont('Arial', 'I', 8);
 	$pdf->Cell(12, 5.5, $eleve['sexe'] ?? '', 1, 1, 'C');
@@ -966,7 +966,7 @@ foreach ($eleves as $el) {
         $pdf->SetFont('Arial', 'BI', 6.5);
         pdf_fill($pdf, 'ligne_total_groupe');
         $pdf->SetX($ml);
-        $pdf->Cell($cD, $row_h, uc('TOTAL ' . strtoupper($glb)), 1, 0, 'L', true);
+        $pdf->Cell($cD, $row_h, uc('TOTAL ' . mb_strtoupper($glb)), 1, 0, 'L', true);
         if ($is_seq_mode) {
             $pdf->Cell($cNOT, $row_h, '', 1, 0, 'C', true);
         } else {
@@ -1037,8 +1037,8 @@ foreach ($eleves as $el) {
         ['Absences Jus.', 'Justified Abs.', (string)$heur_jus_c, "Tableau d'honneur", 'Roll of honor', true,  $tab_honneur_c],
         ['Absences NJ.',  'Unjustified Abs', (string)$heur_nj_c,  'Encouragement',     'Encouragement', true,  $encourag_c],
         ['Exclusion(jrs)', 'Exclu.', '---',        'Félicitations',     'Congratulation', false, $felicit_c],
-        ['Avert. conduite', 'Warning Behavior', null, 'Avert. Travail', 'Worning Work', false, $avert_trav_c, $avert_cond_c],
-        ['Blâme conduite',  'Blame Behavior',   null, 'Blâme Travail',  'Blame Behavior', false, $blame_trav_c, $blame_cond_c],
+        ['Avert. conduite', 'Warning Behavior', null, 'Avert. Travail', 'Warning Work', false, $avert_trav_c, $avert_cond_c],
+        ['Blâme conduite',  'Blame Behavior',   null, 'Blâme Travail',  'Blame Work', false, $blame_trav_c, $blame_cond_c],
     ];
     $prof_rows = [
         ['Moy. de la classe', 'Class Average',     $fmt($moy_classe_all)],

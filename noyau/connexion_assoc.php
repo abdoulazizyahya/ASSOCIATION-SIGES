@@ -456,8 +456,9 @@ function charger_schema_ecole(mysqli &$l, array $seed, string $type = 'primaire'
         // visible (noyau/layout/menu_secondaire.php) — jamais les deux à la fois.
         $statut = in_array($seed['statut'] ?? '', ['public', 'prive'], true) ? $seed['statut'] : 'public';
         $chef_fr = $statut === 'prive' ? 'Le Principal' : 'Le Proviseur';
-        $ordre   = ($seed['ordre_enseignement'] ?? '') === 'technique' ? 'technique' : 'general';
+        $ordre   = ordre_enseignement_valide($seed['ordre_enseignement'] ?? '');
         $langue  = in_array($seed['langue_enseignement'] ?? '', ['anglophone', 'bilingue'], true) ? $seed['langue_enseignement'] : 'francophone';
+        if ($ordre === 'islamique') $langue = 'francophone';
         $st = mysqli_prepare($l,
             "INSERT INTO etablissement (id, nom_fr, nom_en, sigle, ville, chef_etablissement, statut, ordre_enseignement, langue_enseignement)
              VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -650,6 +651,13 @@ function charger_seed_ref_ecole(mysqli $l): int {
     return $n;
 }
 
+// Ordre d'enseignement d'une école secondaire : 'general', 'technique' ou
+// 'islamique' (professionnel islamique, 12/12/2026). Toute autre valeur → 'general'.
+const ORDRES_ENSEIGNEMENT = ['general' => 'Général', 'technique' => 'Technique', 'islamique' => 'Islamique (professionnel)'];
+function ordre_enseignement_valide($ordre): string {
+    return in_array($ordre, ['technique', 'islamique'], true) ? $ordre : 'general';
+}
+
 // École secondaire (schema_ref_ecole_secondaire.sql) : équivalent de
 // charger_seed_ref_ecole() ci-dessus pour les tables niveau/section_classe/
 // groupe/serie — voir bd/assoc/seed_ref_ecole_secondaire.sql.
@@ -658,11 +666,24 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general',
     $sql = @file_get_contents($f);
     if ($sql === false || trim($sql) === '') return 0;
     $tech_an = (string) @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_technique_anglophone.sql');
-    if ($ordre === 'technique' && $langue === 'anglophone') {
+    // Retire les références pédagogiques du général (sections Fr/An, niveaux
+    // 6e-Tle, groupes, séries, matières APC). Une instruction peut finir par
+    // « ;   -- commentaire » (séries) : sans le commentaire dans le motif, le
+    // retrait avalait l'instruction suivante, les opérateurs de paiement
+    // (école technique sans « CASH » : aucun paiement possible, 12/12/2026).
+    $retirer_pedago = fn(string $s): string => preg_replace(
+        '/^INSERT IGNORE INTO `(section_classe|niveau|groupe|serie|matiere|bulletin_modele_cycle)`.*?;[ \t]*(?:--[^\n]*)?$/ms', '', $s);
+    if ($ordre === 'islamique') {
+        // Enseignement ISLAMIQUE (professionnel, 12/12/2026) : partie commune +
+        // niveaux (Mise à niveau, 1ère à 10ème année), groupes, matières et
+        // modèle par niveau de seed_ref_ecole_islamique.sql (repris de CEDEV).
+        $sql = $retirer_pedago($sql);
+        $sql .= "\n" . (string) @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_islamique.sql');
+    } elseif ($ordre === 'technique' && $langue === 'anglophone') {
         // Technique ANGLOPHONE (12/12/2026) : partie commune + FORM 1-5,
         // matières et modèle par niveau (seed_ref_ecole_technique_anglophone.sql),
         // sans les références francophones d'ABZ_MBE.
-        $sql = preg_replace('/^INSERT IGNORE INTO `(section_classe|niveau|groupe|serie|matiere|bulletin_modele_cycle)`.*?;[ \t]*$/ms', '', $sql);
+        $sql = $retirer_pedago($sql);
         $sql .= "\n" . $tech_an;
     } elseif ($ordre === 'technique') {
         // École TECHNIQUE : on garde la partie commune (opérateurs de
@@ -670,7 +691,7 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general',
         // PAS les références pédagogiques du général (sections Fr/An,
         // niveaux 6e-3e, séries de langue, matières APC) — remplacées par
         // celles d'ABZ_MBE (bd/assoc/seed_ref_ecole_technique.sql).
-        $sql = preg_replace('/^INSERT IGNORE INTO `(section_classe|niveau|groupe|serie|matiere|bulletin_modele_cycle)`.*?;[ \t]*$/ms', '', $sql);
+        $sql = $retirer_pedago($sql);
         $tech = @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_technique.sql');
         if ($tech !== false) $sql .= "\n" . $tech;
         // Technique BILINGUE : les références anglophones s'ajoutent aux francophones.
@@ -702,12 +723,21 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general',
  * Retour : compte rendu ('' si rien de plus que le changement).
  */
 function ecole_changer_ordre_langue(mysqli $l, string $ordre, string $langue): string {
-    $ordre  = $ordre === 'technique' ? 'technique' : 'general';
-    $langue = in_array($langue, ['anglophone', 'bilingue'], true) ? $langue : 'francophone';
+    $ordre  = ordre_enseignement_valide($ordre);
+    $langue = in_array($langue, ['anglophone', 'bilingue'], true) && $ordre !== 'islamique' ? $langue : 'francophone';
     $st = mysqli_prepare($l, "UPDATE etablissement SET ordre_enseignement = ?, langue_enseignement = ?");
     mysqli_stmt_bind_param($st, 'ss', $ordre, $langue);
     mysqli_stmt_execute($st);
     mysqli_stmt_close($st);
+    if ($ordre === 'islamique') {
+        // Références islamiques (niveaux, groupes, matières, modèle par niveau) :
+        // seulement ce qui manque, rien d'existant n'est retiré.
+        $sql = (string) @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_islamique.sql');
+        if ($sql !== '' && mysqli_multi_query($l, $sql)) {
+            do { if ($r = mysqli_store_result($l)) mysqli_free_result($r); } while (mysqli_more_results($l) && mysqli_next_result($l));
+        }
+        return mysqli_errno($l) ? 'Références islamiques non chargées : ' . mysqli_error($l) : "Références de l'enseignement islamique chargées.";
+    }
     if ($ordre !== 'technique' || $langue === 'francophone') return '';
     $compter = function () use ($l): int {
         $r = @mysqli_query($l, "SELECT COUNT(*) FROM discipline_niveau");
@@ -889,7 +919,7 @@ function creer_etablissement(array $in): array {
     // Ordre d'enseignement — secondaire uniquement : 'general' (APC, LAM_ABZ)
     // ou 'technique' (séquences, ABZ_MBE). Figé à la création (migration v13
     // secondaire). Sans effet en primaire.
-    $ordre = ($in['ordre_enseignement'] ?? '') === 'technique' ? 'technique' : 'general';
+    $ordre = ordre_enseignement_valide($in['ordre_enseignement'] ?? '');
 
     if (!preg_match('/^[A-Z0-9]{2,10}$/', $code)) {
         return ['ok' => false, 'message' => 'Code invalide : 2 à 10 caractères A–Z ou 0–9.', 'id' => null, 'db_name' => null];

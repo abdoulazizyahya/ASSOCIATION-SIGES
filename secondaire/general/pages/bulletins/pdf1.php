@@ -57,7 +57,7 @@ if ($is_seq) {
         "SELECT s.*, t.libelle AS trimestre FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE s.id_trim=? ORDER BY s.ordre",
         [$id_trim]
     );
-    $titre_bull = strtoupper($trim_info['libelle'] ?? '');
+    $titre_bull = mb_strtoupper($trim_info['libelle'] ?? '');
 }
 
 $nb_seqs = count($seqs_trim);
@@ -304,7 +304,7 @@ $pdf->MultiCell($col3, 3.5, u(
     ($etab['region_fr'] ?? "VOTRE REGION ICI") . "\n" .
     ($etab['departement_fr'] ?? 'DEPARTEMENT ') . "\n" .
     ($etab['arrondissement_fr'] ?? 'ARRONDISSEMENT') . "\n" .
-    strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
+    mb_strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
     "B.P. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Tel.: " . ($etab['telephone'] ?? '') . "\n" .
     ($etab['email'] ?? 'adresse email')
 ), 0, 'C');
@@ -327,7 +327,7 @@ $pdf->MultiCell($col3, 3.5, u(
     ($etab['region_en'] ?? '') . "\n" .
     ($etab['division_en'] ?? '') . "\n" .
     ($etab['subdivision_en'] ?? '') . "\n" .
-    strtoupper($etab['nom_en'] ?? '') . "\n" .
+    mb_strtoupper($etab['nom_en'] ?? '') . "\n" .
     "P.O. BOX. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Phone: " . ($etab['telephone'] ?? '') . "\n" .
     ($etab['email'] ?? '')
 ),
@@ -368,7 +368,7 @@ $pdf->Cell($wL1[5], 5, $eleve['matricule'] ?? '', 1, 1, 'L');
 $pdf->SetX($ml);
 $pdf->SetFont('Arial', 'B', 7);
 $pdf->Cell(30, 5, u('NOM ET PRENOMS :'), 1, 0, 'L', true);
-$pdf->Cell(110, 5, u(strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
+$pdf->Cell(110, 5, u(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
 $pdf->Cell(16, 5, 'GENRE :', 1, 0, 'L', true);
 $pdf->SetFont('Arial', '', 7);
 $pdf->Cell(38, 5, $eleve['sexe'] ?? '', 1, 1, 'C');
@@ -536,7 +536,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
     $pdf->SetFont('Arial', 'B', 6.5);
     $pdf->SetFillColor(220, 220, 220);
     $pdf->SetX($ml);
-    $pdf->Cell($cD, $row_h, u('TOTAL ' . strtoupper($groupe_lib)), 1, 0, 'L', true);
+    $pdf->Cell($cD, $row_h, u('TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
     if ($is_seq) {
         $pdf->Cell($cNOT, $row_h, '', 1, 0, 'C', true);
     } else {
@@ -684,7 +684,7 @@ $pdf->SetX($ml + $uw * 0.55);
 $pdf->Cell($uw * 0.45, 5, u(lieu_edition_documents() . ', le ' . date('d-m-Y') . '.'), 0, 1, 'R');
 $pdf->SetX($ml + $uw * 0.6);
 $pdf->SetFont('Arial', 'B', 7);
-$pdf->Cell($uw * 0.35, 5, u(strtoupper($etab['chef_etablissement'] ?? 'LE PROVISEUR') . ','), 0, 1, 'C');
+$pdf->Cell($uw * 0.35, 5, u(mb_strtoupper($etab['chef_etablissement'] ?? 'LE PROVISEUR') . ','), 0, 1, 'C');
 $pdf->SetX($ml + $uw * 0.6);
 $pdf->SetFont('Arial', 'I', 6.5);
 $pdf->Cell($uw * 0.35, 4, u($etab['chef_etablissement_en'] ?? 'The Principal'), 0, 1, 'C');

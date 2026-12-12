@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $val['sous_domaine'] = strtolower($val['sous_domaine']);
     if (!in_array($val['type_enseignement'], ['primaire', 'secondaire'], true)) $val['type_enseignement'] = 'primaire';
     if (!in_array($val['statut'], ['public', 'prive'], true)) $val['statut'] = 'public';
-    if ($val['ordre_enseignement'] !== 'technique') $val['ordre_enseignement'] = 'general';
+    $val['ordre_enseignement'] = ordre_enseignement_valide($val['ordre_enseignement']);
     if (!in_array($val['langue_enseignement'], ['anglophone', 'bilingue'], true)) $val['langue_enseignement'] = 'francophone';
 
     // Mot de passe MySQL : jamais réaffiché dans le formulaire.
@@ -103,10 +103,16 @@ asso_haut('Nouvel établissement');
         <input type="radio" class="btn-check" name="ordre_enseignement" id="ordre_technique" value="technique"
                <?= $val['ordre_enseignement'] === 'technique' ? 'checked' : '' ?>>
         <label class="btn btn-outline-primary btn-sm" for="ordre_technique"><i class="bi bi-tools me-1"></i>Technique</label>
+
+        <input type="radio" class="btn-check" name="ordre_enseignement" id="ordre_islamique" value="islamique"
+               <?= $val['ordre_enseignement'] === 'islamique' ? 'checked' : '' ?>>
+        <label class="btn btn-outline-primary btn-sm" for="ordre_islamique"><i class="bi bi-moon-stars me-1"></i>Islamique</label>
       </div>
       <div class="form-text small text-muted2">
         Général : programme APC, notes par compétence. Technique : notes par séquence, matières
         groupées en enseignement professionnel / général, filières commerciales et industrielles.
+        Islamique (secondaire professionnel) : notes par séquence, niveaux Mise à niveau et 1ère à
+        10ème année, matières arabe / français groupées (base, second groupe, ordre général).
         Figé définitivement après création.
       </div>
     </div>

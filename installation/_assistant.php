@@ -98,7 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $val['type_enseignement'] = in_array($_POST['type_enseignement'] ?? '', ['primaire', 'secondaire'], true)
                                ? $_POST['type_enseignement'] : 'primaire';
     $val['statut'] = in_array($_POST['statut'] ?? '', ['public', 'prive'], true) ? $_POST['statut'] : 'public';
-    $val['ordre_enseignement'] = ($_POST['ordre_enseignement'] ?? '') === 'technique' ? 'technique' : 'general';
+    $val['ordre_enseignement'] = ordre_enseignement_valide($_POST['ordre_enseignement'] ?? '');
     $val['login'] = strtolower($val['login']);
     $reseau = $val['mode'] === 'reseau';
     $val['bases_cpanel'] = !empty($_POST['bases_cpanel']);
@@ -489,8 +489,12 @@ $prerequis_bloquant = (bool) array_filter($prerequis_ko, fn($p) => $p[3]);
             <input type="radio" name="ordre_enseignement" value="technique" <?= $val['ordre_enseignement'] === 'technique' ? 'checked' : '' ?>>
             Technique
           </label>
+          <label class="opt">
+            <input type="radio" name="ordre_enseignement" value="islamique" <?= $val['ordre_enseignement'] === 'islamique' ? 'checked' : '' ?>>
+            Islamique
+          </label>
         </div>
-        <div class="hint">Général : programme APC, notes par compétence. Technique : notes par séquence, filières commerciales et industrielles.</div>
+        <div class="hint">Général : programme APC, notes par compétence. Technique : notes par séquence, filières commerciales et industrielles. Islamique (secondaire professionnel) : notes par séquence, niveaux Mise à niveau et 1ère à 10ème année, matières arabe / français.</div>
       </div>
 
       <div>

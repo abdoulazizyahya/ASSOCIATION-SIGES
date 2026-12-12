@@ -11,6 +11,27 @@
 -- confirmer (Fonguy / George), non affecté.
 -- GÉNÉRÉ depuis le fichier Excel — ne pas éditer à la main.
 
+-- Tables utilisées plus bas, absentes de certaines bases (GADJ, MHJ2, COLPROM001,
+-- 12/12/2026 : « bulletin_regroupement n'existe pas », migration arrêtée) :
+-- créées à l'identique de schema_ref_ecole_secondaire.sql si elles manquent.
+CREATE TABLE IF NOT EXISTS `bulletin_regroupement` (
+  `id_cycle` varchar(50) NOT NULL,
+  `mode` varchar(20) NOT NULL DEFAULT 'groupe',
+  PRIMARY KEY (`id_cycle`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE IF NOT EXISTS `discipline_niveau` (
+  `code_niveau` varchar(25) NOT NULL,
+  `id_serie` int unsigned NOT NULL DEFAULT 0,
+  `id_filiere` varchar(30) NOT NULL DEFAULT '',
+  `libelle_section` varchar(50) NOT NULL DEFAULT 'Fr',
+  `id_mat` int unsigned NOT NULL,
+  `id_groupe` int NOT NULL,
+  `coef` int NOT NULL DEFAULT 1,
+  `ordre` int NOT NULL DEFAULT 1,
+  PRIMARY KEY (`code_niveau`, `id_serie`, `id_filiere`, `libelle_section`, `id_mat`),
+  KEY `idx_discniv_mat` (`id_mat`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 SET @df = (SELECT COUNT(*) FROM `etablissement` WHERE UPPER(CONCAT(IFNULL(`nom_fr`,''),' ',IFNULL(`nom_en`,''))) LIKE '%DIVINE FAITH%');
 SET @annee = (SELECT `libelle` FROM `annee_scolaire` WHERE `active` = 1 LIMIT 1);
 SET @annee_id = (SELECT `id` FROM `annee_scolaire` WHERE `active` = 1 LIMIT 1);
