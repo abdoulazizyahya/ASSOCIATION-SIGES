@@ -186,7 +186,7 @@ if ($is_seq) {
         "SELECT s.*, t.libelle AS trimestre FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE s.id_trim=? ORDER BY s.ordre",
         [$id_trim]
     );
-    $titre_bull = strtoupper($trim_info['libelle'] ?? '');
+    $titre_bull = mb_strtoupper($trim_info['libelle'] ?? '');
 }
 
 $nb_seqs = count($seqs_trim);
@@ -587,7 +587,7 @@ $pdf->MultiCell($col3, 3.5, u(
     ($etab['region_fr'] ?? "VOTRE REGION ICI") . "\n" .
     ($etab['departement_fr'] ?? 'DEPARTEMENT ') . "\n" .
     ($etab['arrondissement_fr'] ?? 'ARRONDISSEMENT') . "\n" .
-    strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
+    mb_strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
     "B.P. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Tel.: " . ($etab['telephone'] ?? '') . "\n" .
     ($etab['email'] ?? 'adresse email')
 ), 0, 'C');
@@ -621,7 +621,7 @@ $pdf->MultiCell($col3, 3.5, u(
     ($etab['region_en'] ?? '') . "\n" .
     ($etab['division_en'] ?? '') . "\n" .
     ($etab['subdivision_en'] ?? '') . "\n" .
-    strtoupper($etab['nom_en'] ?? '') . "\n" .
+    mb_strtoupper($etab['nom_en'] ?? '') . "\n" .
     "P.O. BOX. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Phone: " . ($etab['telephone'] ?? '') . "\n" .
     ($etab['email'] ?? '')
 ),
@@ -737,7 +737,7 @@ $pdf->SetX($x_info);
 cell2l($pdf, 30, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 8, 7.5, $gris, true);
 //	cell2l($pdf, 26, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 28, 7.5, $gris, true);
 $pdf->SetFont('Arial', 'BI', 9);
-$pdf->Cell(110, 5.5, u(strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
+$pdf->Cell(110, 5.5, u(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
 cell2l($pdf, 16, 5.5, 'GENRE :', 'Gender', 'L', true, 8, 7.5, $gris, true);
 $pdf->SetFont('Arial', 'I', 8);
 $pdf->Cell(12, 5.5, $eleve['sexe'] ?? '', 1, 1, 'C');
@@ -1002,7 +1002,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
     $pdf->SetFont('Arial', 'BI', 6.5);
     pdf_fill($pdf, 'ligne_total_groupe');
     $pdf->SetX($ml);
-    $pdf->Cell($cD, $row_h, u('TOTAL ' . strtoupper($groupe_lib)), 1, 0, 'L', true);
+    $pdf->Cell($cD, $row_h, u('TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
     if ($is_seq) {
         $pdf->Cell($cNOT, $row_h, '', 1, 0, 'C', true);
     } else {
@@ -1080,8 +1080,8 @@ $left_rows = [
     ['Absences Jus.', 'Justified Abs.', (string)$heur_jus, "Tableau d'honneur", 'Roll of honor', $tab_honneur, null, true],
     ['Absences NJ.',  'Unjustified Abs', (string)$heur_nj,  'Encouragement',     'Encouragement', $encourag,    null, true],
     ['Exclusion(jrs)', 'Exclu.', '---',                       'Félicitations',     'Congratulation', $felicit, null, false],
-    ['Avert. conduite', 'Warning Behavior', null,             'Avert. Travail',   'Worning Work',   $avert_trav, $avert_cond, false],
-    ['Blâme conduite',  'Blame Behavior',   null,             'Blâme Travail',    'Blame Behavior',  $blame_trav, $blame_cond, false],
+    ['Avert. conduite', 'Warning Behavior', null,             'Avert. Travail',   'Warning Work',   $avert_trav, $avert_cond, false],
+    ['Blâme conduite',  'Blame Behavior',   null,             'Blâme Travail',    'Blame Work',      $blame_trav, $blame_cond, false],
 ];
 $prof_rows = [
     ['Moy. de la classe', 'Class Average',     $moy_classe  !== null ? fmt_note_b($moy_classe)  : '-'],

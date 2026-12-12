@@ -2259,13 +2259,23 @@ function get_etablissement_sans_cache(): array {
 // porté d'ABZ_MBE). Colonne etablissement.ordre_enseignement (migration v13
 // secondaire), choisie à la création de l'école. 'general' pour une école
 // primaire ou une base pas encore migrée.
+// 'islamique' (12/12/2026, migration v46) : enseignement secondaire
+// professionnel islamique (CEDEV) — fonctionne comme le technique (notes par
+// séquence, bulletins par matière regroupés par groupe), avec ses propres
+// niveaux (Mise à niveau, 1ère à 10ème année), groupes et matières.
 function ordre_enseignement_courant(): string {
     if (!function_exists('type_enseignement_courant') || type_enseignement_courant() !== 'secondaire') return 'general';
-    return (get_etablissement()['ordre_enseignement'] ?? 'general') === 'technique' ? 'technique' : 'general';
+    $o = get_etablissement()['ordre_enseignement'] ?? 'general';
+    return in_array($o, ['technique', 'islamique'], true) ? $o : 'general';
 }
 
+/** Vrai au technique ET à l'islamique (même fonctionnement des notes et bulletins). */
 function est_technique(): bool {
-    return ordre_enseignement_courant() === 'technique';
+    return in_array(ordre_enseignement_courant(), ['technique', 'islamique'], true);
+}
+
+function est_islamique(): bool {
+    return ordre_enseignement_courant() === 'islamique';
 }
 
 // Tri des matières d'une classe (08/11/2026) : discipline.ordre est un

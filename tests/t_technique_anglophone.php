@@ -44,6 +44,7 @@ try {
     $vider();
     charger_seed_ref_ecole_secondaire($l, 'technique', 'francophone');
     egal('0', (string) $v("SELECT COUNT(*) FROM niveau WHERE code_niveau LIKE 'FORM%'"), 'francophone : pas de FORM');
+    egal('1', (string) $v("SELECT COUNT(*) FROM operateur_paiement WHERE id = 'CASH'"), 'opérateur « Espèces » gardé (paiements possibles)');
 } finally {
     mysqli_query($l, "DROP DATABASE IF EXISTS $db");
 }

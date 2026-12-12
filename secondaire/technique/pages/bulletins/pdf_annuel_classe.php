@@ -765,7 +765,7 @@ foreach ($eleves as $el) {
         ($etab['region_fr'] ?? '') . "\n" .
         ($etab['departement_fr'] ?? '') . "\n" .
         ($etab['arrondissement_fr'] ?? '') . "\n" .
-        strtoupper($etab['nom_fr'] ?? '') . "\n" .
+        mb_strtoupper($etab['nom_fr'] ?? '') . "\n" .
         "B.P. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Tel.: " . ($etab['telephone'] ?? '') . "\n" .
         ($etab['email'] ?? '')
     ), 0, 'C');
@@ -798,7 +798,7 @@ foreach ($eleves as $el) {
         ($etab['region_en'] ?? '') . "\n" .
         ($etab['division_en'] ?? '') . "\n" .
         ($etab['subdivision_en'] ?? '') . "\n" .
-        strtoupper($etab['nom_en'] ?? '') . "\n" .
+        mb_strtoupper($etab['nom_en'] ?? '') . "\n" .
         "P.O. BOX. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Phone: " . ($etab['telephone'] ?? '') . "\n" .
         ($etab['email'] ?? '')
     ),
@@ -872,7 +872,7 @@ foreach ($eleves as $el) {
 	cell2l_c($pdf, 30, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 8, 7.5, $gris, true);
 	//	cell2l($pdf, 26, 5.5, 'NOM ET PRENOMS :', 'Name', 'L', true, 28, 7.5, $gris, true);
 	$pdf->SetFont('Arial', 'BI', 9);
-	$pdf->Cell(110, 5.5, u(strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
+	$pdf->Cell(110, 5.5, u(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
 	cell2l_c($pdf, 16, 5.5, 'GENRE :', 'Gender', 'L', true, 8, 7.5, $gris, true);
 	$pdf->SetFont('Arial', 'I', 8);
 	$pdf->Cell(12, 5.5, $eleve['sexe'] ?? '', 1, 1, 'C');
@@ -1056,7 +1056,7 @@ foreach ($eleves as $el) {
         $pdf->SetFont('Arial', 'BI', 6.5);
         pdf_fill($pdf, 'ligne_total_groupe');
         $pdf->SetX($ml);
-        $pdf->Cell($cD, $row_h, uc('TOTAL ' . strtoupper($glb)), 1, 0, 'L', true);
+        $pdf->Cell($cD, $row_h, uc('TOTAL ' . mb_strtoupper($glb)), 1, 0, 'L', true);
         $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
         $pdf->SetFont('Arial', 'BI', 8);
         $pdf->SetTextColor(0, 0, 180);

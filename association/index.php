@@ -50,17 +50,17 @@ asso_haut('Établissements de l\'association');
           // Secondaire : général ou technique (etablissement.ordre_enseignement
           // de la base école, migration v13 secondaire) — base absente ou pas
           // encore migrée : rien d'affiché en plus.
-          $technique = false;
+          $ordre_carte = 'general';
           if ($e['type_enseignement'] === 'secondaire') {
               try {
-                  $technique = (avec_ecole((int) $e['id'], function ($l) {
+                  $ordre_carte = ordre_enseignement_valide(avec_ecole((int) $e['id'], function ($l) {
                       return ecole_one($l, "SELECT ordre_enseignement FROM etablissement LIMIT 1");
-                  })['ordre_enseignement'] ?? '') === 'technique';
-              } catch (\Throwable $ex) { $technique = false; }
+                  })['ordre_enseignement'] ?? '');
+              } catch (\Throwable $ex) { $ordre_carte = 'general'; }
           }
         ?>
         <div class="ecole-filigrane <?= $e['actif'] ? 'ecole-filigrane--reserve' : '' ?>" aria-hidden="true">
-          <?= $e['type_enseignement'] === 'secondaire' ? ($technique ? 'TECHNIQUE' : 'GÉNÉRAL') : 'PRIMAIRE' ?>
+          <?= $e['type_enseignement'] === 'secondaire' ? ['general' => 'GÉNÉRAL', 'technique' => 'TECHNIQUE', 'islamique' => 'ISLAMIQUE'][$ordre_carte] : 'PRIMAIRE' ?>
         </div>
         <div class="d-flex align-items-start gap-2">
           <div class="flex-grow-1">
