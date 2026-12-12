@@ -2325,6 +2325,7 @@ function sec_groupes_section_cycle(string $section, bool $deuxieme): array {
 // Deux modes, au choix par cycle (Paramètres → Modèle de bulletin, table
 // bulletin_regroupement) :
 //  - 'groupe'    : par groupe de matières (1er / 2e / 3e GROUPE…) — l'existant ;
+//  - 'aucun'     : sans regroupement, une seule liste (12/12/2026) ;
 //  - 'categorie' : MATIÈRES LITTÉRAIRES / MATIÈRES SCIENTIFIQUES / AUTRES
 //    MATIÈRES (libellés FR / EN), selon la catégorie de chaque matière
 //    (matiere.categorie, réglable dans le Catalogue ; vide = devinée d'après
@@ -2386,7 +2387,7 @@ function sec_bulletin_regroupement(int $id_classe): string {
         if (!est_technique() && sec_regroupement_dispo()) {
             $m = db_val("SELECT r.mode FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau
                           JOIN bulletin_regroupement r ON r.id_cycle = n.id_cycle COLLATE utf8mb4_unicode_ci WHERE c.id = ?", [$id_classe]);
-            if ($m === 'categorie') $cache[$id_classe] = 'categorie';
+            if ($m === 'categorie' || $m === 'aucun') $cache[$id_classe] = $m;
         }
     }
     return $cache[$id_classe];
@@ -2405,7 +2406,19 @@ function sec_categorie_libelle(string $cat): string {
  * scientifiques, autres), l'ordre d'origine restant celui de chaque catégorie.
  */
 function sec_bulletin_regrouper(array $disciplines, int $id_classe): array {
-    if (!$disciplines || sec_bulletin_regroupement($id_classe) !== 'categorie') return $disciplines;
+    $mode = $disciplines ? sec_bulletin_regroupement($id_classe) : 'groupe';
+    if ($mode === 'aucun') {
+        // Sans regroupement (12/12/2026) : une seule liste dans l'ordre des
+        // matières de la classe, une seule ligne de total (« TOTAL GÉNÉRAL »).
+        $lib = (function_exists('bulletin_en') && bulletin_en()) ? 'GENERAL' : 'GÉNÉRAL';
+        foreach ($disciplines as $i => &$d) { $d['groupe_lib'] = $lib; $d['_tri'] = [(int) ($d['ordre'] ?? 0), $i]; }
+        unset($d);
+        usort($disciplines, fn($a, $b) => $a['_tri'] <=> $b['_tri']);
+        foreach ($disciplines as &$d) unset($d['_tri']);
+        unset($d);
+        return $disciplines;
+    }
+    if ($mode !== 'categorie') return $disciplines;
     $ids = array_values(array_unique(array_map(fn($d) => (int) $d['id_mat'], $disciplines)));
     $cats = [];
     foreach (db_all("SELECT id, libelle, categorie FROM matiere WHERE id IN (" . implode(',', $ids) . ")") as $m) {
@@ -6656,7 +6669,9 @@ function sec_sql_matiere_bilingue(string $m = 'm'): string {
     $fr = "CASE WHEN CHAR_LENGTH($m.libelle) > 24 AND COALESCE($m.code,'') <> '' THEN $m.code ELSE $m.libelle END";
     // Bulletin de la section anglophone : « EN / FR ».
     $paire = bulletin_en() ? "$m.libelle_en,' / ',$fr" : "$fr,' / ',$m.libelle_en";
-    return "CASE WHEN COALESCE($m.libelle_en,'') <> '' THEN CONCAT($paire) ELSE $m.libelle END";
+    // Traduction identique au nom, majuscules mises à part (« Business
+    // Mathematics » pour BUSINESS MATHEMATICS, 12/12/2026) : pas de « X / X ».
+    return "CASE WHEN COALESCE($m.libelle_en,'') <> '' AND UPPER(TRIM($m.libelle_en)) <> UPPER(TRIM($m.libelle)) THEN CONCAT($paire) ELSE $m.libelle END";
 }
 function sec_sql_groupe_bilingue(string $g = 'g'): string {
     return db_colonne_existe('groupe', 'libelle_en')

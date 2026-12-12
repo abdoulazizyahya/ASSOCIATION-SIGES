@@ -184,4 +184,46 @@ return [
     'FORM 5|GEOLOGY' => [3, 1],
     'FORM 5|LOGIC' => [3, 1],
     'FORM 5|PHYSICS' => [3, 1],
+    // Oubli corrigé le 11/12/2026 : programme officiel MINESEC Physics Forms 3-5
+    // (3 périodes/semaine, coefficient 3), comme Form 3 et Form 5.
+    'FORM 4|PHYSICS' => [3, 1],
+    // Lower Sixth / Upper Sixth (11/12/2026, validé par l'utilisateur) : aucun bulletin
+    // réel disponible ; coefficient 5 pour chaque matière d'après le tableau « Subjects
+    // and coefficients for secondary general education anglophone sub-system »
+    // (cameroongcerevision.com, 2024), confirmé par les programmes officiels MINESEC de
+    // Literature in English (coef. 5) et d'ICT Lower Sixth (coef. 5). Further
+    // Mathematics (séries S6, S8) : absente du tableau, alignée sur les autres (5).
+    // Récapitulatif : docs/coefficients_anglophone_general.xlsx.
+    'LOWER SIXTH|ENGLISH LANGUAGE' => [5, 1],
+    'LOWER SIXTH|LITERATURE IN ENGLISH' => [5, 1],
+    'LOWER SIXTH|FRENCH' => [5, 1],
+    'LOWER SIXTH|HISTORY' => [5, 1],
+    'LOWER SIXTH|GEOGRAPHY' => [5, 1],
+    'LOWER SIXTH|ECONOMICS' => [5, 1],
+    'LOWER SIXTH|PHILOSOPHY' => [5, 1],
+    'LOWER SIXTH|MATHEMATICS' => [5, 1],
+    'LOWER SIXTH|FURTHER MATHEMATICS' => [5, 1],
+    'LOWER SIXTH|ADDITIONAL MATHEMATICS' => [5, 1],
+    'LOWER SIXTH|PHYSICS' => [5, 1],
+    'LOWER SIXTH|CHEMISTRY' => [5, 1],
+    'LOWER SIXTH|BIOLOGY' => [5, 1],
+    'LOWER SIXTH|GEOLOGY' => [5, 1],
+    'LOWER SIXTH|COMPUTER SCIENCES' => [5, 1],
+    'LOWER SIXTH|FOOD AND NUTRITION' => [5, 1],
+    'UPPER SIXTH|ENGLISH LANGUAGE' => [5, 1],
+    'UPPER SIXTH|LITERATURE IN ENGLISH' => [5, 1],
+    'UPPER SIXTH|FRENCH' => [5, 1],
+    'UPPER SIXTH|HISTORY' => [5, 1],
+    'UPPER SIXTH|GEOGRAPHY' => [5, 1],
+    'UPPER SIXTH|ECONOMICS' => [5, 1],
+    'UPPER SIXTH|PHILOSOPHY' => [5, 1],
+    'UPPER SIXTH|MATHEMATICS' => [5, 1],
+    'UPPER SIXTH|FURTHER MATHEMATICS' => [5, 1],
+    'UPPER SIXTH|ADDITIONAL MATHEMATICS' => [5, 1],
+    'UPPER SIXTH|PHYSICS' => [5, 1],
+    'UPPER SIXTH|CHEMISTRY' => [5, 1],
+    'UPPER SIXTH|BIOLOGY' => [5, 1],
+    'UPPER SIXTH|GEOLOGY' => [5, 1],
+    'UPPER SIXTH|COMPUTER SCIENCES' => [5, 1],
+    'UPPER SIXTH|FOOD AND NUTRITION' => [5, 1],
 ];
