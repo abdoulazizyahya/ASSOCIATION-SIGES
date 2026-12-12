@@ -357,7 +357,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $n = 0;
         foreach ((array) ($_POST['regroupement'] ?? []) as $cycle => $m) {
             $cycle = trim((string) $cycle);
-            if ($cycle === '' || !in_array($m, ['groupe', 'categorie'], true)) continue;
+            if ($cycle === '' || !in_array($m, ['groupe', 'categorie', 'aucun'], true)) continue;
             if (!db_val("SELECT COUNT(*) FROM niveau WHERE id_cycle=?", [$cycle])) continue;
             db_exec("INSERT INTO bulletin_regroupement (id_cycle, mode) VALUES (?, ?) ON DUPLICATE KEY UPDATE mode=VALUES(mode)", [$cycle, $m]);
             $n++;
@@ -1244,18 +1244,19 @@ document.getElementById('form-seq').addEventListener('submit', function(e){
       <strong>Par catégorie</strong> : <em>Matières littéraires / Literary subjects</em>, <em>Matières scientifiques / Scientific subjects</em>,
       <em>Autres matières / Other subjects</em>, chacune avec sa ligne de total. La catégorie de chaque matière se règle dans
       <a href="<?= APP_URL ?>/secondaire/commun/pages/matieres/liste.php?onglet=catalogue">Matières → Catalogue</a>
-      (sinon elle est déduite du nom). Ne concerne que les bulletins par matière (pas les bulletins APC par compétences).
+      (sinon elle est déduite du nom). <strong>Sans regroupement</strong> : une seule liste, dans l'ordre des matières
+      de la classe, avec une seule ligne de total. Ne concerne que les bulletins par matière (pas les bulletins APC par compétences).
     </p>
     <form method="post">
       <?= csrf_champ() ?>
       <input type="hidden" name="action" value="regroupement_bulletin">
       <table class="table table-sm align-middle mb-2" style="max-width:640px">
-        <thead><tr><th>Cycle</th><th class="text-center">Par groupe</th><th class="text-center">Par catégorie</th></tr></thead>
+        <thead><tr><th>Cycle</th><th class="text-center">Par groupe</th><th class="text-center">Par catégorie</th><th class="text-center">Sans regroupement</th></tr></thead>
         <tbody>
         <?php foreach ($cycles_mb as $c): $rg = $regroup_mb[$c['id_cycle']] ?? 'groupe'; ?>
           <tr>
             <td><span class="fw-semibold"><?= h($c['id_cycle']) ?></span> <span class="text-muted" style="font-size:.74rem"><?= h($c['niveaux']) ?></span></td>
-            <?php foreach (['groupe', 'categorie'] as $v): ?>
+            <?php foreach (['groupe', 'categorie', 'aucun'] as $v): ?>
               <td class="text-center"><input type="radio" class="form-check-input" name="regroupement[<?= h($c['id_cycle']) ?>]" value="<?= $v ?>" <?= $rg === $v ? 'checked' : '' ?>></td>
             <?php endforeach; ?>
           </tr>

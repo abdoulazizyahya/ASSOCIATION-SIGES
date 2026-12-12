@@ -963,6 +963,12 @@ function grp_style(string $lib, string $part): string {
       <i class="bi bi-translate me-1"></i>Traductions
     </a>
   </li>
+  <li class="nav-item ms-auto">
+    <a class="nav-link text-success" href="<?= APP_URL ?>/secondaire/commun/pages/matieres/import_repartition.php"
+       title="Matières, coefficients et enseignants de chaque classe depuis un fichier Excel">
+      <i class="bi bi-file-earmark-arrow-up me-1"></i>Importer une répartition
+    </a>
+  </li>
   <?php endif; ?>
 </ul>
 
