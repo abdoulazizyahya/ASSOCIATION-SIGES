@@ -47,6 +47,15 @@ trait BulletinPoliceCondensee
         parent::Cell($w, $h, $txt, $border, $ln, $align, $fill && !$this->remplissage_blanc(), $link);
     }
 
+    // Images (logo, filigrane, photo) réduites avant intégration (12/12/2026) :
+    // fichier PDF plus léger, rendu identique à l'impression. Type
+    // explicite gardé : la copie a le même format que l'original.
+    function Image($file, $x = null, $y = null, $w = 0, $h = 0, $type = '', $link = '')
+    {
+        if (function_exists('pdf_image_legere') && is_string($file) && is_file($file)) $file = pdf_image_legere($file);
+        parent::Image($file, $x, $y, $w, $h, $type, $link);
+    }
+
     function Rect($x, $y, $w, $h, $style = '')
     {
         $s = strtoupper((string) $style);
@@ -135,11 +144,16 @@ function bulletin_entete_reduit(FPDF $pdf, array $etab, float $ml, float $uw, st
         $bp  = trim((string) ($etab['boite_postale'] ?? ''));
         $vil = trim((string) ($etab['ville'] ?? ''));
         $tel = trim((string) ($etab['telephone'] ?? ''));
-        $contact = implode('  -  ', array_filter([
-            $bp !== '' ? ($en ? 'P.O. Box ' : 'B.P. ') . $bp . ($vil !== '' ? ' ' . $vil : '') : '',
-            $tel !== '' ? ($en ? 'Phone: ' : 'Tél. : ') . $tel : '',
-            trim((string) ($etab['email'] ?? '')),
-        ]));
+        $mel = trim((string) ($etab['email'] ?? ''));
+        // Coordonnées (12/12/2026) : B.P. et adresse (ville / quartier, même
+        // sans B.P.), puis téléphone et e-mail ; sur une ligne si elle reste
+        // lisible (≥ 6 pt), sinon sur deux. Une donnée vide n'est pas affichée.
+        $adr = implode('  -  ', array_filter([$bp !== '' ? ($en ? 'P.O. Box ' : 'B.P. ') . $bp : '', $vil]));
+        $joi = implode('  -  ', array_filter([$tel !== '' ? ($en ? 'Phone: ' : 'Tél. : ') . $tel : '', $mel !== '' ? ($en ? 'Email: ' : 'E-mail : ') . $mel : '']));
+        $une = implode('  -  ', array_filter([$adr, $joi]));
+        $contacts = ($adr !== '' && $joi !== '' && bulletin_taille_ligne($pdf, bulletin_txt($une), '', $col3 - 1, 6.8) < 6)
+            ? [[$adr, '', 6.8, 2.9], [$joi, '', 6.8, 2.9]]
+            : [[$une, '', 6.8, 3.1]];
         $lignes = [
             [$en ? 'REPUBLIC OF CAMEROON' : 'REPUBLIQUE DU CAMEROUN', 'B', 8, 3.4],
             [$en ? 'Peace - Work - Fatherland' : 'Paix - Travail - Patrie', 'I', 7, 3.1],
@@ -147,7 +161,7 @@ function bulletin_entete_reduit(FPDF $pdf, array $etab, float $ml, float $uw, st
             [(string) ($en ? ($etab['division_en'] ?? '') : ($etab['departement_fr'] ?? '')), '', 6.8, 3.0],
             [(string) ($en ? ($etab['subdivision_en'] ?? '') : ($etab['arrondissement_fr'] ?? '')), '', 6.8, 3.0],
             [mb_strtoupper((string) ($en ? ($etab['nom_en'] ?? '') : ($etab['nom_fr'] ?? ''))), 'B', 11, 4.8],
-            [$contact, '', 6.8, 3.1],
+            ...$contacts,
         ];
         $y = $y0;
         foreach ($lignes as [$txt, $st, $t_max, $h]) {

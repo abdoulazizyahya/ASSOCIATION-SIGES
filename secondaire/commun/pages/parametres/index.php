@@ -32,7 +32,8 @@ $voit_modele_bulletin = !est_technique() && db_colonne_existe('bulletin_modele_c
 // Regroupement des matières au bulletin (par groupe / par catégorie, 30/11/2026) :
 // général seulement — le technique garde toujours ses groupes (Enseignement
 // général / professionnel / autres), le choix y est masqué (décision du 30/11/2026).
-$voit_regroupement = !est_technique() && sec_regroupement_dispo();
+$voit_regroupement = sec_regroupement_dispo();   // technique : par groupe ou sans regroupement (12/12/2026)
+$modes_regroupement = est_technique() ? ['groupe', 'aucun'] : ['groupe', 'categorie', 'aucun'];
 $voit_onglet_bulletin = $voit_modele_bulletin || $voit_regroupement;
 if ($onglet === 'modele_bulletin' && !$voit_onglet_bulletin) $onglet = 'etablissement';
 
@@ -357,7 +358,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $n = 0;
         foreach ((array) ($_POST['regroupement'] ?? []) as $cycle => $m) {
             $cycle = trim((string) $cycle);
-            if ($cycle === '' || !in_array($m, ['groupe', 'categorie', 'aucun'], true)) continue;
+            if ($cycle === '' || !in_array($m, $modes_regroupement, true)) continue;
             if (!db_val("SELECT COUNT(*) FROM niveau WHERE id_cycle=?", [$cycle])) continue;
             db_exec("INSERT INTO bulletin_regroupement (id_cycle, mode) VALUES (?, ?) ON DUPLICATE KEY UPDATE mode=VALUES(mode)", [$cycle, $m]);
             $n++;
@@ -1251,12 +1252,12 @@ document.getElementById('form-seq').addEventListener('submit', function(e){
       <?= csrf_champ() ?>
       <input type="hidden" name="action" value="regroupement_bulletin">
       <table class="table table-sm align-middle mb-2" style="max-width:640px">
-        <thead><tr><th>Cycle</th><th class="text-center">Par groupe</th><th class="text-center">Par catégorie</th><th class="text-center">Sans regroupement</th></tr></thead>
+        <thead><tr><th>Cycle</th><th class="text-center">Par groupe</th><?php if (!est_technique()): ?><th class="text-center">Par catégorie</th><?php endif; ?><th class="text-center">Sans regroupement</th></tr></thead>
         <tbody>
         <?php foreach ($cycles_mb as $c): $rg = $regroup_mb[$c['id_cycle']] ?? 'groupe'; ?>
           <tr>
             <td><span class="fw-semibold"><?= h($c['id_cycle']) ?></span> <span class="text-muted" style="font-size:.74rem"><?= h($c['niveaux']) ?></span></td>
-            <?php foreach (['groupe', 'categorie', 'aucun'] as $v): ?>
+            <?php foreach ($modes_regroupement as $v): ?>
               <td class="text-center"><input type="radio" class="form-check-input" name="regroupement[<?= h($c['id_cycle']) ?>]" value="<?= $v ?>" <?= $rg === $v ? 'checked' : '' ?>></td>
             <?php endforeach; ?>
           </tr>

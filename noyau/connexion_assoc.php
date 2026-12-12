@@ -472,7 +472,7 @@ function charger_schema_ecole(mysqli &$l, array $seed, string $type = 'primaire'
         // (général) et bd/assoc/seed_ref_ecole_technique.sql (technique).
         // Sans elles, discipline.id_groupe (NOT NULL, FK -> groupe) rend le
         // module Matières inutilisable dès la première affectation.
-        charger_seed_ref_ecole_secondaire($l, $ordre);
+        charger_seed_ref_ecole_secondaire($l, $ordre, $langue);
         return $nbTables;
     }
 
@@ -653,11 +653,18 @@ function charger_seed_ref_ecole(mysqli $l): int {
 // École secondaire (schema_ref_ecole_secondaire.sql) : équivalent de
 // charger_seed_ref_ecole() ci-dessus pour les tables niveau/section_classe/
 // groupe/serie — voir bd/assoc/seed_ref_ecole_secondaire.sql.
-function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general'): int {
+function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general', string $langue = 'francophone'): int {
     $f = __DIR__ . '/../bd/assoc/seed_ref_ecole_secondaire.sql';
     $sql = @file_get_contents($f);
     if ($sql === false || trim($sql) === '') return 0;
-    if ($ordre === 'technique') {
+    $tech_an = (string) @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_technique_anglophone.sql');
+    if ($ordre === 'technique' && $langue === 'anglophone') {
+        // Technique ANGLOPHONE (12/12/2026) : partie commune + FORM 1-5,
+        // matières et modèle par niveau (seed_ref_ecole_technique_anglophone.sql),
+        // sans les références francophones d'ABZ_MBE.
+        $sql = preg_replace('/^INSERT IGNORE INTO `(section_classe|niveau|groupe|serie|matiere|bulletin_modele_cycle)`.*?;[ \t]*$/ms', '', $sql);
+        $sql .= "\n" . $tech_an;
+    } elseif ($ordre === 'technique') {
         // École TECHNIQUE : on garde la partie commune (opérateurs de
         // paiement, signatures, grades, géographie, formats de carte…) mais
         // PAS les références pédagogiques du général (sections Fr/An,
@@ -666,6 +673,9 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general')
         $sql = preg_replace('/^INSERT IGNORE INTO `(section_classe|niveau|groupe|serie|matiere|bulletin_modele_cycle)`.*?;[ \t]*$/ms', '', $sql);
         $tech = @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_technique.sql');
         if ($tech !== false) $sql .= "\n" . $tech;
+        // Technique BILINGUE : les références anglophones s'ajoutent aux francophones.
+        // Le « sans regroupement » du 1er cycle n'est pas repris : 1A-4A (même cycle) gardent leurs groupes.
+        if ($langue === 'bilingue') $sql .= "\n" . preg_replace('/^INSERT IGNORE INTO `bulletin_regroupement`.*?;[ \t]*$/ms', '', $tech_an);
     }
     if (mysqli_multi_query($l, $sql)) {
         do { if ($r = mysqli_store_result($l)) mysqli_free_result($r); } while (mysqli_more_results($l) && mysqli_next_result($l));
@@ -680,6 +690,54 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general')
         if ($r) $n += (int) mysqli_fetch_row($r)[0];
     }
     return $n;
+}
+
+/**
+ * Passe une école SECONDAIRE existante à l'ordre ($ordre : general /
+ * technique) et à la langue ($langue : francophone / anglophone / bilingue)
+ * donnés (Association → Modifier, 12/12/2026). Technique anglophone ou
+ * bilingue : charge aussi les références technique anglophone (niveaux FORM,
+ * matières, modèle par niveau) — seulement ce qui manque : aucune classe,
+ * note ni matière existante n'est modifiée ou retirée. $l : base école.
+ * Retour : compte rendu ('' si rien de plus que le changement).
+ */
+function ecole_changer_ordre_langue(mysqli $l, string $ordre, string $langue): string {
+    $ordre  = $ordre === 'technique' ? 'technique' : 'general';
+    $langue = in_array($langue, ['anglophone', 'bilingue'], true) ? $langue : 'francophone';
+    $st = mysqli_prepare($l, "UPDATE etablissement SET ordre_enseignement = ?, langue_enseignement = ?");
+    mysqli_stmt_bind_param($st, 'ss', $ordre, $langue);
+    mysqli_stmt_execute($st);
+    mysqli_stmt_close($st);
+    if ($ordre !== 'technique' || $langue === 'francophone') return '';
+    $compter = function () use ($l): int {
+        $r = @mysqli_query($l, "SELECT COUNT(*) FROM discipline_niveau");
+        return $r ? (int) mysqli_fetch_row($r)[0] : 0;
+    };
+    $avant = $compter();
+    $sql = (string) @file_get_contents(__DIR__ . '/../bd/assoc/seed_ref_ecole_technique_anglophone.sql');
+    if ($sql !== '' && mysqli_multi_query($l, $sql)) {
+        do { if ($r = mysqli_store_result($l)) mysqli_free_result($r); } while (mysqli_more_results($l) && mysqli_next_result($l));
+    }
+    if (mysqli_errno($l)) return 'Références technique anglophone non chargées : ' . mysqli_error($l);
+    // Niveau FORM qui a déjà des classes : son modèle reprend la classe la plus
+    // complète (la réalité de l'école), à la place d'un ancien modèle (APC…).
+    $repris = [];
+    $niveaux = mysqli_query($l, "SELECT DISTINCT code_niveau FROM classe WHERE archivee = 0 AND libelle_section = 'An' AND code_niveau LIKE 'FORM %'");
+    foreach ($niveaux ? mysqli_fetch_all($niveaux) : [] as [$niv]) {
+        $nv = mysqli_real_escape_string($l, $niv);
+        $r = mysqli_query($l, "SELECT c.id FROM classe c WHERE c.archivee = 0 AND c.libelle_section = 'An' AND c.code_niveau = '$nv'
+                               AND EXISTS (SELECT 1 FROM discipline d WHERE d.IDClasses = c.id)
+                               ORDER BY (SELECT COUNT(*) FROM discipline d WHERE d.IDClasses = c.id) DESC, c.id LIMIT 1");
+        $id_classe = $r ? (int) (mysqli_fetch_row($r)[0] ?? 0) : 0;
+        if (!$id_classe) continue;
+        mysqli_query($l, "DELETE FROM discipline_niveau WHERE code_niveau = '$nv' AND id_serie = 0 AND id_filiere = '' AND libelle_section = 'An'");
+        mysqli_query($l, "INSERT INTO discipline_niveau (code_niveau, id_serie, id_filiere, libelle_section, id_mat, id_groupe, coef, ordre)
+                          SELECT '$nv', 0, '', 'An', d.id_mat, MIN(d.id_groupe), MAX(d.coef), MIN(d.ordre + 0) FROM discipline d
+                          WHERE d.IDClasses = $id_classe GROUP BY d.id_mat");
+        $repris[] = $niv;
+    }
+    return 'Références technique anglophone chargées : ' . max(0, $compter() - $avant) . ' ligne(s) ajoutée(s) au modèle « Matières par niveau »'
+         . ($repris ? ' ; modèle repris des classes existantes pour ' . implode(', ', $repris) : '') . '.';
 }
 
 // ── Provisionnement d'une école neuve ──────────────────────────────

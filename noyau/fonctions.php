@@ -1281,8 +1281,25 @@ function secondaire_ajuster_lv2_classe(int $id_classe, ?string $code_niveau): vo
  * l'école est ignoré. INSERT IGNORE : jamais d'écrasement.
  */
 function secondaire_auto_matieres_classe_technique(int $id_classe): int {
-    $c = db_one("SELECT code_niveau, id_filiere FROM classe WHERE id=?", [$id_classe]);
-    if (!$c || !$c['code_niveau'] || !$c['id_filiere']) return 0;
+    $c = db_one("SELECT code_niveau, id_filiere, libelle_section FROM classe WHERE id=?", [$id_classe]);
+    if (!$c || !$c['code_niveau']) return 0;
+    // Modèle « Matières par niveau » du niveau + filière + section, s'il existe
+    // (technique anglophone FORM 1-5 sans filière, 12/12/2026 :
+    // bd/assoc/seed_ref_ecole_technique_anglophone.sql).
+    if (sec_modeles_niveau_dispo()) {
+        $modele = db_all("SELECT dn.id_mat, dn.id_groupe, dn.coef, dn.ordre FROM discipline_niveau dn JOIN matiere m ON m.id = dn.id_mat
+                          WHERE dn.code_niveau = ? AND dn.id_serie = 0 AND dn.id_filiere = ? AND dn.libelle_section = ? ORDER BY dn.ordre",
+                         [$c['code_niveau'], (string) ($c['id_filiere'] ?? ''), (string) ($c['libelle_section'] ?? '')]);
+        if ($modele) {
+            foreach ($modele as $r) {
+                db_exec("INSERT IGNORE INTO discipline (id_mat, IDClasses, id_groupe, coef, ordre) VALUES (?,?,?,?,?)",
+                        [(int) $r['id_mat'], $id_classe, (int) $r['id_groupe'], (int) $r['coef'], (string) $r['ordre']]);
+            }
+            db_exec("UPDATE matiere SET actif=1 WHERE id IN (SELECT id_mat FROM discipline WHERE IDClasses=?)", [$id_classe]);
+            return count($modele);
+        }
+    }
+    if (!$c['id_filiere']) return 0;
 
     $source = db_val(
         "SELECT cl.id FROM classe cl
@@ -2383,11 +2400,12 @@ function sec_bulletin_regroupement(int $id_classe): string {
     static $cache = [];
     if (!array_key_exists($id_classe, $cache)) {
         $cache[$id_classe] = 'groupe';
-        // Technique : toujours par groupe (Enseignement général / professionnel / autres).
-        if (!est_technique() && sec_regroupement_dispo()) {
+        // Technique : par groupe (Enseignement général / professionnel / autres)
+        // ou sans regroupement (technique anglophone, 12/12/2026) — pas par catégorie.
+        if (sec_regroupement_dispo()) {
             $m = db_val("SELECT r.mode FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau
                           JOIN bulletin_regroupement r ON r.id_cycle = n.id_cycle COLLATE utf8mb4_unicode_ci WHERE c.id = ?", [$id_classe]);
-            if ($m === 'categorie' || $m === 'aucun') $cache[$id_classe] = $m;
+            if ($m === 'aucun' || ($m === 'categorie' && !est_technique())) $cache[$id_classe] = $m;
         }
     }
     return $cache[$id_classe];
@@ -2873,11 +2891,40 @@ function rang_suffixe(int $rang): string {
     return [1 => 'st', 2 => 'nd', 3 => 'rd'][$rang % 10] ?? 'th';
 }
 
-// Mention générale en anglais (Excellent, Tres bien… du bulletin français).
+// Grille d'appréciation des notes (12/12/2026, fournie par l'utilisateur) :
+// [seuil, français, anglais], du plus haut au plus bas. Une moyenne vaut
+// l'appréciation du premier seuil qu'elle atteint.
+const GRILLE_APPRECIATION = [
+    [20, 'Parfait',     'Perfect'],       // 20
+    [18, 'Excellent',   'Excellent'],     // [18 – 19,99]
+    [16, 'Très bien',   'Very good'],     // [16 – 17,99]
+    [14, 'Bien',        'Good'],          // [14 – 15,99]
+    [12, 'Assez bien',  'Fairly good'],   // [12 – 13,99]
+    [10, 'Passable',    'Fair'],          // [10 – 11,99]
+    [9,  'Médiocre',    'Mediocre'],      // [9 – 9,99]
+    [8,  'Insuffisant', 'Insufficient'],  // [8 – 8,99]
+    [7,  'Faible',      'Weak'],          // [7 – 7,99]
+    [2,  'Très faible', 'Very weak'],     // [2 – 6,99]
+    [0,  'Nul',         'Nil'],           // [0 – 1,99]
+];
+
+/**
+ * Appréciation d'une note ou d'une moyenne sur 20 (GRILLE_APPRECIATION).
+ * Arrondie à 2 décimales comme à l'affichage : 9,999 imprimé « 10.00 » vaut
+ * « Passable ». $en : null = langue du bulletin en cours (bulletin_en()).
+ */
+function mention_appreciation(float $a, ?bool $en = null): string {
+    $en ??= function_exists('bulletin_en') && bulletin_en();
+    $a = round($a, 2);
+    foreach (GRILLE_APPRECIATION as [$seuil, $fr, $an]) {
+        if ($a >= $seuil) return $en ? $an : $fr;
+    }
+    return $en ? 'Nil' : 'Nul';
+}
+
+// Mention générale en anglais (grille d'appréciation).
 function mention_gen_en(float $a): string {
-    if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Very good';
-    if ($a >= 12) return 'Good'; if ($a >= 10) return 'Fairly good';
-    if ($a >= 8)  return 'Average'; return 'Insufficient';
+    return mention_appreciation($a, true);
 }
 
 // Mention d'une matière en anglais, sur 2 lignes (« Compétences\nacquises »).
@@ -6672,6 +6719,12 @@ function sec_sql_matiere_bilingue(string $m = 'm'): string {
     // Traduction identique au nom, majuscules mises à part (« Business
     // Mathematics » pour BUSINESS MATHEMATICS, 12/12/2026) : pas de « X / X ».
     return "CASE WHEN COALESCE($m.libelle_en,'') <> '' AND UPPER(TRIM($m.libelle_en)) <> UPPER(TRIM($m.libelle)) THEN CONCAT($paire) ELSE $m.libelle END";
+}
+/** Libellé d'une matière sur un bulletin TECHNIQUE (colonnes matiere / matiere_en) :
+ *  l'anglais sur un bulletin anglais, sauf s'il ne diffère que par les majuscules (12/12/2026). */
+function sec_libelle_matiere_bulletin(array $d): string {
+    $fr = (string) ($d['matiere'] ?? ''); $en = trim((string) ($d['matiere_en'] ?? ''));
+    return bulletin_en() && $en !== '' && mb_strtoupper($en) !== mb_strtoupper(trim($fr)) ? $en : $fr;
 }
 function sec_sql_groupe_bilingue(string $g = 'g'): string {
     return db_colonne_existe('groupe', 'libelle_en')

@@ -6,6 +6,13 @@
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
+// Technique ANGLOPHONE (12/12/2026) : même bulletin par matière que le général
+// (anglais à gauche, présentation commune, B.P. / adresse / e-mail) — même
+// requête, mêmes données (discipline, notes par séquence).
+if (langue_enseignement_courante() === 'anglophone') {
+    header('Location: ' . APP_URL . '/secondaire/general/pages/bulletins_matieres/pdf.php' . (($_SERVER['QUERY_STRING'] ?? '') !== '' ? '?' . $_SERVER['QUERY_STRING'] : ''), true, 302);
+    exit;
+}
 require_once __DIR__ . '/../../../commun/pdf/verif_lib.php';
 
 // Accès public via le QR code du bulletin (jeton "vh" = hash de vérification
@@ -310,10 +317,7 @@ function lettre_groupe_b(float $a): string {
     if ($a >= 10) return 'C'; if ($a >= 8)  return 'D'; return 'E';
 }
 function mention_gen_b(float $a): string {
-    if (bulletin_en()) return mention_gen_en($a);
-    if ($a >= 16) return 'Excellent'; if ($a >= 14) return 'Tres bien';
-    if ($a >= 12) return 'Bien'; if ($a >= 10) return 'Assez bien';
-    if ($a >= 8)  return 'Passable'; return 'Insuffisant';
+    return mention_appreciation($a);   // grille d'appréciation (12/12/2026), FR ou EN selon le bulletin
 }
 
 // ── Décisions du conseil de classe (fournies par l'utilisateur) ────
@@ -919,7 +923,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
         // Nom de la matière/compétence : taille agrandie par défaut (8pt) pour
         // les noms courts, réduite automatiquement (jusqu'à 5.5pt) pour les
         // noms longs afin de ne jamais déborder sur une 2e ligne (demande explicite).
-        [, $mat_lib] = fpdf_texte_ajuste($pdf, (bulletin_en() && ($d['matiere_en'] ?? '') !== '' ? $d['matiere_en'] : $d['matiere']), $cD, 8.0, 5.5);
+        [, $mat_lib] = fpdf_texte_ajuste($pdf, sec_libelle_matiere_bulletin($d), $cD, 8.0, 5.5);
         $pdf->SetX($ml);
         $pdf->Cell($cD, $row_h, u($mat_lib), 1, 0, 'L', true);
         $pdf->SetFont('Arial', '', 6.5);

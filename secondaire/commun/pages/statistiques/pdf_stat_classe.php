@@ -177,13 +177,7 @@ if (!empty($moys)) {
 
 // ── Appréciation qualitative de la classe (tranche sur la moyenne générale) ──
 function appreciation_classe_stat(?float $m): string {
-    if ($m === null) return '';
-    if ($m >= 16) return 'Excellent';
-    if ($m >= 14) return 'Très Bien';
-    if ($m >= 12) return 'Bien';
-    if ($m >= 10) return 'Assez Bien';
-    if ($m >= 8)  return 'Moyenne';
-    return 'Faible';
+    return $m === null ? '' : mention_appreciation($m, false);   // grille d'appréciation (12/12/2026)
 }
 $appreciation_classe = appreciation_classe_stat($moy_classe);
 
