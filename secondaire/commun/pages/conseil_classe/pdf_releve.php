@@ -103,6 +103,10 @@ foreach ($eleves as $el) {
         );
     }
 }
+if (sec_piste_ar_active()) {   // piste arabe : notes arabes (secondaire/commun/pages/arabe/)
+    [$disciplines, $moys, $moys_mat] = ar_releve_donnees($id_classe, $id_trim, $id_annee);
+    $nb_mat = count($disciplines);
+}
 arsort($moys);
 $nb_classes_ = count($moys);
 $rangs = []; $rg = 1;
@@ -115,6 +119,7 @@ foreach ($moys as $eid => $m) { $rangs[$eid] = $rg++; }
 $decisions_idx = [];
 $rows = db_all("SELECT * FROM decision_conseil WHERE id_classe=? AND id_annee=? AND type='trimestre' AND id_trim=?", [$id_classe, $id_annee, $id_trim]);
 foreach ($rows as $r) $decisions_idx[(int)$r['id_eleve']] = $r;
+if (sec_piste_ar_active()) $decisions_idx = [];   // pas de conseil de classe arabe
 
 // ── Ordre d'affichage : mérite (moyenne décroissante, non-classables à la
 // fin) ou alphabétique (nom puis prénom) — choix explicite via GET ordre=
@@ -230,7 +235,7 @@ entete_releve($pdf, $etab, $ml, $uw);
 $pdf->Ln(1);
 
 $pdf->SetFont('Arial', 'B', 15);
-$pdf->Cell($uw, 8, u(bt('RELEVE DE NOTES DES EVALUATIONS', 'TRANSCRIPT OF ASSESSMENT MARKS')), 0, 1, 'C');
+$pdf->Cell($uw, 8, u(bt('RELEVE DE NOTES DES EVALUATIONS', 'TRANSCRIPT OF ASSESSMENT MARKS') . (sec_piste_ar_active() ? ' - ARABE' : '')), 0, 1, 'C');
 $pdf->SetFont('Arial', 'B', 10);
 $pdf->Cell($uw, 5.5, u($titre_periode), 0, 1, 'C');
 $pdf->Ln(1);

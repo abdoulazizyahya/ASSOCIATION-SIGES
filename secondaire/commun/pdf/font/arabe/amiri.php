@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=0.88;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.188;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='amiri.z';
-$originalsize=34904;
+$originalsize=38380;
 $subsetted=false;

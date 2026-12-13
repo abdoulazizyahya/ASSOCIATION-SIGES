@@ -32,7 +32,9 @@ function honneur_verif_base_url(): string {
 function honneur_verif_url(int $id_eleve, string $vue, int $id_periode, string $matricule, int $modele = 0): string {
     $h = honneur_verif_hash($id_eleve, $vue, $id_periode, $matricule);
     return verif_ajout_ec(honneur_verif_base_url() . '/verif/honneur.php?e=' . $id_eleve . '&v=' . $vue . '&p=' . $id_periode
-        . ($modele > 0 ? '&m=' . $modele : '') . '&h=' . $h);
+        . ($modele > 0 ? '&m=' . $modele : '')
+        . (function_exists('sec_piste_ar_active') && sec_piste_ar_active() ? '&pa=1' : '')   // certificat de la piste arabe (présentation, non signé)
+        . '&h=' . $h);
 }
 
 /**

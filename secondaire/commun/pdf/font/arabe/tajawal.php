@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=0.89;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.228;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='tajawal.z';
-$originalsize=24552;
+$originalsize=27228;
 $subsetted=false;

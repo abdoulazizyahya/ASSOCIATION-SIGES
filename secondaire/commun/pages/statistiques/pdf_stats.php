@@ -55,7 +55,7 @@ if ($vue === 'annee') {
 if ($is_admin) {
     $classes = db_all("SELECT c.* FROM classe c JOIN inscription i ON i.id_classe=c.id AND i.id_annee=? WHERE c.archivee=0 GROUP BY c.id ORDER BY c.ordre,c.designation", [$id_annee]);
 } else {
-    $classes = db_all("SELECT DISTINCT c.* FROM classe c JOIN dispenser d ON d.IDClasses=c.id AND d.matricule_ens=? AND d.val_annee=? WHERE c.archivee=0 ORDER BY c.ordre,c.designation", [$mat_ens, $val_annee]);
+    $classes = sec_piste_ar_active() ? ar_classes_enseignant((string) $mat_ens, $id_annee) : db_all("SELECT DISTINCT c.* FROM classe c JOIN dispenser d ON d.IDClasses=c.id AND d.matricule_ens=? AND d.val_annee=? WHERE c.archivee=0 ORDER BY c.ordre,c.designation", [$mat_ens, $val_annee]);
 }
 if ($id_classe) $classes = array_filter($classes, fn($c) => (int)$c['id'] === $id_classe);
 
@@ -119,7 +119,7 @@ $titres_en = [
     'niveau'       => 'RESULTS BY LEVEL',
     'matiere'      => 'RESULTS BY SUBJECT (SCHOOL-WIDE)',
 ];
-pdf_bandeau($pdf, $titres[$onglet] ?? 'STATISTIQUES', ($titres_en[$onglet] ?? 'STATISTICS') . ' — ' . $val_annee, $pw, 10);
+pdf_bandeau($pdf, ($titres[$onglet] ?? 'STATISTIQUES') . (sec_piste_ar_active() ? ' — ARABE' : ''), ($titres_en[$onglet] ?? 'STATISTICS') . ' — ' . $val_annee, $pw, 10);
 
 // Sous-titre période
 $pdf->SetFont('Arial','I',9);
@@ -232,6 +232,11 @@ if ($onglet === 'eleves') {
 // ══════════════════════════════════════════════════════════════════
 } elseif ($onglet === 'disciplines') {
     foreach ($classes as $c) {
+        if (sec_piste_ar_active()) {   // piste arabe (notes arabes)
+            [$disc, $notes_idx_mat] = ar_stat_disciplines((int)$c['id'], $id_annee, $vue, $id_trim_comp, false);
+            if (empty($disc)) continue;
+            $enrolled = array_column(db_all("SELECT e.id FROM eleve e JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=? WHERE e.statut='actif'",[$c['id'],$id_annee]),'id');
+        } else {
         $disc = db_all(
             "SELECT d.id_mat,d.coef,m.libelle AS matiere,TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
              FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
@@ -262,6 +267,7 @@ if ($onglet === 'eleves') {
             }
         }
 
+        }
         // En-tête classe
         $pdf->SetFont('Arial','B',9); $pdf->SetFillColor(26,60,107); $pdf->SetTextColor(255,255,255);
         $pdf->SetX($ml); $pdf->Cell($uw,6,uc('Classe/Class : '.strtoupper($c['designation'])),1,1,'L',true);
@@ -413,6 +419,9 @@ if ($onglet === 'eleves') {
         ? array_column(db_all("SELECT id FROM trimestre WHERE id_annee=? ORDER BY ordre", [$id_annee]), 'id')
         : ($id_trim_comp ? [$id_trim_comp] : []);
     if (!empty($classe_ids_mat) && !empty($trims_calc_mat)) {
+        if (sec_piste_ar_active()) {   // piste arabe (notes arabes)
+            $par_mat = ar_stat_par_matiere($classe_ids_mat, $id_annee, $vue, $id_trim_comp, false);
+        } else {
         $in_c = implode(',', array_fill(0, count($classe_ids_mat), '?'));
         $in_t = implode(',', array_fill(0, count($trims_calc_mat), '?'));
         [$j_unite, $j_classe] = stat_jointures_notes_periode($in_t);   // compétence (général) ou séquence (technique)
@@ -430,6 +439,7 @@ if ($onglet === 'eleves') {
         foreach ($rows as $r) {
             $par_mat[$r['id_matiere']]['libelle'] = $r['matiere'];
             $par_mat[$r['id_matiere']]['vals'][$r['id_eleve']][] = (float)$r['valeur'];
+        }
         }
         foreach ($par_mat as $info) {
             $avgs = [];
@@ -465,7 +475,7 @@ if ($onglet === 'eleves') {
 
 // ══════════════════════════════════════════════════════════════════
 } elseif ($onglet === 'enseignants' && $is_admin) {
-    $ens_list = db_all(
+    $ens_list = sec_piste_ar_active() ? ar_stat_enseignants($id_annee, $val_annee) : db_all(
         "SELECT e.matricule_ens,e.nom_ens,e.prenom_ens,e.civilite_ens,e.id_grade,e.matiere_enseignee,
                 COUNT(DISTINCT d.IDClasses) AS nb_classes, COUNT(DISTINCT d.id_mat) AS nb_matieres,
                 ep.IDClasses AS id_classe_pp

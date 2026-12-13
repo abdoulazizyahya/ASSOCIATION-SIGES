@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=0.87;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.242;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='ibmplex_b.z';
-$originalsize=38264;
+$originalsize=41800;
 $subsetted=false;

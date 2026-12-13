@@ -45,7 +45,7 @@ if ($authentique) {
 // Certificat réel, ouvert seulement sur clic : le jeton vh (= signature déjà
 // vérifiée) donne l'accès public à CE certificat (voir pdf_certificat.php).
 $pdf_url = ($authentique && $classe)
-    ? verif_ajout_ec(APP_URL . '/secondaire/commun/pages/tableau_honneur/pdf_certificat.php?classe=' . (int) $classe['id']
+    ? verif_ajout_ec(APP_URL . '/secondaire/commun/pages/' . (($_GET['pa'] ?? '') === '1' ? 'arabe' : 'tableau_honneur') . '/pdf_certificat.php?classe=' . (int) $classe['id']
         . ($vue === 'trim' ? '&trim=' . $id_periode : ($vue === 'seq' ? '&seq=' . $id_periode : '&vue=annee'))
         . '&annee=' . $id_annee . '&eleve=' . $id_eleve . '&modele=' . $modele . '&vh=' . urlencode($h_recu))
     : '';

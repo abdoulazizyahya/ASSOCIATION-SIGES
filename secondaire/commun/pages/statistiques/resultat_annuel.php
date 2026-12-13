@@ -65,7 +65,12 @@ $classes = $is_admin
     ? db_all("SELECT c.* FROM classe c JOIN inscription i ON i.id_classe=c.id AND i.id_annee=? WHERE c.archivee=0 GROUP BY c.id ORDER BY c.ordre,c.designation", [$id_annee])
     : $classes_pp;
 
-$onglet = in_array($_GET['onglet'] ?? '', ['classe', 'meilleurs', 'provisoire'], true) ? $_GET['onglet'] : 'classe';
+// Piste arabe (via secondaire/commun/pages/arabe/resultat_annuel.php) : pas de
+// conseil de classe arabe, donc pas de liste provisoire (elle repose sur les
+// décisions enregistrées au conseil) ; décisions automatiques (moyenne ≥ 10).
+$ar_ra   = sec_piste_ar_active();
+$onglets_ra = $ar_ra ? ['classe', 'meilleurs'] : ['classe', 'meilleurs', 'provisoire'];
+$onglet = in_array($_GET['onglet'] ?? '', $onglets_ra, true) ? $_GET['onglet'] : 'classe';
 if ($onglet === 'meilleurs' && !$is_admin) $onglet = 'classe'; // établissement entier = administration uniquement
 
 $id_classe = (int)($_GET['classe'] ?? 0);
@@ -146,7 +151,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 </style>
 
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
-  <h4><i class="bi bi-mortarboard me-2" style="color:#1a3c6b"></i>Résultat annuel</h4>
+  <h4><i class="bi bi-mortarboard me-2" style="color:#1a3c6b"></i>Résultat annuel<?= $ar_ra ? ' — <span dir="rtl">العربية</span>' : '' ?></h4>
   <span class="badge" style="background:#dbeafe;color:#1e3a8a;font-size:.78rem;padding:5px 12px;border-radius:20px">
     <?= h($val_annee) ?>
   </span>
@@ -163,9 +168,11 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
     <a class="nav-link ax-link <?= $onglet==='meilleurs'?'active':'' ?>" href="?onglet=meilleurs">Meilleurs élèves</a>
   </li>
   <?php endif; ?>
+  <?php if (!$ar_ra): ?>
   <li class="nav-item">
     <a class="nav-link ax-link <?= $onglet==='provisoire'?'active':'' ?>" href="?onglet=provisoire">Liste provisoire</a>
   </li>
+  <?php endif; ?>
 </ul>
 
 <div id="fragResultat">
@@ -239,7 +246,9 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
               <?php foreach (array_keys(colonnes_resultat_classe(false)) as $k): ?>
                 <?php if ($k === 'decision'): ?>
                   <td>
-                    <?php if ($r['decision_source'] === 'enregistree'): ?>
+                    <?php if ($r['decision_source'] === 'auto_ar'): ?>
+                      <?php if ($r['decision'] !== 'Non classé'): ?><span title="Décision automatique (moyenne annuelle ≥ 10 : admis)">🔹</span><?php endif; ?>
+                    <?php elseif ($r['decision_source'] === 'enregistree'): ?>
                       <span title="Décision enregistrée au Conseil de Classe">✅</span>
                     <?php else: ?>
                       <a class="sig-warn" href="<?= APP_URL ?>/secondaire/commun/pages/conseil_classe/index.php?type=annee&classe=<?= $r['id_classe'] ?>" target="_blank" title="Non enregistrée — cliquer pour régulariser au Conseil de Classe">⚠️</a>
@@ -513,6 +522,9 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 // chaque navigation AJAX), jamais depuis une valeur PHP figée au premier
 // rendu de la page.
 const APP_URL_RA  = '<?= APP_URL ?>';
+// Exports : PDF de secondaire/commun/pdf/ (piste arabe : enveloppes de arabe/).
+const URL_PDF_RA  = APP_URL_RA + '<?= $ar_ra ? '/secondaire/commun/pages/arabe/' : '/secondaire/commun/pdf/' ?>';
+const URL_XL_RA   = APP_URL_RA + '<?= $ar_ra ? '/secondaire/commun/pages/arabe/' : '/secondaire/commun/pages/statistiques/' ?>';
 const ID_ANNEE_RA = <?= $id_annee ?>;
 
 function parametresActuels() {
@@ -588,7 +600,7 @@ function colsAlignDe(ulId) {
 function lancerPdfClasse() {
     const ca = colsAlignDe('listeColonnesExportClasse'); if (!ca) return;
     const p = parametresActuels();
-    const url = APP_URL_RA + '/primaire/pdf/resultat_classe.php?annee=' + ID_ANNEE_RA
+    const url = URL_PDF_RA + 'resultat_classe.php?annee=' + ID_ANNEE_RA
         + '&classe=' + (p.get('classe') || '0') + '&filtre=' + (p.get('filtre') || 'tous')
         + '&cols=' + ca.cols + '&align=' + ca.align;
     afficherApercuApresFermeture('modalExportClasse', url, 'Résultat par classe', 'resultat_classe', 'landscape');
@@ -596,34 +608,34 @@ function lancerPdfClasse() {
 function lancerExcelClasse() {
     const ca = colsAlignDe('listeColonnesExportClasse'); if (!ca) return;
     const p = parametresActuels();
-    window.location.href = APP_URL_RA + '/secondaire/commun/pages/statistiques/excel_resultat_classe.php?annee=' + ID_ANNEE_RA
+    window.location.href = URL_XL_RA + 'excel_resultat_classe.php?annee=' + ID_ANNEE_RA
         + '&classe=' + (p.get('classe') || '0') + '&filtre=' + (p.get('filtre') || 'tous')
         + '&cols=' + ca.cols + '&align=' + ca.align;
 }
 function lancerPdfMeilleurs() {
     const ca = colsAlignDe('listeColonnesExportMeilleurs'); if (!ca) return;
     const p = parametresActuels();
-    const url = APP_URL_RA + '/primaire/pdf/resultat_meilleurs.php?annee=' + ID_ANNEE_RA
+    const url = URL_PDF_RA + 'resultat_meilleurs.php?annee=' + ID_ANNEE_RA
         + '&n=' + (p.get('n') || '10') + '&cols=' + ca.cols + '&align=' + ca.align;
     afficherApercuApresFermeture('modalExportMeilleurs', url, 'Meilleurs élèves', 'resultat_meilleurs', 'landscape');
 }
 function lancerExcelMeilleurs() {
     const ca = colsAlignDe('listeColonnesExportMeilleurs'); if (!ca) return;
     const p = parametresActuels();
-    window.location.href = APP_URL_RA + '/secondaire/commun/pages/statistiques/excel_resultat_meilleurs.php?annee=' + ID_ANNEE_RA
+    window.location.href = URL_XL_RA + 'excel_resultat_meilleurs.php?annee=' + ID_ANNEE_RA
         + '&n=' + (p.get('n') || '10') + '&cols=' + ca.cols + '&align=' + ca.align;
 }
 function lancerPdfProvisoire() {
     const ca = colsAlignDe('listeColonnesExportProvisoire'); if (!ca) return;
     const p = parametresActuels();
-    const url = APP_URL_RA + '/primaire/pdf/resultat_provisoire.php?annee=' + ID_ANNEE_RA
+    const url = URL_PDF_RA + 'resultat_provisoire.php?annee=' + ID_ANNEE_RA
         + '&classe=' + (p.get('classe') || '0') + '&cols=' + ca.cols + '&align=' + ca.align;
     afficherApercuApresFermeture('modalExportProvisoire', url, 'Liste provisoire', 'resultat_provisoire', 'landscape');
 }
 function lancerExcelProvisoire() {
     const ca = colsAlignDe('listeColonnesExportProvisoire'); if (!ca) return;
     const p = parametresActuels();
-    window.location.href = APP_URL_RA + '/secondaire/commun/pages/statistiques/excel_resultat_provisoire.php?annee=' + ID_ANNEE_RA
+    window.location.href = URL_XL_RA + 'excel_resultat_provisoire.php?annee=' + ID_ANNEE_RA
         + '&classe=' + (p.get('classe') || '0') + '&cols=' + ca.cols + '&align=' + ca.align;
 }
 </script>

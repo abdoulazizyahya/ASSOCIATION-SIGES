@@ -86,9 +86,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
              post('departement_fr'),post('division_en'),post('arrondissement_fr'),
              post('subdivision_en'),post('chef_etablissement'),post('chef_etablissement_en'),$logo,$etab['id']]
         );
+        // Nom arabe (migration v52) : en-tête des bulletins arabes.
+        if (isset($_POST['nom_ar']) && db_colonne_existe('etablissement', 'nom_ar')) {
+            db_exec("UPDATE etablissement SET nom_ar=? WHERE id=?", [trim((string) post('nom_ar')) ?: null, $etab['id']]);
+        }
         // Langue d'enseignement (migration v33) : bulletins de la section anglophone.
         // École islamique : arabe / français ou francophone seulement (migration v47).
-        $langues_ok = est_islamique() ? ['arabe_francais', 'francophone'] : ['francophone', 'anglophone', 'bilingue'];
+        // Piste arabe (français / arabe, anglais / arabe, trilingue — migration v51).
+        $langues_ok = array_keys(sec_langues_proposees());
         if (db_colonne_existe('etablissement', 'langue_enseignement') && in_array(post('langue_enseignement'), $langues_ok, true)) {
             db_exec("UPDATE etablissement SET langue_enseignement=? WHERE id=?", [post('langue_enseignement'), $etab['id']]);
         }
@@ -527,6 +532,13 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
           <label class="form-label">Nom anglais</label>
           <input type="text" name="nom_en" class="form-control" value="<?= h($etab['nom_en']??'') ?>">
         </div>
+        <?php if (array_key_exists('nom_ar', $etab) && (sec_piste_arabe() || est_islamique())): ?>
+        <div class="col-md-8">
+          <label class="form-label">Nom arabe</label>
+          <input type="text" name="nom_ar" class="form-control" dir="rtl" value="<?= h($etab['nom_ar']??'') ?>">
+          <div class="form-text" style="font-size:.72rem">En-tête des bulletins arabes (à défaut, le nom français).</div>
+        </div>
+        <?php endif; ?>
         <div class="col-md-4">
           <label class="form-label">Immatriculation</label>
           <input type="text" name="immatriculation" class="form-control" value="<?= h($etab['immatriculation']??'') ?>">
@@ -590,12 +602,11 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <div class="col-md-6">
           <label class="form-label">Langue d'enseignement</label>
           <select name="langue_enseignement" class="form-select">
-            <?php foreach (est_islamique() ? ['arabe_francais' => 'Bilingue arabe / français', 'francophone' => 'Francophone']
-                                         : ['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue (sections francophone et anglophone)'] as $lv => $ll): ?>
+            <?php foreach (sec_langues_proposees() as $lv => $ll): ?>
               <option value="<?= $lv ?>" <?= ($etab['langue_enseignement'] ?? '') === $lv ? 'selected' : '' ?>><?= h($ll) ?></option>
             <?php endforeach; ?>
           </select>
-          <div class="form-text" style="font-size:.72rem">Bilingue : les bulletins des classes de la section « An » sont en anglais, traduits en français.</div>
+          <div class="form-text" style="font-size:.72rem">Bilingue : les bulletins des classes de la section « An » sont en anglais, traduits en français. Avec l'arabe : piste arabe séparée (Pédagogie → Arabe).</div>
         </div>
         <?php endif; ?>
         <div class="col-md-6">

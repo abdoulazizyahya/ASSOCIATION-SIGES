@@ -383,6 +383,7 @@ CREATE TABLE `etablissement` (
   `id` int unsigned NOT NULL AUTO_INCREMENT,
   `nom_fr` varchar(250) NOT NULL DEFAULT '',
   `nom_en` varchar(250) DEFAULT NULL,
+  `nom_ar` varchar(250) DEFAULT NULL,
   `sigle` varchar(20) DEFAULT NULL,
   `matricule_prefixe` varchar(10) DEFAULT NULL,
   `matricule_suffixe` varchar(5) DEFAULT NULL,
@@ -404,7 +405,7 @@ CREATE TABLE `etablissement` (
   `chef_etablissement_en` varchar(150) DEFAULT 'The Principal',
   `statut` enum('public','prive') NOT NULL DEFAULT 'public',
   `ordre_enseignement` enum('general','technique','islamique') NOT NULL DEFAULT 'general',
-  `langue_enseignement` enum('francophone','anglophone','bilingue','arabe_francais') NOT NULL DEFAULT 'francophone',
+  `langue_enseignement` enum('francophone','anglophone','bilingue','arabe_francais','francais_arabe','anglais_arabe','trilingue') NOT NULL DEFAULT 'francophone',
   `mode_documents_enseignant` enum('validation','autonome') NOT NULL DEFAULT 'validation',
   `saisie_seq_enseignant` enum('active','trimestre','toutes') NOT NULL DEFAULT 'active',
   PRIMARY KEY (`id`)
@@ -505,6 +506,7 @@ DROP TABLE IF EXISTS `niveau`;
 CREATE TABLE `niveau` (
   `code_niveau` varchar(25) NOT NULL,
   `libelle_niv` varchar(50) DEFAULT NULL,
+  `libelle_ar` varchar(100) DEFAULT NULL,
   `id_cycle` varchar(20) NOT NULL,
   `ordre_niveau` varchar(5) NOT NULL,
   PRIMARY KEY (`code_niveau`)
@@ -1384,3 +1386,67 @@ CREATE TABLE IF NOT EXISTS `discipline_niveau` (
 /*!40101 SET CHARACTER_SET_RESULTS=@OLD_CHARACTER_SET_RESULTS */;
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
+
+-- Piste arabe (migration secondaire v51)
+CREATE TABLE `groupe_matiere_arabe` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `libelle_fr` varchar(150) NOT NULL,
+  `libelle_ar` varchar(150) DEFAULT NULL,
+  `ordre` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `matiere_arabe` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `code` varchar(20) DEFAULT NULL,
+  `libelle_fr` varchar(120) NOT NULL,
+  `libelle_ar` varchar(120) DEFAULT NULL,
+  `id_groupe` int unsigned DEFAULT NULL,
+  `coef_defaut` tinyint unsigned NOT NULL DEFAULT '1',
+  `ordre` int NOT NULL DEFAULT '1',
+  `actif` tinyint(1) NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id`),
+  KEY `fk_matar_groupe` (`id_groupe`),
+  CONSTRAINT `fk_matar_groupe` FOREIGN KEY (`id_groupe`) REFERENCES `groupe_matiere_arabe` (`id`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `discipline_arabe` (
+  `id_classe` int unsigned NOT NULL,
+  `id_mat` int unsigned NOT NULL,
+  `coef` tinyint unsigned NOT NULL DEFAULT '1',
+  `ordre` int NOT NULL DEFAULT '1',
+  PRIMARY KEY (`id_classe`, `id_mat`),
+  KEY `fk_discar_mat` (`id_mat`),
+  CONSTRAINT `fk_discar_classe` FOREIGN KEY (`id_classe`) REFERENCES `classe` (`id`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_discar_mat` FOREIGN KEY (`id_mat`) REFERENCES `matiere_arabe` (`id`) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `note_arabe` (
+  `id` int unsigned NOT NULL AUTO_INCREMENT,
+  `id_eleve` int unsigned NOT NULL,
+  `id_mat` int unsigned NOT NULL,
+  `id_seq` int unsigned NOT NULL,
+  `valeur` decimal(5,2) DEFAULT NULL,
+  `modifie_le` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uq_note_arabe` (`id_eleve`, `id_mat`, `id_seq`),
+  KEY `fk_notear_mat` (`id_mat`),
+  KEY `fk_notear_seq` (`id_seq`),
+  CONSTRAINT `fk_notear_eleve` FOREIGN KEY (`id_eleve`) REFERENCES `eleve` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notear_mat` FOREIGN KEY (`id_mat`) REFERENCES `matiere_arabe` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_notear_seq` FOREIGN KEY (`id_seq`) REFERENCES `sequence` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE `dispenser_arabe` (
+  `matricule_ens` int NOT NULL,
+  `id_classe` int unsigned NOT NULL,
+  `id_mat` int unsigned NOT NULL,
+  `id_annee` int unsigned NOT NULL,
+  PRIMARY KEY (`id_classe`, `id_mat`, `id_annee`),
+  KEY `idx_dispar_ens` (`matricule_ens`, `id_annee`),
+  KEY `fk_dispar_mat` (`id_mat`),
+  KEY `fk_dispar_annee` (`id_annee`),
+  CONSTRAINT `fk_dispar_classe` FOREIGN KEY (`id_classe`) REFERENCES `classe` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_dispar_mat` FOREIGN KEY (`id_mat`) REFERENCES `matiere_arabe` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_dispar_annee` FOREIGN KEY (`id_annee`) REFERENCES `annee_scolaire` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

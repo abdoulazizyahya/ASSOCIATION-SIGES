@@ -59,7 +59,7 @@ if ($is_admin) {
     $classes = db_all("SELECT c.* FROM classe c JOIN inscription i ON i.id_classe=c.id AND i.id_annee=? WHERE c.archivee=0 GROUP BY c.id ORDER BY c.ordre,c.designation", [$id_annee]);
 } elseif ($is_ens && $mat_ens) {
     // PP : classes dont il est principal; sinon ses classes
-    $classes = db_all(
+    $classes = sec_piste_ar_active() ? ar_classes_enseignant((string) $mat_ens, $id_annee) : db_all(
         "SELECT DISTINCT c.* FROM classe c
          JOIN dispenser d ON d.IDClasses=c.id AND d.matricule_ens=? AND d.val_annee=?
          WHERE c.archivee=0 ORDER BY c.ordre,c.designation",
@@ -158,7 +158,7 @@ function render_tableau_bilan_genre(string $titre, array $lignes, array $bilan_c
     <?php
 }
 
-$titre_page = 'Statistiques';
+$titre_page = sec_piste_ar_active() ? 'Statistiques — Arabe' : 'Statistiques';
 $topbar_periode = sec_periode_topbar_classe($id_classe);   // APC -> trimestre, Matières -> séquence (école mixte)
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
@@ -178,7 +178,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 </style>
 
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
-  <h4><i class="bi bi-bar-chart-line me-2" style="color:#1a3c6b"></i>Statistiques scolaires</h4>
+  <h4><i class="bi bi-bar-chart-line me-2" style="color:#1a3c6b"></i>Statistiques scolaires<?= sec_piste_ar_active() ? ' — <span dir="rtl">العربية</span>' : '' ?></h4>
   <span class="badge" style="background:#dbeafe;color:#1e3a8a;font-size:.78rem;padding:5px 12px;border-radius:20px">
     <?= h($val_annee) ?>
   </span>
@@ -427,6 +427,14 @@ $global_taux  = $global_nb>0?round($global_admis/$global_nb*100,1):0;
 <?php
 $classes_show = $id_classe ? array_filter($classes, fn($c)=>(int)$c['id']===$id_classe) : $classes;
 foreach ($classes_show as $c):
+    if (sec_piste_ar_active()) {   // piste arabe (notes arabes)
+        [$disc, $notes_idx_mat] = ar_stat_disciplines((int)$c['id'], $id_annee, $vue, $id_trim_comp);
+        if ($is_ens && $mat_ens && !db_val("SELECT COUNT(*) FROM enseignat_principal WHERE matricule_ens=? AND IDClasses=? AND val_annee=?", [$mat_ens, $c['id'], $val_annee])) {
+            $disc = array_filter($disc, fn($d) => db_val("SELECT COUNT(*) FROM dispenser_arabe WHERE matricule_ens=? AND id_classe=? AND id_mat=? AND id_annee=?", [$mat_ens, $c['id'], $d['id_mat'], $id_annee]));
+        }
+        if (empty($disc)) continue;
+        $enrolled = array_column(db_all("SELECT e.id FROM eleve e JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=? WHERE e.statut='actif'",[$c['id'],$id_annee]),'id');
+    } else {
     $disc = db_all(
         "SELECT d.id_mat, d.coef, m.libelle AS matiere,
                 TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
@@ -469,6 +477,7 @@ foreach ($classes_show as $c):
                 }
             }
         }
+    }
     }
 ?>
   <h6 class="fw-bold mt-3" style="color:#1a3c6b"><i class="bi bi-door-open me-1"></i><?= h($c['designation']) ?></h6>
@@ -624,6 +633,9 @@ $trims_calc_mat = $vue === 'annee'
     ? array_column(db_all("SELECT id FROM trimestre WHERE id_annee=? ORDER BY ordre", [$id_annee]), 'id')
     : ($id_trim_comp ? [$id_trim_comp] : []);
 if (!empty($classe_ids_mat) && !empty($trims_calc_mat)) {
+    if (sec_piste_ar_active()) {   // piste arabe (notes arabes)
+        $par_mat = ar_stat_par_matiere($classe_ids_mat, $id_annee, $vue, $id_trim_comp);
+    } else {
     $in_c = implode(',', array_fill(0, count($classe_ids_mat), '?'));
     $in_t = implode(',', array_fill(0, count($trims_calc_mat), '?'));
     [$j_unite, $j_classe] = stat_jointures_notes_periode($in_t);   // compétence (général) ou séquence (technique)
@@ -641,6 +653,7 @@ if (!empty($classe_ids_mat) && !empty($trims_calc_mat)) {
     foreach ($rows as $r) {
         $par_mat[$r['id_matiere']]['libelle'] = $r['matiere'];
         $par_mat[$r['id_matiere']]['vals'][$r['id_eleve']][] = (float)$r['valeur'];
+    }
     }
     foreach ($par_mat as $id_mat => $info) {
         $avgs = [];
@@ -686,7 +699,7 @@ if (!empty($classe_ids_mat) && !empty($trims_calc_mat)) {
 <?php elseif ($onglet === 'enseignants' && $is_admin): ?>
 <!-- ══ ONGLET 4 : ENSEIGNANTS ══ -->
 <?php
-$ens_list = db_all(
+$ens_list = sec_piste_ar_active() ? ar_stat_enseignants($id_annee, $val_annee) : db_all(
     "SELECT e.matricule_ens, e.nom_ens, e.prenom_ens, e.civilite_ens, e.id_grade,
             COUNT(DISTINCT d.IDClasses) AS nb_classes,
             COUNT(DISTINCT d.id_mat) AS nb_matieres,

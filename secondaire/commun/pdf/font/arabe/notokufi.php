@@ -14,5 +14,5 @@ $absents='!"#$%&\'()*+,-./:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmn
 $echelle=0.8;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.26;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='notokufi.z';
-$originalsize=22992;
+$originalsize=25724;
 $subsetted=false;

@@ -160,7 +160,7 @@ function genererExcelReleve(
 
     // ── Titre ────────────────────────────────────────────────────────────
     $sheet->mergeCells("A5:{$lettre($col_total)}5");
-    $sheet->setCellValue('A5', 'RELEVE DE NOTES DES EVALUATIONS');
+    $sheet->setCellValue('A5', 'RELEVE DE NOTES DES EVALUATIONS' . (sec_piste_ar_active() ? ' - ARABE' : ''));
     $sheet->getStyle('A5')->getFont()->setBold(true)->setSize(16);
     $sheet->getStyle('A5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
