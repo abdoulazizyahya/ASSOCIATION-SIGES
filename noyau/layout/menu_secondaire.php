@@ -152,6 +152,29 @@ $menu = [
     ],
 ];
 
+// Piste ARABE (13/12/2026, migration v51) : école bilingue français / arabe,
+// anglais / arabe ou trilingue — mêmes sous-section et esprit qu'au primaire
+// (noyau/layout/menu.php, séparateur « Arabe » dans Pédagogie). Toujours
+// présente pour un menu construit hors de l'école (portail Privilèges), afin
+// que ses entrées puissent y être réglées.
+$piste_arabe_menu = isset($GLOBALS['statut_ecole_menu']) || (function_exists('sec_piste_arabe') && sec_piste_arabe());
+if ($piste_arabe_menu) {
+    $ens_arabe = !isset($GLOBALS['statut_ecole_menu']) && function_exists('role_connecte') && role_connecte() === 'ENSEIGNANT'
+        && !sec_arabe_a_des_cours();   // enseignant(e) sans matière arabe : pas d'entrée qui mène à un refus
+    if (!$ens_arabe) {
+        $menu['Pédagogie'][] = ['--', 'Arabe'];
+        $menu['Pédagogie'][] = ['Matières & coefficients', 'secondaire/commun/pages/arabe/matieres.php', 'diagram-3',     ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR']];
+        $menu['Pédagogie'][] = ['Saisie des notes',        'secondaire/commun/pages/arabe/notes.php',    'pencil-square', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
+        $menu['Pédagogie'][] = ['Saisie par trimestre',    'secondaire/commun/pages/arabe/notes_trimestre.php', 'calendar3-range', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
+        $menu['Pédagogie'][] = ['Bulletins',               'secondaire/commun/pages/arabe/bulletins.php', 'file-earmark-text', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
+        $menu['Pédagogie'][] = ['Analyse des performances', 'secondaire/commun/pages/arabe/performances.php', 'graph-up-arrow', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG']];
+        // Mêmes pages que la piste française (hors conseil de classe), sur les notes arabes.
+        $menu['Pédagogie'][] = ['Statistiques',            'secondaire/commun/pages/arabe/statistiques.php', 'bar-chart-line', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
+        $menu['Pédagogie'][] = ['Documents de classe',     'secondaire/commun/pages/arabe/documents.php', 'files',  ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT'], 'pp'];
+        $menu['Pédagogie'][] = ['Résultat annuel',         'secondaire/commun/pages/arabe/resultat_annuel.php', 'trophy', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT'], 'pp'];
+    }
+}
+
 // Proviseur / censeur / SG qui dispense aussi un cours (17/10/2026) : « Mon emploi du
 // temps » pour tous ; pour le SG, les pages pédagogiques en vue enseignant (ses classes).
 // Jamais pour un menu construit hors de l'école (portail Privilèges, $GLOBALS['statut_ecole_menu']).

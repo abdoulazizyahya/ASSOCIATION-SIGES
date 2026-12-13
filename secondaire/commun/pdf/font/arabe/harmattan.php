@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=1.11;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.103;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='harmattan.z';
-$originalsize=24788;
+$originalsize=27772;
 $subsetted=false;

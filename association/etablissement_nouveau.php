@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $val['ordre_enseignement'] = ordre_enseignement_valide($val['ordre_enseignement']);
     $val['langue_enseignement'] = $val['type_enseignement'] === 'secondaire'
         ? langue_enseignement_valide($val['langue_enseignement'], $val['ordre_enseignement'])
-        : langue_enseignement_valide($val['langue_enseignement'], 'general');
+        : (in_array($val['langue_enseignement'], ['anglophone', 'bilingue'], true) ? $val['langue_enseignement'] : 'francophone');   // primaire : pas de piste arabe secondaire
 
     // Mot de passe MySQL : jamais réaffiché dans le formulaire.
     $r = creer_etablissement($val + ['db_pass' => (string) ($_POST['db_pass'] ?? ''), 'par' => membre_connecte()['login'] ?? '?']);
@@ -121,8 +121,8 @@ asso_haut('Nouvel établissement');
 
     <div class="col-12" id="bloc_langue">
       <label class="form-label small d-block">Langue d'enseignement *</label>
-      <div class="btn-group w-100" role="group">
-        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue', 'arabe_francais' => 'Arabe / français'] as $lv => $ll): ?>
+      <div class="btn-group w-100 flex-wrap" role="group">
+        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue', 'arabe_francais' => 'Arabe / français', 'francais_arabe' => 'Français / arabe', 'anglais_arabe' => 'Anglais / arabe', 'trilingue' => 'Trilingue Fr / An / Ar'] as $lv => $ll): ?>
         <input type="radio" class="btn-check" name="langue_enseignement" id="langue_<?= $lv ?>" value="<?= $lv ?>"
                <?= $val['langue_enseignement'] === $lv ? 'checked' : '' ?>>
         <label class="btn btn-outline-primary btn-sm" for="langue_<?= $lv ?>"><?= $ll ?></label>
@@ -132,7 +132,9 @@ asso_haut('Nouvel établissement');
         Primaire comme secondaire. Bilingue : sections francophone et anglophone ; le bulletin d'une
         classe de la section anglophone est en anglais avec la traduction en français. Arabe / français :
         enseignement islamique seulement (bulletins en français, matières aux intitulés arabe / français) ;
-        une école islamique est en arabe / français sauf si « Francophone » est choisi. Modifiable ensuite dans Paramètres.
+        une école islamique est en arabe / français sauf si « Francophone » est choisi. Français / arabe,
+        anglais / arabe et trilingue : secondaire général ou technique, avec une piste arabe séparée
+        (menu Pédagogie → Arabe : matières, notes et bulletins arabes, comme au primaire). Modifiable ensuite dans Paramètres.
       </div>
     </div>
 

@@ -660,18 +660,24 @@ function ordre_enseignement_valide($ordre): string {
 // Langue d'enseignement d'une école secondaire. « arabe_francais » (bilingue
 // arabe / français, 12/12/2026, migration v47) : école islamique seulement ;
 // les bulletins restent en français (matières aux intitulés arabe / français).
+// Piste ARABE (13/12/2026, migration secondaire v51) : « francais_arabe »,
+// « anglais_arabe » et « trilingue » (français / anglais / arabe) ajoutent aux
+// sections française / anglaise une piste arabe séparée (menu Pédagogie →
+// Arabe : matières, notes et bulletins arabes), comme au primaire.
 const LANGUES_ENSEIGNEMENT = ['francophone' => 'Francophone', 'anglophone' => 'Anglophone',
-                              'bilingue' => 'Bilingue (français / anglais)', 'arabe_francais' => 'Bilingue arabe / français'];
+                              'bilingue' => 'Bilingue (français / anglais)', 'arabe_francais' => 'Bilingue arabe / français',
+                              'francais_arabe' => 'Bilingue français / arabe', 'anglais_arabe' => 'Bilingue anglais / arabe',
+                              'trilingue' => 'Trilingue (français / anglais / arabe)'];
 /** Langues proposées pour un ordre d'enseignement donné. */
 function langues_enseignement_ordre(string $ordre): array {
     return $ordre === 'islamique'
         ? ['arabe_francais' => LANGUES_ENSEIGNEMENT['arabe_francais'], 'francophone' => LANGUES_ENSEIGNEMENT['francophone']]
         : array_diff_key(LANGUES_ENSEIGNEMENT, ['arabe_francais' => 1]);
 }
-/** Langue valide pour l'ordre : islamique → arabe / français ou francophone ; sinon francophone, anglophone ou bilingue. */
+/** Langue valide pour l'ordre : islamique → arabe / français ou francophone ; sinon une des langues de langues_enseignement_ordre(). */
 function langue_enseignement_valide($langue, string $ordre): string {
     if ($ordre === 'islamique') return $langue === 'francophone' ? 'francophone' : 'arabe_francais';
-    return in_array($langue, ['anglophone', 'bilingue'], true) ? $langue : 'francophone';
+    return in_array($langue, ['anglophone', 'bilingue', 'francais_arabe', 'anglais_arabe', 'trilingue'], true) ? $langue : 'francophone';
 }
 
 // École secondaire (schema_ref_ecole_secondaire.sql) : équivalent de

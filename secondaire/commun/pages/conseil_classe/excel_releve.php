@@ -100,6 +100,10 @@ foreach ($eleves as $el) {
         );
     }
 }
+if (sec_piste_ar_active()) {   // piste arabe : notes arabes (secondaire/commun/pages/arabe/)
+    [$disciplines, $moys, $moys_mat] = ar_releve_donnees($id_classe, $id_trim, $id_annee);
+    $nb_mat = count($disciplines);
+}
 arsort($moys);
 $nb_classes_ = count($moys);
 $rangs = []; $rg = 1;
@@ -108,6 +112,7 @@ foreach ($moys as $eid => $m) { $rangs[$eid] = $rg++; }
 $decisions_idx = [];
 $rows = db_all("SELECT * FROM decision_conseil WHERE id_classe=? AND id_annee=? AND type='trimestre' AND id_trim=?", [$id_classe, $id_annee, $id_trim]);
 foreach ($rows as $r) $decisions_idx[(int)$r['id_eleve']] = $r;
+if (sec_piste_ar_active()) $decisions_idx = [];   // pas de conseil de classe arabe
 
 if ($ordre === 'merite') {
     usort($eleves, function ($a, $b) use ($moys) {

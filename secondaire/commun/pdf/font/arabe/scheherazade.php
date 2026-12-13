@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=0.87;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.196;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='scheherazade.z';
-$originalsize=29680;
+$originalsize=32640;
 $subsetted=false;

@@ -14,5 +14,5 @@ $absents='"#$%&\'()*+/;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrs
 $echelle=0.95;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.221;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='notosans.z';
-$originalsize=26052;
+$originalsize=28816;
 $subsetted=false;

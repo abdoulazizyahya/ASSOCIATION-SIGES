@@ -2834,8 +2834,12 @@ function sec_renumeroter_competences(int $id_matiere, string $code_niveau, int $
 // Paramètres → Établissement. « arabe_francais » (école islamique, bilingue
 // arabe / français, migration v47) vaut 'francophone' ici : bulletins et
 // documents en français, sans choix français / anglais.
+// Piste arabe (migration secondaire v51) : « francais_arabe » vaut
+// 'francophone', « anglais_arabe » 'anglophone' et « trilingue » 'bilingue'
+// — l'arabe y est une piste séparée (sec_piste_arabe()), sans effet ici.
 function langue_enseignement_courante(): string {
     $l = get_etablissement()['langue_enseignement'] ?? 'francophone';
+    $l = ['francais_arabe' => 'francophone', 'anglais_arabe' => 'anglophone', 'trilingue' => 'bilingue'][$l] ?? $l;
     return in_array($l, ['anglophone', 'bilingue'], true) ? $l : 'francophone';
 }
 
@@ -2894,6 +2898,104 @@ function bulletin_ar(): bool {
 // contrairement à langue_enseignement_courante() qui la ramène au français.
 function langue_enseignement_reelle(): string {
     return (string) (get_etablissement()['langue_enseignement'] ?? 'francophone');
+}
+
+// ── Piste ARABE du secondaire (13/12/2026, migration secondaire v51) ──────
+// École secondaire bilingue français / arabe, anglais / arabe ou trilingue :
+// piste arabe séparée (menu Pédagogie → Arabe, secondaire/commun/pages/arabe/),
+// comme au primaire — ses groupes / matières (matiere_arabe), coefficients
+// par classe (discipline_arabe), notes par évaluation (note_arabe) et
+// affectations (dispenser_arabe). Rien de partagé avec la piste française.
+const SEC_LANGUES_PISTE_ARABE = ['francais_arabe', 'anglais_arabe', 'trilingue'];
+
+/** Tables de la piste arabe présentes (migration secondaire v51 passée) ? */
+function sec_piste_arabe_dispo(): bool {
+    static $r = null;
+    if ($r !== null) return $r;
+    try { return $r = db_colonne_existe('matiere_arabe', 'id'); } catch (\Throwable $e) { return $r = false; }
+}
+
+/**
+ * Mode « piste arabe » des pages Statistiques / Documents de classe /
+ * Résultat annuel (13/12/2026) : les pages françaises sont réutilisées
+ * telles quelles via secondaire/commun/pages/arabe/<page>.php, qui active
+ * ce mode avant de les inclure ; les moyennes (calc_moys_classe_periode_comp,
+ * calc_resultat_annuel_comp…) viennent alors des notes arabes.
+ */
+function sec_piste_ar_activer(): void {
+    $GLOBALS['SEC_PISTE_AR'] = true;
+    require_once __DIR__ . '/../secondaire/commun/pages/arabe/_arabe_lib.php';
+}
+function sec_piste_ar_active(): bool {
+    return !empty($GLOBALS['SEC_PISTE_AR']);
+}
+
+/** La piste arabe est-elle ouverte (école secondaire avec l'arabe, migration v51 passée) ? */
+function sec_piste_arabe(): bool {
+    if (!function_exists('type_enseignement_courant') || type_enseignement_courant() !== 'secondaire') return false;
+    return in_array(langue_enseignement_reelle(), SEC_LANGUES_PISTE_ARABE, true) && sec_piste_arabe_dispo();
+}
+
+/** Langues d'enseignement proposées dans Paramètres (secondaire). */
+function sec_langues_proposees(): array {
+    if (est_islamique()) return ['arabe_francais' => 'Bilingue arabe / français', 'francophone' => 'Francophone'];
+    $l = ['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue (sections francophone et anglophone)'];
+    // Langues avec l'arabe : seulement une fois la migration v51 passée (valeurs de l'ENUM).
+    if (sec_piste_arabe_dispo()) {
+        $l += ['francais_arabe' => 'Bilingue français / arabe', 'anglais_arabe' => 'Bilingue anglais / arabe',
+               'trilingue' => 'Trilingue (français / anglais / arabe)'];
+    }
+    return $l;
+}
+
+/** Appellation arabe du niveau d'une classe (« الفصل الأول الإعدادي »), '' si non renseignée. */
+function sec_classe_libelle_ar(int $id_classe): string {
+    try {
+        return (string) db_val("SELECT n.libelle_ar FROM classe c JOIN niveau n ON n.code_niveau = c.code_niveau WHERE c.id = ?", [$id_classe]);
+    } catch (\Throwable $e) { return ''; }
+}
+
+/** Matières arabes d'une classe (ordre du bulletin : groupe puis matière), avec groupe et coefficient. */
+function sec_matieres_arabe_classe(int $id_classe): array {
+    return db_all(
+        "SELECT m.id, m.code, m.libelle_fr, m.libelle_ar, d.coef, d.ordre,
+                g.id AS id_groupe, g.libelle_fr AS groupe_fr, g.libelle_ar AS groupe_ar
+           FROM discipline_arabe d
+           JOIN matiere_arabe m ON m.id = d.id_mat AND m.actif = 1
+           LEFT JOIN groupe_matiere_arabe g ON g.id = m.id_groupe
+          WHERE d.id_classe = ?
+          ORDER BY COALESCE(g.ordre, 999), g.id, d.ordre, m.libelle_fr", [$id_classe]);
+}
+
+/** Personnel de direction : toutes les matières arabes (pas de restriction d'affectation). */
+function sec_arabe_est_direction(): bool {
+    if (function_exists('est_proprietaire_ecole') && est_proprietaire_ecole()) return true;
+    if (function_exists('est_visite_association') && est_visite_association()) return true;
+    return in_array(role_connecte(), ['ADMIN', 'PROVISEUR', 'FONDATEUR', 'CENSEUR'], true);
+}
+
+/**
+ * Matières arabes qu'une personne qui enseigne a dans une classe cette année
+ * (dispenser_arabe) ; null = toutes (personnel de direction).
+ * @return int[]|null
+ */
+function sec_matieres_arabe_autorisees(int $id_classe, int $id_annee): ?array {
+    if (sec_arabe_est_direction()) return null;
+    $mat = function_exists('matricule_ens_courant') ? matricule_ens_courant() : null;
+    if (!$mat) return [];
+    return array_map('intval', array_column(db_all(
+        "SELECT id_mat FROM dispenser_arabe WHERE matricule_ens = ? AND id_classe = ? AND id_annee = ?",
+        [(int) $mat, $id_classe, $id_annee]), 'id_mat'));
+}
+
+/** La personne connectée a-t-elle au moins une matière arabe cette année (menu de l'enseignant) ? */
+function sec_arabe_a_des_cours(): bool {
+    $mat = function_exists('matricule_ens_courant') ? matricule_ens_courant() : null;
+    if (!$mat) return false;
+    try {
+        return (bool) db_val("SELECT 1 FROM dispenser_arabe d JOIN annee_scolaire a ON a.id = d.id_annee AND a.active = 1
+                              WHERE d.matricule_ens = ? LIMIT 1", [(int) $mat]);
+    } catch (\Throwable $e) { return false; }
 }
 
 // Libellés du bulletin en ARABE (12/12/2026), indexés par le libellé
@@ -7484,6 +7586,7 @@ function pv_moy_annuelle_comp(array $par_trim): array {
  */
 function calc_moys_classe_periode_comp(int $id_classe, int $id_annee, string $vue, int $id_trim, array $eleve_ids): array {
     if (empty($eleve_ids)) return [];
+    if (sec_piste_ar_active()) return ar_moys_classe_periode($id_classe, $id_annee, $vue, $id_trim, $eleve_ids);   // piste arabe
 
     if ($vue === 'annee') {
         $trimestres = db_all("SELECT id FROM trimestre WHERE id_annee=? ORDER BY ordre", [$id_annee]);
@@ -7842,12 +7945,18 @@ function calc_resultat_annuel_comp(int $id_annee, int $id_classe = 0): array {
         if (empty($eleves)) continue;
 
         $dcomp_par_trim = [];
-        foreach ($trimestres as $t) {
+        // Piste arabe : moyennes trimestrielles arabes, pas de conseil de classe arabe (décision automatique).
+        $ar = sec_piste_ar_active();
+        if (!$ar) foreach ($trimestres as $t) {
             $dcomp_par_trim[] = pv_charger_donnees_comp($cid, (int)$t['id'], $id_annee);
         }
 
         // [i][eid] => ['moy'=>?float,'classable'=>bool,'annule'=>bool,'evalue'=>bool] — Règles 1/2/4 par trimestre.
         $par_trim_par_eleve = [];
+        if ($ar) foreach ($trimestres as $i => $t) {
+            $res_ar = ar_resultats_trimestre_cache($cid, (int)$t['id'], $id_annee);
+            foreach ($eleves as $el) $par_trim_par_eleve[$i][(int)$el['id']] = ar_trim_eleve($res_ar, (int)$el['id']);
+        }
         foreach ($dcomp_par_trim as $i => $d) {
             foreach ($eleves as $el) {
                 $eid = (int)$el['id'];
@@ -7860,7 +7969,7 @@ function calc_resultat_annuel_comp(int $id_annee, int $id_classe = 0): array {
         }
 
         $decisions_idx = [];
-        foreach (db_all("SELECT * FROM decision_conseil WHERE id_classe=? AND id_annee=? AND type='annee'", [$cid, $id_annee]) as $r) {
+        if (!$ar) foreach (db_all("SELECT * FROM decision_conseil WHERE id_classe=? AND id_annee=? AND type='annee'", [$cid, $id_annee]) as $r) {
             $decisions_idx[(int)$r['id_eleve']] = $r;
         }
 
@@ -7884,7 +7993,7 @@ function calc_resultat_annuel_comp(int $id_annee, int $id_classe = 0): array {
             // Règle 3 : moyenne annuelle = somme / nb de trimestres réellement
             // évalués pour la classe (pas le nb de trimestres ayant une
             // moyenne pour CET élève) — voir pv_moy_annuelle_comp().
-            $r3 = pv_moy_annuelle_comp($trims_eleve);
+            $r3 = $ar ? ar_moy_annuelle($trims_eleve) : pv_moy_annuelle_comp($trims_eleve);
             $moy_annuelle = $r3['moy'];
 
             $abs_non_just = (float) eleve_absence_annuelle($el['matricule'] ?? '', $cid, $id_annee)['non_jus'];
@@ -7898,12 +8007,12 @@ function calc_resultat_annuel_comp(int $id_annee, int $id_classe = 0): array {
             } elseif ($moy_annuelle !== null) {
                 $decision        = $moy_annuelle >= 10 ? 'Admis' : 'Redoublement';
                 $observation     = null;
-                $decision_source = 'auto';
+                $decision_source = $ar ? 'auto_ar' : 'auto';   // piste arabe : pas de conseil, décision automatique définitive
                 $next_classe_id  = null;
             } else {
                 $decision        = 'Non classé';
                 $observation     = null;
-                $decision_source = 'auto';
+                $decision_source = $ar ? 'auto_ar' : 'auto';
                 $next_classe_id  = null;
             }
 

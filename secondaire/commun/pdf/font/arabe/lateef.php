@@ -14,5 +14,5 @@ $absents='';   // ASCII absent : dessiné avec la police latine
 $echelle=1.24;   // taille relative, pour un corps de lettre homogène entre polices
 $centre=0.158;   // milieu vertical des lettres arabes (em), pour les centrer dans les cases
 $file='lateef.z';
-$originalsize=24588;
+$originalsize=27636;
 $subsetted=false;

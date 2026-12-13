@@ -25,6 +25,17 @@ INSERT IGNORE INTO `niveau` (`code_niveau`, `libelle_niv`, `id_cycle`, `ordre_ni
 ('2nde',      'Seconde',   '2nd Cycle', '5'),
 ('1ere',      'Première',  '2nd Cycle', '6'),
 ('Tle',       'Terminale', '2nd Cycle', '7');
+-- Appellations arabes des niveaux (piste arabe, migration v51).
+UPDATE `niveau` SET `libelle_ar` = CASE `code_niveau`
+    WHEN '6 eme' THEN 'الفصل الأول الإعدادي'
+    WHEN '5 eme' THEN 'الفصل الثاني الإعدادي'
+    WHEN '4 eme' THEN 'الفصل الثالث الإعدادي'
+    WHEN '3 eme' THEN 'الفصل الرابع الإعدادي'
+    WHEN '2nde'  THEN 'الفصل الأول الثانوي'
+    WHEN '1ere'  THEN 'الفصل الثاني الثانوي'
+    WHEN 'Tle'   THEN 'الفصل الثالث الثانوي'
+  END
+ WHERE COALESCE(`libelle_ar`, '') = '' AND `code_niveau` IN ('6 eme', '5 eme', '4 eme', '3 eme', '2nde', '1ere', 'Tle');
 
 INSERT IGNORE INTO `groupe` (`id_groupe_comp`, `libelle_groupe_comp`, `libelle_en`, `id_section`) VALUES
 (1, 'Programme Francophone', NULL, 'Fr'),

@@ -70,6 +70,8 @@ $nom_pp = $pp ? trim($pp['nom_ens'] . ' ' . ($pp['prenom_ens'] ?? '')) : '-';
 // mise à jour du 07/08/2026, Phase 6). ──────────────────────────────────
 // Règles 1/2/3/4 appliquées via le moteur commun (fonctions.php).
 $moys = calc_moys_classe_periode_comp($id_classe, $id_annee, 'annee', 0, array_column($eleves, 'id')); // eid => moyenne annuelle
+// Trimestres de l'année : cumul des absences non justifiées (appréciations ci-dessous).
+$trimestres = db_all("SELECT id FROM trimestre WHERE id_annee=? ORDER BY ordre", [$id_annee]);
 
 // ── NV / RED par genre ──────────────────────────────────────────────────
 $nv = ['M' => 0, 'F' => 0]; $red = ['M' => 0, 'F' => 0];
@@ -235,7 +237,7 @@ $pdf->Cell($uw, 5, u('Annee scolaire: ' . $val_annee), 0, 1, 'C');
 
 // ── Titre (texte souligné, sans bandeau — conforme au modèle fourni) ────
 $pdf->SetFont('Arial', 'BU', 13);
-$pdf->Cell($uw, 8, u('STATISTIQUE : Annuelle'), 0, 1, 'C');
+$pdf->Cell($uw, 8, u('STATISTIQUE' . (sec_piste_ar_active() ? ' (ARABE)' : '') . ' : Annuelle'), 0, 1, 'C');
 $pdf->Ln(1);
 
 // ── Classe (gauche) + petit tableau NV/RED/EFFECTIF (droite) ───────────

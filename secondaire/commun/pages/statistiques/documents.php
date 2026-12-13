@@ -114,7 +114,14 @@ if ($tab === 'honneur' && $id_classe && (($th_vue === 'seq' && $th_trim) || ($th
 }
 $th_periode_qs = $th_vue === 'seq' ? "seq={$th_seq}" : ($th_vue === 'trim' ? "trim={$th_trim}" : "vue=annee");
 
-$titre_page = 'Documents de classe';
+$titre_page = sec_piste_ar_active() ? 'Documents de classe — Arabe' : 'Documents de classe';
+// Piste arabe : relevés et certificats arabes (secondaire/commun/pages/arabe/).
+$ar_doc = sec_piste_ar_active();
+$u_releve        = $ar_doc ? 'pdf_releve.php'          : '../conseil_classe/pdf_releve.php';
+$u_releve_xl     = $ar_doc ? 'excel_releve.php'        : '../conseil_classe/excel_releve.php';
+$u_releve_an     = $ar_doc ? 'pdf_releve_annuel.php'   : '../conseil_classe/pdf_releve_annuel.php';
+$u_releve_an_xl  = $ar_doc ? 'excel_releve_annuel.php' : '../conseil_classe/excel_releve_annuel.php';
+$u_certificat    = $ar_doc ? 'pdf_certificat.php'      : '../tableau_honneur/pdf_certificat.php';
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <style>
@@ -135,7 +142,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 </style>
 
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
-  <h4><i class="bi bi-files me-2" style="color:#1a3c6b"></i>Documents de classe</h4>
+  <h4><i class="bi bi-files me-2" style="color:#1a3c6b"></i>Documents de classe<?= $ar_doc ? ' — <span dir="rtl">العربية</span>' : '' ?></h4>
   <span class="badge" style="background:#dbeafe;color:#1e3a8a;font-size:.78rem;padding:5px 12px;border-radius:20px">
     <?= h($val_annee) ?>
   </span>
@@ -198,10 +205,10 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <span class="doc-sub"><?= $trim_comp_actif ? h($trim_comp_actif['libelle'] ?? '') : 'Aucun trimestre en cours' ?></span>
       </div>
       <button type="button" class="btn btn-sm btn-abz-outline"
-              onclick="afficherApercu('../conseil_classe/pdf_releve.php?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>&ordre=' + docOrdre, 'Relevé de notes', 'releve_notes', 'landscape')">
+              onclick="afficherApercu('<?= $u_releve ?>?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>&ordre=' + docOrdre, 'Relevé de notes', 'releve_notes', 'landscape')">
         <i class="bi bi-file-earmark-spreadsheet me-1"></i>Relevé de notes
       </button>
-      <a class="btn btn-sm btn-abz-gold doc-excel-link" data-href="../conseil_classe/excel_releve.php?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>" href="../conseil_classe/excel_releve.php?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>&ordre=alpha">
+      <a class="btn btn-sm btn-abz-gold doc-excel-link" data-href="<?= $u_releve_xl ?>?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>" href="<?= $u_releve_xl ?>?classe=<?= $id_classe ?>&trim=<?= $th_trim ?>&annee=<?= $id_annee ?>&ordre=alpha">
         <i class="bi bi-file-earmark-excel me-1"></i>Excel
       </a>
       <button type="button" class="btn btn-sm btn-abz-outline"
@@ -216,10 +223,10 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <span class="doc-sub">Année scolaire complète</span>
       </div>
       <button type="button" class="btn btn-sm btn-abz-outline"
-              onclick="afficherApercu('../conseil_classe/pdf_releve_annuel.php?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>&ordre=' + docOrdre, 'Relevé de notes annuel', 'releve_notes_annuel', 'landscape')">
+              onclick="afficherApercu('<?= $u_releve_an ?>?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>&ordre=' + docOrdre, 'Relevé de notes annuel', 'releve_notes_annuel', 'landscape')">
         <i class="bi bi-file-earmark-spreadsheet me-1"></i>Relevé de notes
       </button>
-      <a class="btn btn-sm btn-abz-gold doc-excel-link" data-href="../conseil_classe/excel_releve_annuel.php?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>" href="../conseil_classe/excel_releve_annuel.php?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>&ordre=alpha">
+      <a class="btn btn-sm btn-abz-gold doc-excel-link" data-href="<?= $u_releve_an_xl ?>?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>" href="<?= $u_releve_an_xl ?>?classe=<?= $id_classe ?>&annee=<?= $id_annee ?>&ordre=alpha">
         <i class="bi bi-file-earmark-excel me-1"></i>Excel
       </a>
       <button type="button" class="btn btn-sm btn-abz-outline"
@@ -299,7 +306,7 @@ function docSetSignature() {
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
       <h6 class="fw-bold mb-0" style="color:#1a3c6b"><?= count($eleves_qualifies) ?> élève(s) au tableau d'honneur</h6>
       <button type="button" class="btn btn-sm btn-abz-primary"
-              onclick="afficherApercu('../tableau_honneur/pdf_certificat.php?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>', 'Tableau d\'honneur — tous', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
+              onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>', 'Tableau d\'honneur — tous', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
         <i class="bi bi-printer me-1"></i>Imprimer tous
       </button>
     </div>
@@ -319,7 +326,7 @@ function docSetSignature() {
           </td>
           <td class="text-end">
             <button type="button" class="btn btn-sm btn-abz-outline"
-                    onclick="afficherApercu('../tableau_honneur/pdf_certificat.php?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>&eleve=<?= $eq['id'] ?>', 'Tableau d\'honneur', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
+                    onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>&eleve=<?= $eq['id'] ?>', 'Tableau d\'honneur', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
               <i class="bi bi-eye me-1"></i>Voir / Imprimer
             </button>
           </td>

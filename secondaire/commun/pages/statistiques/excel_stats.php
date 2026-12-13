@@ -61,7 +61,7 @@ $trims_calc_stats = $vue === 'annee'
 if ($is_admin) {
     $classes = db_all("SELECT c.* FROM classe c JOIN inscription i ON i.id_classe=c.id AND i.id_annee=? WHERE c.archivee=0 GROUP BY c.id ORDER BY c.ordre,c.designation", [$id_annee]);
 } else {
-    $classes = db_all("SELECT DISTINCT c.* FROM classe c JOIN dispenser d ON d.IDClasses=c.id AND d.matricule_ens=? AND d.val_annee=? WHERE c.archivee=0 ORDER BY c.ordre,c.designation", [$mat_ens, $val_annee]);
+    $classes = sec_piste_ar_active() ? ar_classes_enseignant((string) $mat_ens, $id_annee) : db_all("SELECT DISTINCT c.* FROM classe c JOIN dispenser d ON d.IDClasses=c.id AND d.matricule_ens=? AND d.val_annee=? WHERE c.archivee=0 ORDER BY c.ordre,c.designation", [$mat_ens, $val_annee]);
 }
 if ($id_classe) $classes = array_filter($classes, fn($c) => (int)$c['id'] === $id_classe);
 
@@ -116,7 +116,7 @@ if ($logo_src_path && is_file($logo_src_path)) {
 }
 
 $sheet->mergeCells("A5:{$lettre($col_total)}5");
-$sheet->setCellValue('A5', 'STATISTIQUES SCOLAIRES');
+$sheet->setCellValue('A5', 'STATISTIQUES SCOLAIRES' . (sec_piste_ar_active() ? ' — ARABE' : ''));
 $sheet->getStyle('A5')->getFont()->setBold(true)->setSize(16);
 $sheet->getStyle('A5')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
@@ -230,6 +230,9 @@ if ($onglet === 'section' || $onglet === 'niveau') {
     $classe_ids_mat = array_column($classes, 'id');
     $mat_stats = [];
     if (!empty($classe_ids_mat) && !empty($trims_calc_stats)) {
+        if (sec_piste_ar_active()) {   // piste arabe (notes arabes)
+            $par_mat = ar_stat_par_matiere($classe_ids_mat, $id_annee, $vue, $id_trim_comp);
+        } else {
         $in_c = implode(',', array_fill(0, count($classe_ids_mat), '?'));
         $in_t = implode(',', array_fill(0, count($trims_calc_stats), '?'));
         [$j_unite, $j_classe] = stat_jointures_notes_periode($in_t);   // compétence (général) ou séquence (technique)
@@ -247,6 +250,7 @@ if ($onglet === 'section' || $onglet === 'niveau') {
         foreach ($rows as $r) {
             $par_mat[$r['id_matiere']]['libelle'] = $r['matiere'];
             $par_mat[$r['id_matiere']]['vals'][$r['id_eleve']][] = (float)$r['valeur'];
+        }
         }
         foreach ($par_mat as $info) {
             $avgs = [];

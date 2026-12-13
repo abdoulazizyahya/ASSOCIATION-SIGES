@@ -82,7 +82,7 @@ $nom_pp = $pp ? trim($pp['nom_ens'] . ' ' . ($pp['prenom_ens'] ?? '')) : '-';
 
 // ── Compétences (APC) du trimestre + notes (fonctions.php, chargement
 // factorisé) — remplace les séquences, voir prompt_continuite 07/08/2026 ──
-$dcomp = pv_charger_donnees_comp($id_classe, $id_trim, $id_annee);
+$dcomp = sec_piste_ar_active() ? ['competences_par_mat' => []] : pv_charger_donnees_comp($id_classe, $id_trim, $id_annee);
 
 // ── Moyenne pondérée + statut classable de chaque élève (fonctions
 // partagées fonctions.php) ──────────────────────────────────────────────
@@ -96,6 +96,7 @@ if (!empty($dcomp['competences_par_mat'])) {
         if ($classable && $m !== null) $moys[$el['id']] = $m;
     }
 }
+if (sec_piste_ar_active()) $moys = calc_moys_classe_periode_comp($id_classe, $id_annee, 'trimestre', $id_trim, array_column($eleves, 'id'));   // piste arabe
 $nb_classe_ = count($moys); // effectif classé
 
 // ── NV / RED par genre ──────────────────────────────────────────────────
@@ -263,7 +264,7 @@ $pdf->Cell($uw, 5, u('Annee scolaire: ' . $val_annee), 0, 1, 'C');
 
 // ── Titre (texte souligné, sans bandeau — conforme au modèle fourni) ────
 $pdf->SetFont('Arial', 'BU', 13);
-$pdf->Cell($uw, 8, u('STATISTIQUE : ' . $titre_periode), 0, 1, 'C');
+$pdf->Cell($uw, 8, u('STATISTIQUE' . (sec_piste_ar_active() ? ' (ARABE)' : '') . ' : ' . $titre_periode), 0, 1, 'C');
 $pdf->Ln(1);
 
 // ── Classe (gauche) + petit tableau NV/RED/EFFECTIF (droite) ───────────
