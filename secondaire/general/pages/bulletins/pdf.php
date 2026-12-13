@@ -56,10 +56,12 @@ if (!$acces_public) {
 require_once __DIR__ . '/../../../commun/pdf/fpdf.php';
 require_once __DIR__ . '/../../../commun/pdf/header_pdf.php';
 require_once __DIR__ . '/../../../commun/pdf/bulletin_presentation.php';   // police condensée, en-tête réduit
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';   // texte arabe (compétences, matières) dessiné en police arabe
 
 //function u(string $s): string { return utf8_decode($s); }
 function u(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
@@ -125,9 +127,15 @@ function fpdf_texte_ajuste(FPDF $pdf, string $texte, float $largeur_max, float $
 
 // Sous-classe FPDF (fpdf.php n'est pas modifié) ajoutant les rectangles
 // à coins arrondis utilisés pour le cadre de page et le bandeau du titre.
-class PDF_LTM extends FPDF
+// Deux traits redéfinissent Cell() : la police condensée (classe de base),
+// puis le texte arabe, qui s'appuie sur elle (parent::Cell).
+class PDF_LTM_Base extends FPDF
 {
     use BulletinPoliceCondensee;
+}
+class PDF_LTM extends PDF_LTM_Base
+{
+    use PdfTexteArabe;   // compétences / matières saisies en arabe
 
     function RoundedRect($x, $y, $w, $h, $r, $style = '')
     {

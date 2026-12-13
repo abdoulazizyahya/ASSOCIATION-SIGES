@@ -96,13 +96,16 @@ $total_pages = 1;
 $offset      = 0;
 
 $cat_dispo = !est_technique() && sec_regroupement_dispo();   // colonne matiere.categorie (regroupement des bulletins, général seulement)
+// École islamique « arabe / français » (12/12/2026) : la traduction saisie est
+// l'intitulé ARABE (bulletin en arabe), à la place de l'anglais.
+$ar_dispo = langue_enseignement_reelle() === 'arabe_francais' && db_colonne_existe('matiere', 'libelle_ar');
 if ($onglet === 'catalogue') {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verifier();
         if (post('action') === 'save_mat') {
             $mid     = (int)post('mat_id');
             $lib     = post('libelle');
-            $lib_en  = post('libelle_en');
+            $lib_en  = $ar_dispo ? (string) db_val("SELECT libelle_en FROM matiere WHERE id=?", [$mid]) : post('libelle_en');
             $code    = post('code');
             $ord     = (int)post('ordre') ?: 1;
             $section = post('libelle_section') ?: null;
@@ -118,6 +121,7 @@ if ($onglet === 'catalogue') {
                     $mid = (int) db_val("SELECT MAX(id) FROM matiere WHERE libelle=?", [$lib]);
                     flash_set('succes', 'Matière ajoutée.');
                 }
+                if ($mid && $ar_dispo) db_exec("UPDATE matiere SET libelle_ar=? WHERE id=?", [mb_substr(post('libelle_ar'), 0, 120) ?: null, $mid]);
                 // Catégorie au bulletin (littéraire / scientifique / autre, 30/11/2026) ; vide = déduite du nom.
                 if ($mid && $cat_dispo) {
                     $cat = post('categorie');
@@ -597,6 +601,7 @@ if ($onglet === 'competences_trim') {
     $f_niveau_comp    = $_GET['niveau_comp'] ?? '';
     $f_trim_comp      = (int)($_GET['trim_comp'] ?? ($trimestre_actif['id'] ?? 0));
     $redir_comp_base  = "secondaire/commun/pages/matieres/liste.php?onglet=competences_trim";
+    $comp_fr_dispo    = db_colonne_existe('competence', 'libelle_fr');   // intitulé français d'une compétence en arabe (v49)
 
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         csrf_verifier();
@@ -615,6 +620,7 @@ if ($onglet === 'competences_trim') {
                      VALUES (?,?,?,?,?,?)",
                     [$id_mat, $niveau, $id_trim, $lib, $lib_en ?: null, $ord]
                 );
+                if ($comp_fr_dispo) db_exec("UPDATE competence SET libelle_fr=? WHERE id=?", [mb_substr(post('libelle_fr'), 0, 600) ?: null, (int) db_last_id()]);   // traduction d'un libellé arabe (v49)
                 sec_renumeroter_competences($id_mat, (string) $niveau, $id_trim, (int) db_last_id(), $ord);
                 flash_set('succes', 'Compétence ajoutée.');
             }
@@ -631,6 +637,7 @@ if ($onglet === 'competences_trim') {
             if ($id && $lib) {
                 db_exec("UPDATE competence SET libelle=?,libelle_en=?,ordre=? WHERE id=?",
                         [$lib, $lib_en ?: null, $ord, $id]);
+                if ($comp_fr_dispo) db_exec("UPDATE competence SET libelle_fr=? WHERE id=?", [mb_substr(post('libelle_fr'), 0, 600) ?: null, $id]);   // traduction d'un libellé arabe (v49)
                 if ($cp = db_one("SELECT id_matiere, code_niveau, id_trim FROM competence WHERE id=?", [$id])) {
                     sec_renumeroter_competences((int) $cp['id_matiere'], (string) $cp['code_niveau'], (int) $cp['id_trim'], $id, $ord);
                 }
@@ -1019,8 +1026,13 @@ async function ajaxSelectReload(selectEl, containerId) {
         <input type="text" name="libelle" id="f_lib" class="form-control" required placeholder="ex: Mathématiques">
       </div>
       <div class="col-md-3">
+        <?php if ($ar_dispo): ?>
+        <label class="form-label">Libellé (AR)</label>
+        <input type="text" name="libelle_ar" id="f_lib_en" class="form-control" dir="rtl" placeholder="مثال: الرياضيات">
+        <?php else: ?>
         <label class="form-label">Libellé (EN)</label>
         <input type="text" name="libelle_en" id="f_lib_en" class="form-control" placeholder="ex: Mathematics">
+        <?php endif; ?>
       </div>
       <div class="col-md-2">
         <label class="form-label">Code</label>
@@ -1091,7 +1103,7 @@ async function ajaxSelectReload(selectEl, containerId) {
           <th style="width:44px">N°</th>
           <th style="width:70px">Code</th>
           <th>Libellé (FR)</th>
-          <th>Libellé (EN)</th>
+          <th><?= $ar_dispo ? 'Libellé (AR)' : 'Libellé (EN)' ?></th>
           <th style="width:70px" class="text-center">Section</th>
           <?php if ($cat_dispo): ?><th style="width:110px" class="text-center">Catégorie</th><?php endif; ?>
           <th style="width:60px" class="text-center">Ordre</th>
@@ -1107,7 +1119,7 @@ async function ajaxSelectReload(selectEl, containerId) {
             <td class="text-muted"><?= $num++ ?></td>
             <td><?= $m['code'] ? '<span class="badge-code">'.h($m['code']).'</span>' : '—' ?></td>
             <td class="fw-semibold"><?= h($m['libelle']) ?></td>
-            <td style="color:#6b7280;font-size:.8rem"><?= h($m['libelle_en'] ?? '') ?: '—' ?></td>
+            <td style="color:#6b7280;font-size:.8rem"<?= $ar_dispo ? ' dir="rtl"' : '' ?>><?= h($m[$ar_dispo ? 'libelle_ar' : 'libelle_en'] ?? '') ?: '—' ?></td>
             <td class="text-center">
               <?php if ($m['libelle_section']): ?>
                 <span class="badge" style="background:<?= $m['libelle_section']==='An'?'#ede9fe':'#dbeafe' ?>;color:<?= $m['libelle_section']==='An'?'#5b21b6':'#1e40af' ?>;font-size:.68rem">
@@ -1140,7 +1152,7 @@ async function ajaxSelectReload(selectEl, containerId) {
             </td>
             <td class="text-end">
               <button class="btn btn-sm btn-light" style="padding:3px 7px" title="Modifier"
-                      onclick="editerMat(<?= $m['id'] ?>,<?= h(json_encode($m['libelle'])) ?>,<?= h(json_encode($m['libelle_en']??'')) ?>,<?= h(json_encode($m['code']??'')) ?>,<?= (int)$m['ordre'] ?>,<?= h(json_encode($m['libelle_section']??'')) ?>,<?= (int)$m['actif'] ?>,<?= h(json_encode($m['categorie']??'')) ?>)">
+                      onclick="editerMat(<?= $m['id'] ?>,<?= h(json_encode($m['libelle'])) ?>,<?= h(json_encode($m[$ar_dispo ? 'libelle_ar' : 'libelle_en']??'')) ?>,<?= h(json_encode($m['code']??'')) ?>,<?= (int)$m['ordre'] ?>,<?= h(json_encode($m['libelle_section']??'')) ?>,<?= (int)$m['actif'] ?>,<?= h(json_encode($m['categorie']??'')) ?>)">
                 <i class="bi bi-pencil" style="font-size:.78rem"></i>
               </button>
               <a href="<?= APP_URL ?>/secondaire/commun/pages/matieres/supprimer.php?id=<?= $m['id'] ?>&csrf=<?= csrf_generer() ?>"
@@ -2231,6 +2243,13 @@ function reinitForm() {
             <label class="form-label" style="font-size:.75rem">Libellé (EN)</label>
             <input type="text" name="libelle_en" id="comp_libelle_en" class="form-control form-control-sm">
           </div>
+          <?php if (!empty($comp_fr_dispo)): ?>
+          <div class="mb-2">
+            <label class="form-label" style="font-size:.75rem">Traduction française (si le libellé est en arabe)</label>
+            <input type="text" name="libelle_fr" id="comp_libelle_fr" class="form-control form-control-sm" maxlength="600">
+            <div class="form-text" style="font-size:.7rem">Bulletin : le français, puis l'arabe en gras.</div>
+          </div>
+          <?php endif; ?>
           <div class="mb-3">
             <label class="form-label" style="font-size:.75rem">Ordre</label>
             <input type="number" name="ordre" id="comp_ordre" class="form-control form-control-sm" value="1" min="1" style="max-width:100px">
@@ -2274,6 +2293,7 @@ function reinitForm() {
                 <td style="white-space:normal">
                   <?= h($c['libelle']) ?>
                   <?php if ($c['libelle_en']): ?><br><span class="text-muted" style="font-size:.7rem"><?= h($c['libelle_en']) ?></span><?php endif; ?>
+                  <?php if (!empty($c['libelle_fr'])): ?><br><span class="text-muted" style="font-size:.7rem">FR : <?= h($c['libelle_fr']) ?></span><?php endif; ?>
                 </td>
                 <td class="text-center"><?= (int)$c['ordre'] ?></td>
                 <td class="text-center">
@@ -2293,7 +2313,7 @@ function reinitForm() {
                 </td>
                 <td class="text-end">
                   <button type="button" class="btn btn-sm btn-light" style="padding:3px 7px"
-                          onclick="editComp(<?= $c['id'] ?>,<?= h(json_encode($c['libelle'])) ?>,<?= h(json_encode($c['libelle_en']??'')) ?>,<?= (int)$c['ordre'] ?>,<?= h(json_encode($c['mat_libelle'])) ?>)">
+                          onclick="editComp(<?= $c['id'] ?>,<?= h(json_encode($c['libelle'])) ?>,<?= h(json_encode($c['libelle_en']??'')) ?>,<?= (int)$c['ordre'] ?>,<?= h(json_encode($c['mat_libelle'])) ?>,<?= h(json_encode($c['libelle_fr']??'')) ?>)">
                     <i class="bi bi-pencil" style="font-size:.72rem"></i>
                   </button>
                   <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette compétence ?\nToutes les notes déjà saisies pour elle seront perdues.\n\nPour la retirer en gardant ses notes, cliquez plutôt sur « Active » (désactiver).')">
@@ -2317,7 +2337,9 @@ function reinitForm() {
 </div>
 
 <script>
-function editComp(id, lib, libEn, ordre, matLibelle) {
+function editComp(id, lib, libEn, ordre, matLibelle, libFr) {
+    const champFr = document.getElementById('comp_libelle_fr');   // traduction d'un libellé arabe (v49)
+    if (champFr) champFr.value = libFr || '';
     document.getElementById('comp_action').value    = 'comp_modifier';
     document.getElementById('comp_id').value        = id;
     document.getElementById('comp_libelle').value   = lib;

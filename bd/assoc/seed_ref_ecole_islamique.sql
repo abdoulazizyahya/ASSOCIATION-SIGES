@@ -33,126 +33,126 @@ INSERT IGNORE INTO `niveau` (`code_niveau`, `libelle_niv`, `id_cycle`, `ordre_ni
 ('9EME ANNEE', '9ème année', '1er Cycle', '9'),
 ('10EME ANNEE', '10ème année', '1er Cycle', '10');
 
-INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `id_section`, `ordre`) SELECT 'Matières de base', 'Core subjects', 'Fr', 1 FROM DUAL
+INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `libelle_ar`, `id_section`, `ordre`) SELECT 'Matières de base', 'Core subjects', 'المواد الأساسية', 'Fr', 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `groupe` WHERE `libelle_groupe_comp` = 'Matières de base' AND `id_section` = 'Fr');
-INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `id_section`, `ordre`) SELECT 'Matières du second groupe', 'Second group subjects', 'Fr', 2 FROM DUAL
+INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `libelle_ar`, `id_section`, `ordre`) SELECT 'Matières du second groupe', 'Second group subjects', 'مواد المجموعة الثانية', 'Fr', 2 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `groupe` WHERE `libelle_groupe_comp` = 'Matières du second groupe' AND `id_section` = 'Fr');
-INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `id_section`, `ordre`) SELECT 'Matières d\'ordre général', 'General subjects', 'Fr', 3 FROM DUAL
+INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `libelle_ar`, `id_section`, `ordre`) SELECT 'Matières d\'ordre général', 'General subjects', 'المواد العامة', 'Fr', 3 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `groupe` WHERE `libelle_groupe_comp` = 'Matières d\'ordre général' AND `id_section` = 'Fr');
 
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hifzou / Mémorisation', NULL, 'Fr', 1, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hifzou / Mémorisation', NULL, 'الحفظ', 'Fr', 1, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hifzou / Mémorisation' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tadjwid / Modulation', NULL, 'Fr', 2, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tadjwid / Modulation', NULL, 'التجويد', 'Fr', 2, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tadjwid / Modulation' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadith / Tradition prophétique', NULL, 'Fr', 3, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadith / Tradition prophétique', NULL, 'الحديث', 'Fr', 3, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hadith / Tradition prophétique' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tawhid / Théologie', NULL, 'Fr', 4, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tawhid / Théologie', NULL, 'التوحيد', 'Fr', 4, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tawhid / Théologie' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Fiqhou / Jurisprudence', NULL, 'Fr', 5, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Fiqhou / Jurisprudence', NULL, 'الفقه', 'Fr', 5, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Fiqhou / Jurisprudence' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Siira / Histoire', NULL, 'Fr', 6, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Siira / Histoire', NULL, 'السيرة', 'Fr', 6, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Siira / Histoire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Aadab / Adab Noussous(E.M et L.P)', NULL, 'Fr', 7, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Aadab / Adab Noussous(E.M et L.P)', NULL, 'الأدب والنصوص', 'Fr', 7, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Aadab / Adab Noussous(E.M et L.P)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Louga / Sarf (Langue et Conjugaison)', NULL, 'Fr', 8, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Louga / Sarf (Langue et Conjugaison)', NULL, 'اللغة والصرف', 'Fr', 8, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Louga / Sarf (Langue et Conjugaison)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Mouhâdassa / Langage', NULL, 'Fr', 9, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Mouhâdassa / Langage', NULL, 'المحادثة', 'Fr', 9, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Mouhâdassa / Langage' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nah wou (A & F) / Grammaire (A & F)', NULL, 'Fr', 10, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nah wou (A & F) / Grammaire (A & F)', NULL, 'النحو (A & F)', 'Fr', 10, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Nah wou (A & F) / Grammaire (A & F)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Français', NULL, 'Fr', 11, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Français', NULL, 'اللغة الفرنسية', 'Fr', 11, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Français' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Anglais', NULL, 'Fr', 12, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Anglais', NULL, 'اللغة الإنجليزية', 'Fr', 12, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Anglais' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Informatique', NULL, 'Fr', 13, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Informatique', NULL, 'الإعلام الآلي', 'Fr', 13, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Informatique' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'E.C.M.', NULL, 'Fr', 14, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'E.C.M.', NULL, 'التربية المدنية', 'Fr', 14, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'E.C.M.' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nachâtat / Activités Sociales', NULL, 'Fr', 15, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nachâtat / Activités Sociales', NULL, 'النشاطات', 'Fr', 15, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Nachâtat / Activités Sociales' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'T.M / E.M', NULL, 'Fr', 16, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'T.M / E.M', NULL, 'الأشغال اليدوية', 'Fr', 16, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'T.M / E.M' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imlâ / Dictée', NULL, 'Fr', 17, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imlâ / Dictée', NULL, 'الإملاء', 'Fr', 17, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Imlâ / Dictée' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khattou / Ecriture', NULL, 'Fr', 18, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khattou / Ecriture', NULL, 'الخط', 'Fr', 18, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Khattou / Ecriture' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa (a) / Lecture (a)', NULL, 'Fr', 19, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa (a) / Lecture (a)', NULL, 'القراءة (أ)', 'Fr', 19, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Quirâa (a) / Lecture (a)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa (b) / Lecture (b)', NULL, 'Fr', 20, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa (b) / Lecture (b)', NULL, 'القراءة (ب)', 'Fr', 20, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Quirâa (b) / Lecture (b)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nah wou / Grammaire', NULL, 'Fr', 21, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nah wou / Grammaire', NULL, 'النحو', 'Fr', 21, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Nah wou / Grammaire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Sarf / Conjugaison', NULL, 'Fr', 22, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Sarf / Conjugaison', NULL, 'الصرف', 'Fr', 22, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Sarf / Conjugaison' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Incha / Rédaction', NULL, 'Fr', 23, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Incha / Rédaction', NULL, 'الإنشاء', 'Fr', 23, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Incha / Rédaction' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Géographie', NULL, 'Fr', 24, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Géographie', NULL, 'الجغرافيا', 'Fr', 24, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Géographie' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Mathématiques', NULL, 'Fr', 25, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Mathématiques', NULL, 'الرياضيات', 'Fr', 25, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Mathématiques' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Traduction', NULL, 'Fr', 26, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Traduction', NULL, 'الترجمة', 'Fr', 26, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Traduction' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tafsir / Interprétation du Coran', NULL, 'Fr', 27, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tafsir / Interprétation du Coran', NULL, 'التفسير', 'Fr', 27, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tafsir / Interprétation du Coran' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa / Lecture', NULL, 'Fr', 28, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Quirâa / Lecture', NULL, 'القراءة', 'Fr', 28, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Quirâa / Lecture' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Louga / Langue', NULL, 'Fr', 29, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Louga / Langue', NULL, 'اللغة', 'Fr', 29, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Louga / Langue' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Aadâb / Education', NULL, 'Fr', 30, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Aadâb / Education', NULL, 'الآداب', 'Fr', 30, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Aadâb / Education' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nahwou(A) et (B) / Grammaire', NULL, 'Fr', 31, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Nahwou(A) et (B) / Grammaire', NULL, 'النحو (أ) و(ب)', 'Fr', 31, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Nahwou(A) et (B) / Grammaire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taarih / Histoire', NULL, 'Fr', 32, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taarih / Histoire', NULL, 'التاريخ', 'Fr', 32, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Taarih / Histoire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hissab / Calcul', NULL, 'Fr', 33, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hissab / Calcul', NULL, 'الحساب', 'Fr', 33, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hissab / Calcul' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Moutâlâa / Lecture expliquée', NULL, 'Fr', 34, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Moutâlâa / Lecture expliquée', NULL, 'المطالعة', 'Fr', 34, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Moutâlâa / Lecture expliquée' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taabir / Vocabulaire', NULL, 'Fr', 35, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taabir / Vocabulaire', NULL, 'التعبير', 'Fr', 35, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Taabir / Vocabulaire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tilawa / Coran', NULL, 'Fr', 36, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tilawa / Coran', NULL, 'التلاوة', 'Fr', 36, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tilawa / Coran' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Balagua / Rhetorique', NULL, 'Fr', 37, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Balagua / Rhetorique', NULL, 'البلاغة', 'Fr', 37, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Balagua / Rhetorique' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tarbiyatoul Awlaad / Edu.de base', NULL, 'Fr', 38, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tarbiyatoul Awlaad / Edu.de base', NULL, 'تربية الأولاد', 'Fr', 38, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tarbiyatoul Awlaad / Edu.de base' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hitaba / Sermon', NULL, 'Fr', 39, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hitaba / Sermon', NULL, 'الخطابة', 'Fr', 39, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hitaba / Sermon' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Touroukoul Tadriss / Méthodes d\'Enseignement', NULL, 'Fr', 40, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Touroukoul Tadriss / Méthodes d\'Enseignement', NULL, 'طرق التدريس', 'Fr', 40, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Touroukoul Tadriss / Méthodes d\'Enseignement' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Moustalahoul Hadith / Termes prophétiques', NULL, 'Fr', 41, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Moustalahoul Hadith / Termes prophétiques', NULL, 'مصطلح الحديث', 'Fr', 41, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Moustalahoul Hadith / Termes prophétiques' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Fiqhou / Sources de jurisprud.', NULL, 'Fr', 42, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Fiqhou / Sources de jurisprud.', NULL, 'أصول الفقه', 'Fr', 42, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Ousouloul Fiqhou / Sources de jurisprud.' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Histoire', NULL, 'Fr', 43, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Histoire', NULL, 'التاريخ', 'Fr', 43, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Histoire' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Tafsir / Sources d\'interpr. coran', NULL, 'Fr', 44, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Tafsir / Sources d\'interpr. coran', NULL, 'أصول التفسير', 'Fr', 44, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Ousouloul Tafsir / Sources d\'interpr. coran' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadaara / Civilisation', NULL, 'Fr', 45, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadaara / Civilisation', NULL, 'الحضارة', 'Fr', 45, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hadaara / Civilisation' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Daawa / Prêche', NULL, 'Fr', 46, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Daawa / Prêche', NULL, 'الدعوة', 'Fr', 46, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Daawa / Prêche' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imama', NULL, 'Fr', 47, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imama', NULL, 'الإمامة', 'Fr', 47, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Imama' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Hadith / Source de la prophetie', NULL, 'Fr', 48, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Ousouloul Hadith / Source de la prophetie', NULL, 'أصول الحديث', 'Fr', 48, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Ousouloul Hadith / Source de la prophetie' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khataba / Sermon & Tarbia / Education de B', NULL, 'Fr', 49, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khataba / Sermon & Tarbia / Education de B', NULL, 'الخطابة والتربية', 'Fr', 49, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Khataba / Sermon & Tarbia / Education de B' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Manahidj bahas / Curricula de recherche', NULL, 'Fr', 50, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Manahidj bahas / Curricula de recherche', NULL, 'مناهج البحث', 'Fr', 50, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Manahidj bahas / Curricula de recherche' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taarih Adab / Histoire de la littérature', NULL, 'Fr', 51, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Taarih Adab / Histoire de la littérature', NULL, 'تاريخ الأدب', 'Fr', 51, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Taarih Adab / Histoire de la littérature' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imama & Tarbia / Education de B', NULL, 'Fr', 52, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Imama & Tarbia / Education de B', NULL, 'الإمامة والتربية', 'Fr', 52, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Imama & Tarbia / Education de B' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Faraaib / L\'héritage', NULL, 'Fr', 53, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Faraaib / L\'héritage', NULL, 'الفرائض', 'Fr', 53, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Faraaib / L\'héritage' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tr Adab / Histoire Lit', NULL, 'Fr', 54, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Tr Adab / Histoire Lit', NULL, 'تاريخ الأدب', 'Fr', 54, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Tr Adab / Histoire Lit' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khataba / sermon', NULL, 'Fr', 55, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Khataba / sermon', NULL, 'الخطابة', 'Fr', 55, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Khataba / sermon' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadaara (Civ) / Tarbiya (Edu)', NULL, 'Fr', 56, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Hadaara (Civ) / Tarbiya (Edu)', NULL, 'الحضارة والتربية', 'Fr', 56, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Hadaara (Civ) / Tarbiya (Edu)' AND `libelle_section` = 'Fr');
-INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Firaques', NULL, 'Fr', 57, 1 FROM DUAL
+INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, 'Firaques', NULL, 'الفرق', 'Fr', 57, 1 FROM DUAL
   WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = 'Firaques' AND `libelle_section` = 'Fr');
 
 INSERT IGNORE INTO `discipline_niveau` (`code_niveau`, `id_serie`, `id_filiere`, `libelle_section`, `id_mat`, `id_groupe`, `coef`, `ordre`)

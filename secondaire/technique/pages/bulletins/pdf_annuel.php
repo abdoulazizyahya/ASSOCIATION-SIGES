@@ -36,10 +36,12 @@ if (!$acces_public) {
 }
 require_once __DIR__ . '/../../../commun/pdf/fpdf.php';
 require_once __DIR__ . '/../../../commun/pdf/header_pdf.php';
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';   // bulletin en arabe (école islamique, 12/12/2026)
 
 //function u(string $s): string { return utf8_decode($s); }
 function u(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
@@ -107,6 +109,8 @@ function fpdf_texte_ajuste(FPDF $pdf, string $texte, float $largeur_max, float $
 // à coins arrondis utilisés pour le cadre de page et le bandeau du titre.
 class PDF_LTM extends FPDF
 {
+    use PdfTexteArabe;   // texte arabe (bulletin arabe des écoles islamiques)
+
     function RoundedRect($x, $y, $w, $h, $r, $style = '')
     {
         $k = $this->k;
@@ -181,6 +185,7 @@ foreach ($trimestres as $i => $t) {
 // Libellé court d'un trimestre par sa position (1er/2e/3e) — indépendant du
 // trimestre existant ou non en base, pour toujours nommer les 3 colonnes.
 function trimestre_court(int $position): string {
+    if (bulletin_ar()) return 'الفصل ' . $position;
     return bulletin_en() ? 'Term ' . $position : $position . ($position === 1 ? 'er' : 'e') . ' Trim';
 }
 
@@ -214,6 +219,7 @@ $contacts_parents = $tuteur
 $disciplines = db_all(
     "SELECT d.id_mat, d.coef, d.ordre, m.libelle AS matiere, m.libelle_en AS matiere_en,
             g.libelle_groupe_comp AS groupe_lib, d.id_groupe,
+            " . (db_colonne_existe('matiere', 'libelle_ar') ? "m.libelle_ar AS matiere_ar, g.libelle_ar AS groupe_ar," : '') . "
             TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
      FROM discipline d
      JOIN matiere m ON m.id=d.id_mat AND m.actif=1
@@ -369,6 +375,7 @@ function fmt_note_b(?float $v): string {
 }
 function mention_mat_b(float $a): string {
     if (bulletin_en()) return mention_mat_en($a);
+    if (bulletin_ar()) return mention_mat_ar($a);
     if ($a >= 14) return "Compétences TB\nacquises";
     if ($a >= 12) return "Compétences\nbien acquises";
     if ($a >= 10) return "Compétences\nacquises";
@@ -592,8 +599,13 @@ if ($logo_path && is_file($logo_path)) {
 $xr = $ml + $col3 * 2;
 $pdf->SetXY(bulletin_en() ? $ml : $xr, $y0);
 $pdf->SetFont('Arial', '', 6.5);
-$pdf->MultiCell($col3, 3.5, u(
-    "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
+$pdf->MultiCell($col3, 3.5, u(bulletin_ar()
+    ? "الجمهورية الكاميرونية\nسلام - عمل - وطن\n***************\n" .
+      ($etab['region_fr'] ?? '') . "\n" . ($etab['departement_fr'] ?? '') . "\n" . ($etab['arrondissement_fr'] ?? '') . "\n" .
+      mb_strtoupper($etab['nom_fr'] ?? '') . "\n" .
+      "ص.ب. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  الهاتف: " . ($etab['telephone'] ?? '') . "\n" .
+      ($etab['email'] ?? '')
+    : "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
     ($etab['region_en'] ?? '') . "\n" .
     ($etab['division_en'] ?? '') . "\n" .
     ($etab['subdivision_en'] ?? '') . "\n" .
@@ -979,7 +991,7 @@ foreach ([1, 2, 3] as $pos) {
     $pdf->Cell($cEval, $hdr_h, u(trimestre_court($pos)), 1, 0, 'C', true);
 }
 $pdf->Cell($cTR, $hdr_h, u(bt('MOY AN.', 'ANN. AVG')), 1, 0, 'C', true);
-$pdf->Cell($cCF,  $hdr_h, 'COEF',    1, 0, 'C', true);
+$pdf->Cell($cCF,  $hdr_h, bt('COEF', 'COEF'),    1, 0, 'C', true);
 $pdf->Cell($cNXC, $hdr_h, '(NXC)',   1, 0, 'C', true);
 $pdf->Cell($cRG,  $hdr_h, bt('RANG', 'RANK'),    1, 0, 'C', true);
 $pdf->Cell($cMEN, $hdr_h, bt('MENTIONS', 'REMARKS'),1, 0, 'C', true);
@@ -1078,7 +1090,8 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
     $pdf->SetFont('Arial', 'BI', 6.5);
     pdf_fill($pdf, 'ligne_total_groupe');
     $pdf->SetX($ml);
-    $pdf->Cell($cD, $row_h, u('TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
+    $groupe_ar = (string) ($mats[0]['groupe_ar'] ?? '');
+    $pdf->Cell($cD, $row_h, u(bulletin_ar() && $groupe_ar !== '' ? 'مجموع ' . $groupe_ar : 'TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
     $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
     $pdf->SetFont('Arial', 'BI', 8);
     $pdf->SetTextColor(0, 0, 180);

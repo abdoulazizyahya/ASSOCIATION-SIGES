@@ -94,6 +94,7 @@ $menu = [
         ['État par classe',         'secondaire/commun/pages/paiements_prives/etat_classe.php',            'list-check',          ['ADMIN','PROVISEUR','FONDATEUR','SECRETAIRE','INTENDANT']],
         ['Répartition par classe',  'secondaire/commun/pages/paiements_prives/repartition_classes.php',    'pie-chart-fill',      ['ADMIN','PROVISEUR','FONDATEUR','SECRETAIRE','INTENDANT']],
         ['Impayés',                 'secondaire/commun/pages/paiements_prives/impayes.php',                'exclamation-triangle',['ADMIN','PROVISEUR','FONDATEUR','SECRETAIRE','INTENDANT']],
+        ['Cas sociaux',             'secondaire/commun/pages/paiements_prives/cas_sociaux.php',            'heart',               ['ADMIN','PROVISEUR','FONDATEUR','SECRETAIRE','INTENDANT']],
         ['Statistiques',            'secondaire/commun/pages/paiements_prives/statistiques.php',           'bar-chart-line',      ['ADMIN','PROVISEUR','FONDATEUR','INTENDANT']],
         ['--', 'Gestion des dépenses'],
         ['Nouvelle dépense',        'secondaire/commun/pages/depenses_privees/saisie.php',                 'dash-circle',         ['ADMIN','PROVISEUR','FONDATEUR','SECRETAIRE','INTENDANT']],

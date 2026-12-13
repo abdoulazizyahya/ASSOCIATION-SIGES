@@ -66,7 +66,7 @@ foreach ($eleves as $e) {
     $total_paye += $paye;
     $total_du   += $e['du'];
     $statut = $solde <= 0 ? 'Soldé' : ($paye > 0 ? 'Partiel' : 'Impayé');
-    $nom = $e['nom'] . ' ' . ($e['prenom'] ?? '');
+    $nom = $e['nom'] . ' ' . ($e['prenom'] ?? '') . (!empty($e['cas_social']) ? ' (Cas social -' . rtrim(rtrim(number_format($e['pourcentage'], 2, '.', ''), '0'), '.') . '%)' : '');
     $pdf->Cell($w[0], 5, (string) $n, 1, 0, 'C');
     $pdf->Cell($w[1], 5, pdf_u($e['matricule']), 1, 0, 'C');
     $pdf->Cell($w[2], 5, pdf_u($nom), 1, 0, 'L');

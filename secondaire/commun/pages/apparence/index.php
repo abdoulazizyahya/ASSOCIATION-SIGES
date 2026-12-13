@@ -9,12 +9,16 @@ require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
 require_once __DIR__ . '/../../../../noyau/partage/apparence_docs.php';
 require_once __DIR__ . '/../analyse/_analyse_lib.php';
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';
 
 $sec = ed_secondaire();
 exiger_role($sec ? ['ADMIN', 'PROVISEUR', 'FONDATEUR'] : ['DIRECTEUR', 'FONDATEUR']);
 $docs = app_documents();
 $onglet = isset($docs[$_GET['onglet'] ?? '']) ? $_GET['onglet'] : 'cartes';
 $technique = $sec && est_technique();
+// Police ARABE des bulletins (école islamique « arabe / français », 12/12/2026).
+$arabe = $sec && langue_enseignement_reelle() === 'arabe_francais';
+$polices_ar = $arabe ? ar_polices_disponibles() : [];
 
 // ── Enregistrement ──────────────────────────────────────────────────
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -44,6 +48,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             foreach (app_bulletin_roles() as $code => $role) {
                 $hx = strtolower((string) ($_POST['c_' . $code] ?? ''));
                 if (app_hex_rgb($hx) && $hx !== $role[2]) $v['couleurs'][$code] = $hx;
+            }
+            if ($polices_ar) {
+                $pa = (string) ($_POST['police_ar'] ?? '');
+                $v['police_ar'] = isset($polices_ar[$pa]) ? $pa : AR_POLICE_DEFAUT;
             }
             foreach (array_keys(app_bulletin_roles_base()) as $cle) {
                 $rgb = app_hex_rgb((string) ($_POST['pdf_' . $cle] ?? ''));
@@ -88,7 +96,7 @@ if ($onglet === 'cartes' && $premier) {
 }
 if ($onglet === 'bulletins' && $premier && $id_trim) {
     $apercus['bulletin'] = ['Bulletin de ' . ed_nom($premier), $sec
-        ? APP_URL . '/secondaire/' . ($technique ? 'technique' : 'general') . '/pages/bulletins/pdf.php?eleve=' . (int) $premier['id'] . '&annee=' . $an['id'] . '&trim=' . $id_trim
+        ? APP_URL . '/secondaire/' . ($technique ? 'technique' : 'general') . '/pages/bulletins/pdf.php?eleve=' . (int) $premier['id'] . '&annee=' . $an['id'] . '&trim=' . $id_trim . ($arabe ? '&langue=ar' : '')
         : APP_URL . '/primaire/pdf/bulletin_trimestriel.php?id=' . (int) $premier['id'] . '&trim=' . $id_trim];
 }
 if ($onglet === 'documents') {
@@ -118,6 +126,11 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 .app-police .lib{font-size:.78rem;color:#6b7280}
 .app-pastille{width:28px;height:28px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #d1d5db;cursor:pointer;display:inline-block}
 .app-pastille.actif{box-shadow:0 0 0 2.5px #1a2744}
+.app-police-ar{border:1.5px solid #e5e7eb;border-radius:10px;padding:8px 12px;cursor:pointer;display:block;margin-bottom:6px;transition:border-color .15s,background .15s}
+.app-police-ar:hover{border-color:#c8960a}
+.app-police-ar.actif{border-color:#1a2744;background:#f3f6fb}
+.app-police-ar .ar{direction:ltr;unicode-bidi:bidi-override;text-align:right;color:#1a2744;line-height:1.7;white-space:nowrap;overflow:hidden}
+.app-police-ar .lib{font-size:.78rem;color:#6b7280}
 #app-apercu{width:100%;height:640px;border:0;border-radius:10px;background:#525659}
 </style>
 
@@ -165,6 +178,30 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
             <?php if (false): ?>
             <?php else: ?><i class="bi bi-info-circle me-1"></i>Les bulletins sont serrés : Roboto condensée laisse le plus de place au texte. Toutes les couleurs du bulletin se règlent ci-dessous.<?php endif; ?>
           </div>
+        <?php endif; ?>
+
+        <?php if ($onglet === 'bulletins' && $polices_ar):
+          $ar_choisie = police_arabe_courante();
+          // Échantillons déjà mis en forme (formes contextuelles, ordre visuel) :
+          // le navigateur affiche exactement ce que le PDF dessinera.
+          $ech1 = ar_mettre_en_forme('كشف نقاط الفصل الأول');
+          $ech2 = ar_mettre_en_forme('الحفظ / Mémorisation — التوحيد — اللغة الإنجليزية — المعدل : 17.77 / 20'); ?>
+        <style>
+          <?php foreach ($polices_ar as $c => $_): ?>
+          @font-face{font-family:"SigesAr-<?= $c ?>";src:url("<?= APP_URL ?>/secondaire/commun/pdf/police_arabe.php?f=<?= $c ?>") format("truetype");font-weight:400;unicode-range:U+0600-06FF,U+FE70-FEFF}
+          @font-face{font-family:"SigesAr-<?= $c ?>";src:url("<?= APP_URL ?>/secondaire/commun/pdf/police_arabe.php?f=<?= $c ?>&b=1") format("truetype");font-weight:700;unicode-range:U+0600-06FF,U+FE70-FEFF}
+          <?php endforeach; ?>
+        </style>
+        <div class="section-titre mt-3"><i class="bi bi-translate me-1"></i>Police arabe du bulletin</div>
+        <div class="text-muted mb-2" style="font-size:.75rem">Pour le bulletin imprimé <strong>en arabe</strong>. Chaque exemple est dessiné avec la police elle-même ; l'aperçu à droite montre le bulletin arabe.</div>
+        <?php foreach ($polices_ar as $c => [$nom, $style]): [$echelle] = ar_metriques($c); ?>
+        <label class="app-police-ar <?= $ar_choisie === $c ? 'actif' : '' ?>">
+          <input type="radio" name="police_ar" value="<?= h($c) ?>" class="d-none" <?= $ar_choisie === $c ? 'checked' : '' ?>>
+          <div class="d-flex align-items-baseline gap-2"><strong style="font-size:.85rem"><?= h($nom) ?></strong><span class="lib"><?= h($style) ?></span><?= $c === AR_POLICE_DEFAUT ? '<span class="badge bg-light text-secondary border ms-auto" style="font-size:.65rem">par défaut</span>' : '' ?></div>
+          <div class="ar" style="font-family:'SigesAr-<?= $c ?>',Arial,sans-serif;font-weight:700;font-size:<?= round(1.25 * $echelle, 2) ?>rem"><?= h($ech1) ?></div>
+          <div class="ar" style="font-family:'SigesAr-<?= $c ?>',Arial,sans-serif;font-size:<?= round(0.95 * $echelle, 2) ?>rem"><?= h($ech2) ?></div>
+        </label>
+        <?php endforeach; ?>
         <?php endif; ?>
 
         <?php if ($onglet === 'bulletins'):
@@ -264,6 +301,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
   function url() {
     var u = (sel ? sel.value : base);
     var p = ['app_apercu=1', 'app_police=' + encodeURIComponent(val('police'))];
+    if (form.querySelector('[name="police_ar"]')) p.push('app_police_ar=' + encodeURIComponent(val('police_ar')));
     ['echelle', 'couleur', 'accent'].forEach(function (k) { if (form.querySelector('[name="' + k + '"]')) p.push('app_' + k + '=' + encodeURIComponent(val(k))); });
     if (doc === 'bulletins') form.querySelectorAll('input[type=color][name^="c_"], input[type=color][name^="pdf_"]').forEach(function (i) {
       p.push((i.name.indexOf('c_') === 0 ? 'app_' : 'app_') + i.name + '=' + encodeURIComponent(i.value));
@@ -278,6 +316,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
   function rafraichir() { if (!frame) return; clearTimeout(minuterie); minuterie = setTimeout(function () { frame.src = url(); }, 350); }
   form.addEventListener('change', function (e) {
     if (e.target.name === 'police') form.querySelectorAll('.app-police').forEach(function (l) { l.classList.toggle('actif', l.contains(e.target)); });
+    if (e.target.name === 'police_ar') form.querySelectorAll('.app-police-ar').forEach(function (l) { l.classList.toggle('actif', l.contains(e.target)); });
     if (e.target.type === 'color') { document.getElementById(e.target.id + '-code').textContent = e.target.value; majPastilles(e.target.name, e.target.value); }
     rafraichir();
   });

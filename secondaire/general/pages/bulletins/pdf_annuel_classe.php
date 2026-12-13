@@ -16,6 +16,7 @@ bulletin_fixer_langue((int) ($_GET['classe'] ?? 0));   // section anglophone : a
 
 function uc(string $s): string {
 	//return utf8_decode($s);
+	if (function_exists('ar_contient') && ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
@@ -269,6 +270,7 @@ $titre_bull = 'BILAN ANNUEL';
 require_once __DIR__ . '/../../../commun/pdf/fpdf.php';
 require_once __DIR__ . '/../../../commun/pdf/header_pdf.php'; // pour pdf_filigrane()
 require_once __DIR__ . '/../../../commun/pdf/bulletin_presentation.php';   // police condensée, en-tête réduit
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';   // texte arabe (compétences, matières) dessiné en police arabe
 
 // Sous-classe FPDF ajoutant les rectangles à coins arrondis (cadre de page,
 // bandeau du titre) — voir secondaire/general/pages/bulletins/pdf.php pour le jumeau (même
@@ -276,9 +278,15 @@ require_once __DIR__ . '/../../../commun/pdf/bulletin_presentation.php';   // po
 // que les deux bulletins (individuel et par classe) aient exactement la même
 // forme (demande explicite). Déclarée après le require de fpdf.php : une
 // classe qui hérite d'une classe non encore chargée provoque une erreur fatale.
-class PDF_LTM_C extends FPDF
+// Deux traits redéfinissent Cell() : la police condensée (classe de base),
+// puis le texte arabe, qui s'appuie sur elle (parent::Cell).
+class PDF_LTM_C_Base extends FPDF
 {
     use BulletinPoliceCondensee;
+}
+class PDF_LTM_C extends PDF_LTM_C_Base
+{
+    use PdfTexteArabe;   // compétences / matières saisies en arabe
 
     function RoundedRect($x, $y, $w, $h, $r, $style = '')
     {
@@ -382,6 +390,7 @@ function checkbox_ltm(FPDF $pdf, float $x, float $y, bool $checked, float $s = 3
 //function u(string $s): string { return utf8_decode($s); }
 function u(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 // Mentions automatiques par période — voir secondaire/general/pages/bulletins/pdf_annuel.php

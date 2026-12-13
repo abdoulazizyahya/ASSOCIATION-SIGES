@@ -211,6 +211,26 @@ foreach ($disciplines as $d) {
 // (communes + celles de sa série) — les calculs de classe ci-dessus sont faits.
 $disciplines = array_values(array_filter($disciplines, fn($d) => !sec_hors_serie($id_eleve, (int)$d['id_mat'])));
 
+// Option « Masquer les compétences sans note » (index.php, 13/12/2026) : une
+// compétence qu'AUCUN élève de la classe n'a eue est retirée du bulletin, et
+// une matière (groupe de compétences) dont il ne reste rien disparaît. Dès
+// qu'au moins un élève a une note, la compétence reste. Affichage seulement :
+// moyennes, rangs et statistiques sont calculés plus haut, et une compétence
+// sans aucune note n'y entre jamais. Le bulletin, moins chargé, est écrit plus grand.
+$masquer_vides = ($_GET['masquer'] ?? '') === '1';
+if ($masquer_vides) {
+    $comps_v = [];
+    foreach ($competences_par_mat as $m_v => $cs_v) {
+        $comps_v[$m_v] = array_values(array_filter($cs_v, fn($c) => ($notes_count[(int)$c['id']] ?? 0) > 0));
+    }
+    $discs_v = array_values(array_filter($disciplines, fn($d) => !empty($comps_v[(int)$d['id_mat']])));
+    // Aucune note du tout ce trimestre : bulletin laissé complet plutôt que vide.
+    if ($discs_v) { $competences_par_mat = $comps_v; $disciplines = $discs_v; }
+    else $masquer_vides = false;
+}
+$taille_comp_depart = 9.0;   // police de départ des compétences (agrandie plus bas si compétences masquées)
+$zoom = 1.0;                 // facteur d'agrandissement de tout le bulletin (compétences masquées, section 4)
+
 // Le tableau "Rappel Eval1/Eval2" de l'ancien système par séquences n'a pas
 // d'équivalent en compétences (pas de sous-période au sein d'un trimestre) —
 // supprimé, voir §RESULTATS DE L'ELEVE plus bas.
@@ -401,6 +421,7 @@ $g_id  = $lisible ? 0.9 : 0.2;   // espace entre deux lignes
 $f_lbl = $lisible ? 8.5 : 8;     // libellé FR (gras)
 $f_en  = $lisible ? 7 : 7.5;     // libellé EN (italique)
 $f_val = $lisible ? 9 : 8;       // valeurs
+if ($masquer_vides) $f_val += 1;  // compétences masquées : valeurs d'identité plus lisibles
 if ($lisible) $photo_h = 4 * $h_id + 3 * $g_id;
 $x_photo = $ml;
 $y_photo = $pdf->GetY();
@@ -449,7 +470,7 @@ $pdf->SetX($x_info);
 //$pdf->SetFont('Arial', 'B', 17);
 cell2l($pdf, 30, $h_id, 'NOM ET PRENOMS :', 'Name', 'L', true, $f_lbl, $f_en, $gris, true);
 //	cell2l($pdf, 26, $h_id, 'NOM ET PRENOMS :', 'Name', 'L', true, 28, 7.5, $gris, true);
-$pdf->SetFont('Arial', 'BI', $lisible ? 10.5 : 9);
+$pdf->SetFont('Arial', 'BI', ($lisible ? 10.5 : 9) + ($masquer_vides ? 1 : 0));
 $pdf->Cell(110, $h_id, u(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 1, 0, 'L');
 cell2l($pdf, 16, $h_id, 'GENRE :', 'Gender', 'L', true, $f_lbl, $f_en, $gris, true);
 $pdf->SetFont('Arial', 'I', $f_val);
@@ -561,6 +582,34 @@ $cAPPR   = $uw - $cD - $cN - $cM - $cCF - $cMXC - $cCOTE - $cMINMAX; // Appréci
 // partout ailleurs dans ce bulletin) — l'espace manquant au-delà
 // de ce plancher doit venir de la compression des marges/espacements du
 // reste du bulletin (haut/bas de page), pas d'une police illisible.
+// Compétences sans note masquées (13/12/2026) : la place libérée agrandit
+// TOUT le bulletin, pas seulement les compétences — lignes et polices du bas
+// (résultats de l'élève, profil de la classe, décision, observations) et
+// colonnes chiffrées du tableau. Le bas (résultats) est prioritaire : on
+// prend le plus grand facteur qui laisse au tableau la place d'être écrit
+// au moins comme sur le bulletin complet (9 pt, interligne 0,5 x police) ;
+// sinon un facteur plus petit, jusqu'à 1. La police des compétences profite
+// ensuite de toute la place restante (jusqu'à 11 pt).
+// Mode lisible (2 pages) : facteur fixe, la pagination s'adapte ensuite.
+if ($masquer_vides) {
+    $dims_base = [$h_bas, $h_ligne, $h_dec, $hdr_h];
+    foreach ($lisible ? [1.25] : [1.4, 1.3, 1.2, 1.1, 1.0] as $z) {
+        [$h_bas, $h_ligne, $hdr_h] = [$dims_base[0] * $z, $dims_base[1] * $z, $dims_base[3] * $z];
+        $h_dec = $dims_base[2] * min($z, 1.2);   // liste DECISION : reste au-dessus du QR code
+        $zoom = $z;
+        if ($lisible) break;
+        $ff_z = 1 + 6 * $h_ligne + 1 + $h_bas + max(count($decisions) * $h_dec, $h_sig_min);
+        $dispo_z = $bas_dispo - $y_table0 - $hdr_h - $ff_z - 4;
+        $t_z = 9.0; $hu_z = $t_z * 0.5; $besoin_z = 0;   // tableau au moins aussi lisible que le bulletin complet
+        foreach ($disciplines as $d) {
+            $g_z = 0;
+            foreach ($competences_par_mat[(int)$d['id_mat']] ?? [] as $c) $g_z += comp_nb_lignes($pdf, $c, $cD, $t_z) * $hu_z + 1.2;
+            $besoin_z += $hu_z + 0.8 + max(5.0 * $z, $g_z);
+        }
+        if ($besoin_z <= $dispo_z) break;
+    }
+    $taille_comp_depart = 11.0;   // réduite ensuite par la boucle d'ajustement si la place manque
+}
 $footer_fixe = 1 + 6 * $h_ligne + 1 + $h_bas + max(count($decisions) * $h_dec, $h_sig_min);
 // Marge de sécurité de 6mm : le bloc date/signature (section 7, plus bas)
 // a des décalages fixes non capturés par $footer_fixe — sans cette marge,
@@ -571,7 +620,7 @@ $dispo_table = $bas_dispo - $y_table0 - $hdr_h - $footer_fixe - 4;
 // Taille de départ relevée à 7.5pt (demande explicite du 17/09/2026) — repli
 // automatique vers un plancher de 7pt (voir plus bas) si une classe a trop
 // de compétences pour tenir sur une page à 7.5pt.
-$taille_comp = 9.0;   // mode 2 pages : départ à 9pt (police condensée)
+$taille_comp = $taille_comp_depart;   // mode 2 pages : départ à 9pt (police condensée), plus si compétences sans note masquées
 $lignes_par_mat = []; // [id_mat] => [ [id_comp, nb_lignes], ... ]
 $total_lignes = 0;
 $h_unit = 4;
@@ -597,6 +646,7 @@ while ($lisible) {
     // (marges internes, en-têtes de matière, cadre OBSERVATIONS), puis on
     // autorise 7pt — toujours plus lisible que le mode « 1 page ».
     if ($serre_l) {
+        $zoom = 1.0;   // classe trop chargée : plus d'agrandissement
         $h_mat_l = 5.2; $pad_l = 0.8; $h_grp_min_l = 6.5; $h_obs_max_l = 36;
         $h_ligne = 4.6; $h_dec = 3.6; $h_bas = 6;   // bas du bulletin un peu moins haut
         $h_pied_l = 2 + 6 * $h_ligne + $h_bas + $h_obs_max_l;
@@ -608,7 +658,7 @@ while ($lisible) {
         $lignes_par_mat[$id_mat] = [];
         $h_lignes = 0;
         foreach ($competences_par_mat[$id_mat] ?? [] as $c) {
-            $nl = comp_wrap_lignes($pdf, $c['libelle'], $cD, $taille_comp);
+            $nl = comp_nb_lignes($pdf, $c, $cD, $taille_comp);   // arabe traduit : français + arabe
             $lignes_par_mat[$id_mat][] = [(int)$c['id'], $nl];
             $h_lignes += $nl * $h_txt_l + $pad_l;
         }
@@ -638,9 +688,9 @@ if ($lisible) $h_unit = $h_mat_l;
 // à une seule compétence garde une hauteur mini ($h_grp_min) pour afficher
 // l'appréciation complète FR/EN. En mode 2 pages, la taille calculée plus
 // haut est conservée (l'écraser ici coupait la fin des compétences).
-if (!$lisible) $taille_comp = 9.0;
+if (!$lisible) $taille_comp = $taille_comp_depart;
 $pad_c = 1.2;
-$h_grp_min = 5.0;
+$h_grp_min = 5.0 * $zoom;   // place de l'appréciation FR/EN (agrandie avec le bulletin)
 while (!$lisible) {
     $lignes_par_mat = [];
     $total_lignes = 0; $nb_c = 0; $nb_m = 0;
@@ -651,7 +701,7 @@ while (!$lisible) {
         $nb_m++;
         if (empty($comps)) { $total_lignes += 1; $nb_c++; continue; } // 1 ligne « aucune compétence »
         foreach ($comps as $c) {
-            $nl = comp_wrap_lignes($pdf, $c['libelle'], $cD, $taille_comp);
+            $nl = comp_nb_lignes($pdf, $c, $cD, $taille_comp);   // arabe traduit : français + arabe
             $lignes_par_mat[$id_mat][] = [(int)$c['id'], $nl];
             $total_lignes += $nl; $nb_c++;
         }
@@ -684,7 +734,7 @@ $h_mat = $lisible ? $h_unit : $h_unit + 0.8;   // ligne d'en-tête « COMPETENCE
 $pdf->SetFont('Arial', '', 6.5);
 
 // En-tête tableau (redessiné en haut de chaque page suivante en mode lisible)
-$entete_tableau = function () use ($pdf, $ml, $hdr_h, $cD, $cN, $cM, $cCF, $cMXC, $cCOTE, $cMINMAX, $cAPPR, $lisible) {
+$entete_tableau = function () use ($pdf, $ml, $hdr_h, $cD, $cN, $cM, $cCF, $cMXC, $cCOTE, $cMINMAX, $cAPPR, $lisible, $zoom) {
     pdf_fill($pdf, 'entete_tableau_individuel');
     $pdf->SetTextColor(255, 255, 255);
     $pdf->SetX($ml);
@@ -694,7 +744,7 @@ $entete_tableau = function () use ($pdf, $ml, $hdr_h, $cD, $cN, $cM, $cCF, $cMXC
     ];
     foreach ($cols as $i => [$larg, $txt]) {
         // Chaque intitulé s'ajuste à sa colonne (jamais de débordement).
-        $t = cell2l_taille_ajustee($pdf, $txt, 'B', $larg - 1.4, 7.2, 4.2);
+        $t = cell2l_taille_ajustee($pdf, $txt, 'B', $larg - 1.4, 7.2 * $zoom, 4.2);
         $pdf->SetFont('Arial', 'B', $t);
         $pdf->Cell($larg, $hdr_h, u($txt), 1, $i === count($cols) - 1 ? 1 : 0, 'C', true);
     }
@@ -736,10 +786,10 @@ foreach ($disciplines as $d) {
     pdf_fill($pdf, 'bandeau_section');
     // Taille mesurée en GRAS (style réellement utilisé) : le titre ne déborde plus dans la colonne voisine.
     $lib_mat = 'COMPETENCE ' . $num_mat . ': ' . mb_strtoupper(bulletin_en() && trim((string) ($d['matiere_en'] ?? '')) !== '' ? $d['matiere_en'] : $d['matiere']);
-    $t_mat   = cell2l_taille_ajustee($pdf, $lib_mat, 'B', $cD + $cN - 1.6, $lisible ? 9.5 : 7.5, 5);
+    $t_mat   = cell2l_taille_ajustee($pdf, $lib_mat, 'B', $cD + $cN - 1.6, ($lisible ? 9.5 : 7.5) * $zoom, 5);
     $pdf->SetFont('Arial', 'B', $t_mat);
     $pdf->Cell($cD + $cN, $h_mat, u($lib_mat), 1, 0, 'L', true);
-    [$t_ens, $lib_ens] = fpdf_texte_ajuste($pdf, $d['enseignant'] ?? '', $uw - $cD - $cN, $lisible ? 8.5 : 7, 5);
+    [$t_ens, $lib_ens] = fpdf_texte_ajuste($pdf, $d['enseignant'] ?? '', $uw - $cD - $cN, ($lisible ? 8.5 : 7) * $zoom, 5);
     $pdf->SetFont('Arial', '', $t_ens);
     $pdf->Cell($uw - $cD - $cN, $h_mat, u($lib_ens), 1, 1, 'R', true);
     $pdf->SetFont('Arial', '', $taille_comp);
@@ -763,10 +813,10 @@ foreach ($disciplines as $d) {
             $pdf->Rect($x0, $y0, $cD, $h_row_reel, 'DF');
             $pdf->SetFont('Arial', $comp ? '' : 'I', $taille_comp);
             $pdf->SetXY($x0, $y0 + $pad_l / 2);
-            $pdf->MultiCell($cD, $h_txt_l, u($comp ? ($comp['libelle'] ?? '') : bt('Aucune compétence définie pour ce trimestre.', 'No competence defined for this term.')), 0, 'L', false);
+            comp_dessiner($pdf, $comp, $cD, $h_txt_l, $taille_comp, bt('Aucune compétence définie pour ce trimestre.', 'No competence defined for this term.'));   // arabe : à droite, traduit : français + arabe
             $pdf->SetXY($x0 + $cD, $y0);
             $v = $comp ? note_eff_comp($id_eleve, $id_comp, $notes_idx, $notes_count, $nb_inscrits) : null;
-            $pdf->SetFont('Arial', 'B', 9);
+            $pdf->SetFont('Arial', 'B', 9 * $zoom);
             if ($v !== null) { if ($v < 10) $pdf->SetTextColor(180, 0, 0); else $pdf->SetTextColor(0, 100, 0); }
             $pdf->Cell($cN, $h_row_reel, $v !== null ? fmt_note_b($v) : '', 1, 0, 'C', true);
             $pdf->SetTextColor(0, 0, 0);
@@ -794,12 +844,12 @@ foreach ($disciplines as $d) {
             $pdf->SetFont('Arial', '', $taille_comp);
             $pdf->Rect($x0, $y0, $cD, $h_row_reel, 'DF');
             $pdf->SetXY($x0, $y0 + ($h_row_reel - $nb_lignes * $h_unit) / 2);
-            $pdf->MultiCell($cD, $h_unit, u($comp['libelle'] ?? ''), 0, 'L', false);
+            comp_dessiner($pdf, $comp, $cD, $h_unit, $taille_comp);   // arabe : à droite, traduit : français + arabe
             $h_grp += $h_row_reel;
             $pdf->SetXY($x0 + $cD, $y0);
 
             $v = note_eff_comp($id_eleve, $id_comp, $notes_idx, $notes_count, $nb_inscrits);
-            $pdf->SetFont('Arial', 'B', 7.5);
+            $pdf->SetFont('Arial', 'B', 7.5 * $zoom);
             if ($v !== null) { if ($v < 10) $pdf->SetTextColor(180, 0, 0); else $pdf->SetTextColor(0, 100, 0); }
             $pdf->Cell($cN, $h_row_reel, $v !== null ? fmt_note_b($v) : '', 1, 0, 'C', true);
             $pdf->SetTextColor(0, 0, 0);
@@ -822,25 +872,25 @@ foreach ($disciplines as $d) {
 
     $centrer_y = fn(float $h_texte) => $y_grp0 + max(0, ($h_grp - $h_texte) / 2);
 
-    $pdf->SetFont('Arial', 'B', $lisible ? 9.5 : 8);
+    $pdf->SetFont('Arial', 'B', ($lisible ? 9.5 : 8) * $zoom);
     if ($avg !== null) { if ($avg >= 10) $pdf->SetTextColor(0, 100, 0); else $pdf->SetTextColor(180, 0, 0); }
     $pdf->SetXY($x_fus, $centrer_y(4));
     $pdf->Cell($cM, 4, $avg !== null ? fmt_note_b($avg) : '', 0, 0, 'C');
     $pdf->SetTextColor(0, 0, 0);
 
-    $pdf->SetFont('Arial', 'B', $lisible ? 9 : 7.5);
+    $pdf->SetFont('Arial', 'B', ($lisible ? 9 : 7.5) * $zoom);
     $pdf->SetXY($x_fus + $cM, $centrer_y(4));
     $pdf->Cell($cCF, 4, $avg !== null ? (string)$d['coef'] : '', 0, 0, 'C');
 
     $pdf->SetXY($x_fus + $cM + $cCF, $centrer_y(4));
     $pdf->Cell($cMXC, 4, $nxc !== null ? fmt_note_b($nxc) : '', 0, 0, 'C');
 
-    $pdf->SetFont('Arial', 'B', $lisible ? 9.5 : 8);
+    $pdf->SetFont('Arial', 'B', ($lisible ? 9.5 : 8) * $zoom);
     $pdf->SetXY($x_fus + $cM + $cCF + $cMXC, $centrer_y(4));
     $pdf->Cell($cCOTE, 4, u($appr['COTE']), 0, 0, 'C');
 
     $minmax = ($stat['min'] !== null) ? fmt_note_b($stat['min']) . '-' . fmt_note_b($stat['max']) : '';
-    $pdf->SetFont('Arial', '', cell2l_taille_ajustee($pdf, $minmax ?: '00-00', '', $cMINMAX - 1, $lisible ? 8 : 7, 4.5));
+    $pdf->SetFont('Arial', '', cell2l_taille_ajustee($pdf, $minmax ?: '00-00', '', $cMINMAX - 1, ($lisible ? 8 : 7) * $zoom, 4.5));
     $pdf->SetXY($x_fus + $cM + $cCF + $cMXC + $cCOTE, $centrer_y(4));
     $pdf->Cell($cMINMAX, 4, $minmax, 0, 0, 'C');
 
@@ -854,19 +904,19 @@ foreach ($disciplines as $d) {
             [$appr['APPR2_FR'], $appr['APPR2_EN']] = [$appr['APPR2_EN'], $appr['APPR2_FR']];
         }
         if ($h_grp >= 5) {
-            $h2 = min($lisible ? 4.2 : 3.4, $h_grp / 2);
+            $h2 = min(($lisible ? 4.2 : 3.4) * $zoom, $h_grp / 2);
             $y_txt = $centrer_y($h2 * 2);
-            $t_fr = cell2l_taille_ajustee($pdf, $appr['APPR1_FR'], 'B', $cAPPR - 2, 7.5, 4.2);
+            $t_fr = cell2l_taille_ajustee($pdf, $appr['APPR1_FR'], 'B', $cAPPR - 2, 7.5 * $zoom, 4.2);
             $pdf->SetFont('Arial', 'B', $t_fr);
             $pdf->SetXY($x_appr, $y_txt);
             $pdf->Cell($cAPPR, $h2, u($appr['APPR1_FR']), 0, 0, 'C');
-            $t_en = cell2l_taille_ajustee($pdf, $appr['APPR1_EN'], 'I', $cAPPR - 2, 6.5, 3.8);
+            $t_en = cell2l_taille_ajustee($pdf, $appr['APPR1_EN'], 'I', $cAPPR - 2, 6.5 * $zoom, 3.8);
             $pdf->SetFont('Arial', 'I', $t_en);
             $pdf->SetXY($x_appr, $y_txt + $h2);
             $pdf->Cell($cAPPR, $h2, u($appr['APPR1_EN']), 0, 0, 'C');
         } else {
             $abrege = $appr['APPR2_FR'] . ' / ' . $appr['APPR2_EN'];
-            $t_ab = cell2l_taille_ajustee($pdf, $abrege, 'B', $cAPPR - 2, 5.5, 3.5);
+            $t_ab = cell2l_taille_ajustee($pdf, $abrege, 'B', $cAPPR - 2, 5.5 * $zoom, 3.5);
             $pdf->SetFont('Arial', 'B', $t_ab);
             $pdf->SetXY($x_appr, $centrer_y(3));
             $pdf->Cell($cAPPR, 3, u($abrege), 0, 0, 'C');
@@ -898,8 +948,10 @@ if ($lisible ? $pdf->GetY() + $h_pied_l > $bas_dispo : $pdf->GetY() + $footer_fi
 $pdf->SetAutoPageBreak(false);   // le bas du bulletin tient sur sa page : jamais de saut automatique
 $pdf->Ln(1);
 $y_bas    = $pdf->GetY();
-$f5_fr = $lisible ? 8.5 : 9;  // libellés FR (gras) — en mode lisible, la place gagnée sert à aérer
-$f5_en = 7;                   // libellés EN (italique)
+// Libellés agrandis un peu moins que les valeurs (moyenne, rang…), pour garder de l'air dans les cases.
+$f5_fr = ($lisible ? 8.5 : 9) * min($zoom, 1.25);  // libellés FR (gras) — en mode lisible, la place gagnée sert à aérer
+$f5_en = 7 * min($zoom, 1.25);                     // libellés EN (italique)
+$cb_bas = 2.5 * min($zoom, 1.3);         // cases à cocher DISCIPLINES / TRAVAIL
 // TRAVAIL agrandi (demande explicite : "Tableau d'honneur" trop à l'étroit)
 // au détriment de PROFIL DE LA CLASSE, dont les libellés tiennent déjà
 // largement à taille max avec moins de place (vérifié).
@@ -968,15 +1020,15 @@ foreach ($left_rows as $i => $lr) {
     cell2l($pdf, $w_dis_lbl, $h_ligne, $lr[0], $lr[1], 'L', false, $f5_fr, $f5_en);
     if ($lr[2] === null) {
         $pdf->Cell($w_dis_val, $h_ligne, '', 1, 0, 'C');
-        checkbox_ltm($pdf, $ml + $w_dis_lbl + $w_dis_val / 2 - 1.25, $y0r + $h_ligne / 2 - 1.25, $lr[6] ?? false, 2.5);
+        checkbox_ltm($pdf, $ml + $w_dis_lbl + $w_dis_val / 2 - $cb_bas / 2, $y0r + $h_ligne / 2 - $cb_bas / 2, $lr[6] ?? false, $cb_bas);
     } else {
         // Nombre d'heures d'absence : en gras, taille agrandie (demande
         // explicite — c'est une donnée clé du bulletin).
-        $pdf->SetFont('Arial', $lr[7] ? 'B' : '', $lr[7] ? 8.5 : 7.5);
+        $pdf->SetFont('Arial', $lr[7] ? 'B' : '', ($lr[7] ? 8.5 : 7.5) * $zoom);
         $pdf->Cell($w_dis_val, $h_ligne, $lr[2], 1, 0, 'C');
         $pdf->SetFont('Arial', '', 6.5);
     }
-    checkbox_ltm($pdf, $pdf->GetX() + 1.5, $y0r + $h_ligne / 2 - 1.25, $lr[5], 2.5);
+    checkbox_ltm($pdf, $pdf->GetX() + ($w_tr_chk - $cb_bas) / 2, $y0r + $h_ligne / 2 - $cb_bas / 2, $lr[5], $cb_bas);
     $pdf->SetX($pdf->GetX() + $w_tr_chk);
     cell2l($pdf, $w_tr_lbl, $h_ligne, $lr[3], $lr[4], 'L', false, $f5_fr, $f5_en);
 
@@ -985,7 +1037,7 @@ foreach ($left_rows as $i => $lr) {
     cell2l($pdf, $w_pr_lbl, $h_ligne, $pr[0], $pr[1], 'L', false, $f5_fr, $f5_en);
     // Moyennes du profil de classe : en gras, taille agrandie mais auto-
     // ajustée (colonne réduite, demande explicite : ne doit jamais déborder).
-    $taille_pr = cell2l_taille_ajustee($pdf, $pr[2], 'B', $w_pr_val - 2.4, 8.5, 6);
+    $taille_pr = cell2l_taille_ajustee($pdf, $pr[2], 'B', $w_pr_val - 2.4, 8.5 * $zoom, 6);
     $pdf->SetFont('Arial', 'B', $taille_pr);
     $pdf->Cell($w_pr_val, $h_ligne, $pr[2], 1, 0, 'C');
     $pdf->SetFont('Arial', '', 6.5);
@@ -1011,20 +1063,20 @@ $res_rows2 = [
 $pdf->SetXY($xR, $y_res0);
 foreach ($res_rows2 as $rr) {
     cell2l($pdf, $wB_right * 0.55, $h_ligne, $rr[0], $rr[1], 'L', false, $f5_fr, $f5_en);
-    $pdf->SetFont('Arial', 'B', 9);
+    $pdf->SetFont('Arial', 'B', cell2l_taille_ajustee($pdf, $rr[2], 'B', $wB_right * 0.45 - 2.4, 9 * $zoom, 6));
     $pdf->Cell($wB_right * 0.45, $h_ligne, u($rr[2]), 1, 1, 'C');
     $pdf->SetFont('Arial', '', 6.5);
     $pdf->SetX($xR);
 }
 cell2l($pdf, $wB_right * 0.55, $h_ligne, 'MOYENNE', 'Average', 'L', false, $f5_fr, $f5_en);
-$taille_moy = cell2l_taille_ajustee($pdf, $moy_str, 'B', $wB_right * 0.45 - 2.4, 11, 7);
+$taille_moy = cell2l_taille_ajustee($pdf, $moy_str, 'B', $wB_right * 0.45 - 2.4, 11 * $zoom, 7);
 $pdf->SetFont('Arial', 'B', $taille_moy);
 $pdf->SetTextColor(0, 130, 0);
 $pdf->Cell($wB_right * 0.45, $h_ligne, u($moy_str), 1, 1, 'C');
 $pdf->SetTextColor(0, 0, 0);
 $pdf->SetX($xR);
 cell2l($pdf, $wB_right * 0.55, $h_ligne, 'RANG', 'Rank', 'L', false, $f5_fr, $f5_en);
-$taille_rang = cell2l_taille_ajustee($pdf, $rang_str, 'B', $wB_right * 0.45 - 2.4, 10, 6);
+$taille_rang = cell2l_taille_ajustee($pdf, $rang_str, 'B', $wB_right * 0.45 - 2.4, 10 * $zoom, 6);
 cell_rang($pdf, $wB_right * 0.45, $h_ligne, $rang_general, ' / ' . $nb_classes, 1, 'C', $taille_rang);
 $pdf->Ln($h_ligne);
 $pdf->SetX($xR);
@@ -1046,7 +1098,7 @@ if ($a_gen) {
     $lib_app = bulletin_en() ? $a_gen['en'] : $a_gen['fr'];
     $txt_app = '(' . $a_gen['cote'] . ') ' . $lib_app;
     $dispo   = $w_app - 2.4;
-    $t_max   = $lisible ? 10 : 9.5;
+    $t_max   = ($lisible ? 10 : 9.5) * $zoom;
     $t_1l    = cell2l_taille_ajustee($pdf, $txt_app, 'B', $dispo, $t_max, 7);
     $pdf->SetFont('Arial', 'B', $t_1l);
     if ($pdf->GetStringWidth(u($txt_app)) <= $dispo) {
@@ -1086,8 +1138,8 @@ $y_dec = $pdf->GetY();
 $w_dec = $uw * 0.55; $w_obs = $uw - $w_dec;
 $pdf->SetXY($ml, $y_dec);
 // Police agrandie (demande explicite : c'est la partie la plus importante du bulletin).
-cell2l($pdf, $w_dec, $h_bas, 'DECISION DU CONSEIL DE CLASSE ET DE DISCIPLINE', 'Decision of the class advice and discipline', 'C', true, 10.5, 8.5);
-cell2l($pdf, $w_obs, $h_bas, "OBSERVATIONS DU CHEF D'ETABLISSEMENT", "Principal's remarks", 'C', true, 10.5, 8.5);
+cell2l($pdf, $w_dec, $h_bas, 'DECISION DU CONSEIL DE CLASSE ET DE DISCIPLINE', 'Decision of the class advice and discipline', 'C', true, 10.5 * $zoom, 8.5 * $zoom);
+cell2l($pdf, $w_obs, $h_bas, "OBSERVATIONS DU CHEF D'ETABLISSEMENT", "Principal's remarks", 'C', true, 10.5 * $zoom, 8.5 * $zoom);
 $pdf->Ln($h_bas);
 
 // $decisions, $h_dec et $bas_dispo déjà déclarés avant le tableau (section 4).
@@ -1113,16 +1165,27 @@ foreach ($decisions as $i => $dec) {
             || ($i === 2 && $moy_generale !== null && $moy_generale < 8)
             || ($i === 3 && ($avert_cond || $blame_cond));
     // Case à cocher réduite au minimum lisible (demande explicite).
-    checkbox_ltm($pdf, $x_dec + 1.2, $y_row + $h_dec / 2 - ($lisible ? 1.25 : 1), $checked, $lisible ? 2.5 : 2);
+    $cb_dec = ($lisible ? 2.5 : 2) * min($zoom, 1.2);
+    checkbox_ltm($pdf, $x_dec + 1.2, $y_row + $h_dec / 2 - $cb_dec / 2, $checked, $cb_dec);
     $pdf->SetXY($x_dec + 5.5, $y_row);
-    $pdf->SetFont('Arial', 'B', $lisible ? 8 : 7.5);
     $dec = bl($dec[0], $dec[1]);
+    // Taille agrandie avec le bulletin, réduite si la ligne dépasserait la case
+    // ou passerait sous le QR code (centré en bas de page).
+    $t_dec = ($lisible ? 8 : 7.5) * $zoom;
+    $w_dec_txt = min($w_dec - 8, $qr_dans_gab ? $w_dec : ($pw - $qr_taille) / 2 - ($x_dec + 5.5) - 1);
+    while ($t_dec > 6) {
+        $pdf->SetFont('Arial', 'B', $t_dec); $w_l = $pdf->GetStringWidth(u($dec[0] . ' / '));
+        $pdf->SetFont('Arial', 'I', $t_dec); $w_l += $pdf->GetStringWidth(u($dec[1]));
+        if ($w_l <= $w_dec_txt) break;
+        $t_dec -= 0.25;
+    }
+    $pdf->SetFont('Arial', 'B', $t_dec);
     $txt_fr = u($dec[0] . ' / ');
     $w_fr   = $pdf->GetStringWidth($txt_fr);
     $pdf->Cell($w_fr, $h_dec, $txt_fr, 0, 0, 'L');
     // Texte anglais agrandi pour la lisibilité (demande explicite) — même
-    // taille que le français (7.5), seul le style (italique) les distingue.
-    $pdf->SetFont('Arial', 'I', $lisible ? 8 : 7.5);
+    // taille que le français, seul le style (italique) les distingue.
+    $pdf->SetFont('Arial', 'I', $t_dec);
     $pdf->Cell($w_dec - 7.5 - $w_fr, $h_dec, u($dec[1]), 0, 1, 'L');
     $pdf->Rect($x_dec, $y_row, $w_dec, $h_dec); // bordure complète de la ligne
 }
@@ -1148,22 +1211,23 @@ $pdf->SetFont('Arial', '', 6);
 // hauteur réelle. Police agrandie (demande explicite).
 // Remonté en haut du cadre et lignes resserrées (30/10/2026) : la place
 // libérée en dessous sert à la signature (cadre de 30 mm en mode 1 page).
-$pdf->SetFont('Arial', '', 8.5);
+$z_obs = min($zoom, 1.2);   // bloc date / chef d'établissement (la signature garde sa place)
+$pdf->SetFont('Arial', '', 8.5 * $z_obs);
 $pdf->SetXY($x_obs, $y_dec2 + 1.2);
 // Date (10/11/2026, option « Date » de la page Bulletins) : date du jour, ou
 // pointillés à compléter à la main (&date=vide).
 $date_obs = bulletin_date_obs();
-$pdf->Cell($w_obs, 4.2, u(lieu_edition_documents() . bt(', le ', ', on ') . $date_obs), 0, 1, 'C');
+$pdf->Cell($w_obs, 4.2 * $z_obs, u(lieu_edition_documents() . bt(', le ', ', on ') . $date_obs), 0, 1, 'C');
 $pdf->SetX($x_obs);
-$pdf->SetFont('Arial', 'I', 7.5);
-$pdf->Cell($w_obs, 3.2, bt('On', 'Le'), 0, 1, 'C');
+$pdf->SetFont('Arial', 'I', 7.5 * $z_obs);
+$pdf->Cell($w_obs, 3.2 * $z_obs, bt('On', 'Le'), 0, 1, 'C');
 $pdf->Ln(0.8);
 $pdf->SetX($x_obs);
-$pdf->SetFont('Arial', 'B', 8.5);
-$pdf->Cell($w_obs, 4.2, u(mb_strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'The Principal')) . ','), 0, 1, 'C');
+$pdf->SetFont('Arial', 'B', 8.5 * $z_obs);
+$pdf->Cell($w_obs, 4.2 * $z_obs, u(mb_strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'The Principal')) . ','), 0, 1, 'C');
 $pdf->SetX($x_obs);
-$pdf->SetFont('Arial', 'I', 7.5);
-$pdf->Cell($w_obs, 3.4, u(bt($etab['chef_etablissement_en'] ?? 'The Principal', $etab['chef_etablissement'] ?? 'Le Proviseur')), 0, 1, 'C');
+$pdf->SetFont('Arial', 'I', 7.5 * $z_obs);
+$pdf->Cell($w_obs, 3.4 * $z_obs, u(bt($etab['chef_etablissement_en'] ?? 'The Principal', $etab['chef_etablissement'] ?? 'Le Proviseur')), 0, 1, 'C');
 
 // Signature numérique (uniquement si demandée à l'impression — jamais
 // automatique — et si l'admin en a configuré une dans les paramètres).

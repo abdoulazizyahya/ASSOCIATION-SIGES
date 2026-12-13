@@ -57,6 +57,12 @@ $id_serie  = (int)($_GET['serie'] ?? 0);
 // Choix mémorisé pour la session.
 if (in_array($_GET['mise'] ?? '', ['page', 'lisible'], true)) $_SESSION['bull_sec_mise'] = $_GET['mise'];
 $mise      = $_SESSION['bull_sec_mise'] ?? 'page';
+// Compétences sans note (13/12/2026) : 'tout' = toutes les compétences du
+// trimestre ; 'notees' = celles qu'aucun élève de la classe n'a eues sont
+// masquées (et les matières devenues vides), bulletin plus lisible et plus
+// grand. Bulletin trimestriel seulement ; choix mémorisé pour la session.
+if (in_array($_GET['comp'] ?? '', ['tout', 'notees'], true)) $_SESSION['bull_sec_comp'] = $_GET['comp'];
+$comp_aff  = $_SESSION['bull_sec_comp'] ?? 'tout';
 // Date sous les observations du chef d'établissement (10/11/2026) : 'jour' =
 // date du jour, 'vide' = « Ville, le .......... » à compléter. Mémorisé pour la session.
 if (in_array($_GET['date'] ?? '', ['jour', 'vide'], true)) $_SESSION['bull_sec_date'] = $_GET['date'];
@@ -263,6 +269,7 @@ function pdf_url_bull(int $id_eleve, string $vue, int $id_trim, int $id_annee, b
         $base = APP_URL.'/secondaire/general/pages/bulletins/pdf.php?eleve='.$id_eleve.'&annee='.$id_annee.'&trim='.$id_trim;
         if (($GLOBALS['mise'] ?? 'page') === 'lisible') $base .= '&mise=lisible';
         if (($GLOBALS['date_bull'] ?? 'jour') === 'vide') $base .= '&date=vide';
+        if (($GLOBALS['comp_aff'] ?? 'tout') === 'notees') $base .= '&masquer=1';
     }
     $base .= '&langue=' . ($GLOBALS['langue_bull'] ?? 'fr');
     if ($dl) $base .= '&dl=1';
@@ -276,6 +283,7 @@ function url_classe_bull(int $id_classe, string $vue, int $id_trim, int $id_anne
         $base = APP_URL.'/secondaire/general/pages/bulletins/pdf_classe.php?classe='.$id_classe.'&annee='.$id_annee.'&ordre='.$ordre.'&trim='.$id_trim;
         if (($GLOBALS['mise'] ?? 'page') === 'lisible') $base .= '&mise=lisible';
         if (($GLOBALS['date_bull'] ?? 'jour') === 'vide') $base .= '&date=vide';
+        if (($GLOBALS['comp_aff'] ?? 'tout') === 'notees') $base .= '&masquer=1';
     }
     if ($id_serie) $base .= '&serie='.$id_serie;
     $base .= '&langue=' . ($GLOBALS['langue_bull'] ?? 'fr');
@@ -400,6 +408,20 @@ if ($vue === 'trim' && $id_classe) echo sec_controle_notes_html((int) $id_classe
           <a href="<?= h($base_mise . '&mise=lisible') ?>" class="ordre-btn <?= $mise === 'lisible' ? 'active' : '' ?>"
              title="Police et espacements confortables, sur 2 pages au maximum">
             <i class="bi bi-files me-1"></i>Lisible (2 pages max)
+          </a>
+        </div>
+      </div>
+      <!-- Compétences sans note pour toute la classe -->
+      <div class="col-auto">
+        <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Compétences</label>
+        <div class="d-flex gap-1">
+          <a href="<?= h($base_mise . '&comp=tout') ?>" class="ordre-btn <?= $comp_aff === 'tout' ? 'active' : '' ?>"
+             title="Toutes les compétences du trimestre, même celles qui n'ont pas encore été évaluées">
+            <i class="bi bi-list-ul me-1"></i>Toutes
+          </a>
+          <a href="<?= h($base_mise . '&comp=notees') ?>" class="ordre-btn <?= $comp_aff === 'notees' ? 'active' : '' ?>"
+             title="Masque les compétences (et les groupes de compétences) qu'aucun élève de la classe n'a eues : bulletin moins chargé, écrit plus grand. Une compétence notée pour au moins un élève reste affichée.">
+            <i class="bi bi-funnel me-1"></i>Notées seulement
           </a>
         </div>
       </div>

@@ -26,7 +26,11 @@ function prive_dessiner_recu_eleve(FPDF $pdf, int $id_eleve, int $id_classe, int
     if (!$eleve || !$classe) return false;
     bulletin_fixer_langue($id_classe);   // section anglophone : reçu en anglais d'abord
 
-    $total_du = (float) db_val("SELECT COALESCE(SUM(montant_obligation),0) FROM obligation_privee WHERE code_niveau=?", [$classe['code_niveau']]);
+    // Cas social (migration secondaire v50) : réduction du montant total dû,
+    // même règle que paiements_prives/versement.php.
+    $pourcentage_reduction = eleve_pourcentage_reduction($id_eleve);
+    $total_du_normal = (float) db_val("SELECT COALESCE(SUM(montant_obligation),0) FROM obligation_privee WHERE code_niveau=?", [$classe['code_niveau']]);
+    $total_du = $pourcentage_reduction > 0 ? round($total_du_normal * (1 - $pourcentage_reduction / 100), 2) : $total_du_normal;
     $versements = db_all(
         "SELECT montant_paiement, date_paiement FROM paiement_prive WHERE id_eleve=? AND id_annee=? ORDER BY date_paiement, id",
         [$id_eleve, $id_annee]
@@ -44,7 +48,7 @@ function prive_dessiner_recu_eleve(FPDF $pdf, int $id_eleve, int $id_classe, int
 
     $dessiner_copie = function (float $offY, string $etiquette) use (
         $pdf, $etab_brut, $eleve, $classe, $versements, $numero_recu, $val_annee,
-        $total_du, $total_paye, $reste, $BLEU
+        $total_du, $total_paye, $reste, $BLEU, $pourcentage_reduction
     ): void {
         $u = fn(string $s) => pdf_u($s);
 
@@ -168,6 +172,11 @@ function prive_dessiner_recu_eleve(FPDF $pdf, int $id_eleve, int $id_classe, int
         $pdf->Text(85, $yTot + 2.3, $u(bt('Total amount', 'Montant total')));
         $pdf->Text(85, $yPaye + 2.3, $u(bt('Amount already pay', 'Montant payé')));
         $pdf->Text(85, $yReste + 2.3, $u(bt('Balance', 'Reste à payer')));
+        if ($pourcentage_reduction > 0) {
+            $pdf->SetFont('Arial', 'BI', 6.5);
+            $pourcentage_txt = rtrim(rtrim(number_format($pourcentage_reduction, 2, '.', ''), '0'), '.');
+            $pdf->Text(85, $yReste + 5.3, $u(bt("Cas social — réduction de {$pourcentage_txt}% appliquée", "Social case — {$pourcentage_txt}% reduction applied")));
+        }
 
         // ── Signature ────────────────────────────────────────────────
         $pdf->SetFont('Arial', '', 8);

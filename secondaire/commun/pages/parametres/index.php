@@ -87,7 +87,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
              post('subdivision_en'),post('chef_etablissement'),post('chef_etablissement_en'),$logo,$etab['id']]
         );
         // Langue d'enseignement (migration v33) : bulletins de la section anglophone.
-        if (db_colonne_existe('etablissement', 'langue_enseignement') && in_array(post('langue_enseignement'), ['francophone', 'anglophone', 'bilingue'], true)) {
+        // École islamique : arabe / français ou francophone seulement (migration v47).
+        $langues_ok = est_islamique() ? ['arabe_francais', 'francophone'] : ['francophone', 'anglophone', 'bilingue'];
+        if (db_colonne_existe('etablissement', 'langue_enseignement') && in_array(post('langue_enseignement'), $langues_ok, true)) {
             db_exec("UPDATE etablissement SET langue_enseignement=? WHERE id=?", [post('langue_enseignement'), $etab['id']]);
         }
 
@@ -588,7 +590,8 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <div class="col-md-6">
           <label class="form-label">Langue d'enseignement</label>
           <select name="langue_enseignement" class="form-select">
-            <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue (sections francophone et anglophone)'] as $lv => $ll): ?>
+            <?php foreach (est_islamique() ? ['arabe_francais' => 'Bilingue arabe / français', 'francophone' => 'Francophone']
+                                         : ['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue (sections francophone et anglophone)'] as $lv => $ll): ?>
               <option value="<?= $lv ?>" <?= ($etab['langue_enseignement'] ?? '') === $lv ? 'selected' : '' ?>><?= h($ll) ?></option>
             <?php endforeach; ?>
           </select>

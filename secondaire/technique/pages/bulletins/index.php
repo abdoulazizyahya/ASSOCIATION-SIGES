@@ -64,8 +64,11 @@ $voir_tous = isset($_GET['voir_tous']);
 // Langue du bulletin (école bilingue/anglophone, 01/11/2026) : français
 // traduit en anglais, ou anglais traduit en français (section anglophone).
 // Par défaut la langue de la section de la classe ; choix mémorisé par classe.
-$choix_langue = langue_enseignement_courante() !== 'francophone';
-if ($id_classe && in_array($_GET['langue'] ?? '', ['fr', 'en'], true)) $_SESSION['bull_sec_langue'][$id_classe] = $_GET['langue'];
+// École islamique « arabe / français » (12/12/2026) : bulletin en français ou
+// en arabe (arabe, traduction française en dessous).
+$langue_ar    = langue_enseignement_reelle() === 'arabe_francais';
+$choix_langue = langue_enseignement_courante() !== 'francophone' || $langue_ar;
+if ($id_classe && in_array($_GET['langue'] ?? '', $langue_ar ? ['fr', 'ar'] : ['fr', 'en'], true)) $_SESSION['bull_sec_langue'][$id_classe] = $_GET['langue'];
 $langue_bull = $id_classe ? ($_SESSION['bull_sec_langue'][$id_classe] ?? sec_langue_classe($id_classe)) : 'fr';
 
 // Sécurité PP
@@ -364,10 +367,17 @@ if ($vue === 'trim' && $id_classe) echo sec_controle_notes_html((int) $id_classe
       <div class="col-auto">
         <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Langue du bulletin</label>
         <div class="d-flex gap-1">
+          <?php if ($langue_ar): ?>
+          <a href="<?= h($base_langue . '&langue=fr') ?>" data-ajax-nav class="ordre-btn <?= $langue_bull !== 'ar' ? 'active' : '' ?>"
+             title="Bulletin en français">Français</a>
+          <a href="<?= h($base_langue . '&langue=ar') ?>" data-ajax-nav class="ordre-btn <?= $langue_bull === 'ar' ? 'active' : '' ?>"
+             title="Bulletin en arabe, traduction française en dessous">العربية / Français</a>
+          <?php else: ?>
           <a href="<?= h($base_langue . '&langue=fr') ?>" data-ajax-nav class="ordre-btn <?= $langue_bull === 'fr' ? 'active' : '' ?>"
              title="Section francophone : français, traduction anglaise en dessous">Français / English</a>
           <a href="<?= h($base_langue . '&langue=en') ?>" data-ajax-nav class="ordre-btn <?= $langue_bull === 'en' ? 'active' : '' ?>"
              title="Section anglophone : anglais, traduction française en dessous">English / Français</a>
+          <?php endif; ?>
         </div>
       </div>
       <?php endif; ?>

@@ -103,7 +103,7 @@ foreach ($eleves as $e) {
     $total_paye += $paye;
     $total_du   += $e['du'];
     $statut = $solde <= 0 ? 'Soldé' : ($paye > 0 ? 'Partiel' : 'Impayé');
-    $nom = $e['nom'] . ' ' . ($e['prenom'] ?? '');
+    $nom = $e['nom'] . ' ' . ($e['prenom'] ?? '') . (!empty($e['cas_social']) ? ' (Cas social -' . rtrim(rtrim(number_format($e['pourcentage'], 2, '.', ''), '0'), '.') . '%)' : '');
     $sheet->setCellValue("A{$row}", xl_safe($e['matricule']));
     $sheet->setCellValue("B{$row}", xl_safe($nom));
     $sheet->setCellValue("C{$row}", (float) $e['du']);

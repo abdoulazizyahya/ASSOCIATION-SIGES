@@ -5,7 +5,8 @@
 // IDClasses/id_eleve texte ; table dédiée `obligation_privee`/
 // `paiement_prive`, comptabilité 100% indépendante de PAIEMENT PUBLIQUE —
 // voir fonctions.php pour les helpers prive_*). Demande explicite du
-// 17/09/2026. Pas de concept "Cas social" (absent du schéma secondaire).
+// 17/09/2026. Cas social (migration secondaire v50, 13/12/2026) : réduction
+// en % du montant dû, comme au primaire (eleve_pourcentage_reduction()).
 //
 // Modèle : un niveau (code_niveau) peut avoir PLUSIEURS obligations
 // (INSCRIPTION/SCOLARITÉ/APEE...) ; le total dû par un élève est la somme
@@ -23,8 +24,10 @@ $val_annee = $annee['val_annee'] ?? ($annee['libelle'] ?? '');
 // Soldes « réels » par frais d'un niveau pour un élève donné : simule la
 // consommation cumulée de tout ce qui a déjà été payé, du plus petit au
 // plus grand frais — mêmes principes que finances_soldes_simules()
-// (primaire), sans réduction "Cas social" (absente ici).
-function prive_soldes_simules(string $code_niveau, int $id_eleve, int $id_annee): array {
+// (primaire), y compris la réduction "Cas social" (migration v50) appliquée
+// à chaque frais.
+function prive_soldes_simules(string $code_niveau, int $id_eleve, int $id_annee, ?float $pourcentage_reduction = null): array {
+    $pourcentage_reduction ??= eleve_pourcentage_reduction($id_eleve);
     $obligations = db_all("SELECT * FROM obligation_privee WHERE code_niveau=? ORDER BY montant_obligation ASC", [$code_niveau]);
     $consomme = (float) db_val(
         "SELECT COALESCE(SUM(montant_paiement),0) FROM paiement_prive WHERE id_eleve=? AND id_annee=?",
@@ -32,10 +35,10 @@ function prive_soldes_simules(string $code_niveau, int $id_eleve, int $id_annee)
     );
     $resultat = [];
     foreach ($obligations as $o) {
-        $montant_oblig = (float) $o['montant_obligation'];
+        $montant_oblig = round((float) $o['montant_obligation'] * (1 - $pourcentage_reduction / 100), 2);
         $couvert = min($consomme, $montant_oblig);
         $consomme -= $couvert;
-        $resultat[] = ['solde' => $montant_oblig - $couvert] + $o;
+        $resultat[] = ['montant_obligation' => $montant_oblig, 'montant_normal' => (float) $o['montant_obligation'], 'solde' => $montant_oblig - $couvert] + $o;
     }
     return $resultat;
 }
@@ -188,6 +191,7 @@ $classes = db_all(
 );
 
 $eleve = null; $classe = null; $obligations_vue = []; $historique = []; $total_du = 0.0; $total_paye = 0.0;
+$pourcentage_reduction = 0.0;
 $obligations_niveau = [];
 if ($id_classe && $id_eleve && $id_annee) {
     $classe = db_one("SELECT * FROM classe WHERE id=?", [$id_classe]);
@@ -197,6 +201,7 @@ if ($id_classe && $id_eleve && $id_annee) {
         [$id_eleve, $id_classe, $id_annee]
     );
     if ($eleve && $classe) {
+        $pourcentage_reduction = eleve_pourcentage_reduction($id_eleve);   // cas social (v50)
         $obligations_niveau = db_all("SELECT * FROM obligation_privee WHERE code_niveau=? ORDER BY nom_obligation", [$classe['code_niveau']]);
 
         $paye_par_obligation = [];
@@ -210,9 +215,10 @@ if ($id_classe && $id_eleve && $id_annee) {
 
         foreach ($obligations_niveau as $o) {
             $paye  = $paye_par_obligation[(int) $o['id']] ?? 0.0;
-            $solde = max(0.0, (float) $o['montant_obligation'] - $paye);
-            $obligations_vue[] = $o + ['paye' => $paye, 'solde' => $solde];
-            $total_du   += (float) $o['montant_obligation'];
+            $montant_reduit = round((float) $o['montant_obligation'] * (1 - $pourcentage_reduction / 100), 2);
+            $solde = max(0.0, $montant_reduit - $paye);
+            $obligations_vue[] = $o + ['paye' => $paye, 'solde' => $solde, 'montant_reduit' => $montant_reduit];
+            $total_du   += $montant_reduit;
             $total_paye += $paye;
         }
 
@@ -228,7 +234,7 @@ if ($id_classe && $id_eleve && $id_annee) {
             $modes_eleve[$mc] = ($modes_eleve[$mc] ?? 0.0) + (float) $p['montant_paiement'];
         }
 
-        $obligations_simulees = prive_soldes_simules($classe['code_niveau'], $id_eleve, $id_annee);
+        $obligations_simulees = prive_soldes_simules($classe['code_niveau'], $id_eleve, $id_annee, $pourcentage_reduction);
     }
 }
 $solde_global = $total_du - $total_paye;
@@ -317,6 +323,11 @@ if (!$es_partiel) {
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
       <div class="fw-bold" style="font-size:1rem">
         <?= h(mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')) ?>
+        <?php if ($pourcentage_reduction > 0): ?>
+          <span class="badge bg-info text-dark ms-1" title="Réduction appliquée au montant dû (fiche élève > Informations complémentaires)">
+            <i class="bi bi-heart me-1"></i>Cas social — réduction <?= h(rtrim(rtrim(number_format($pourcentage_reduction, 2, '.', ''), '0'), '.')) ?>%
+          </span>
+        <?php endif; ?>
       </div>
       <div class="d-flex flex-column gap-1">
         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="ouvrirRecuFinancesPrive()"
@@ -332,8 +343,11 @@ if (!$es_partiel) {
       <div class="col-6 col-md-3"><div class="text-muted" style="font-size:.68rem">MATRICULE</div><div class="fw-semibold" style="font-size:.85rem"><?= h($eleve['matricule']) ?></div></div>
       <div class="col-6 col-md-3"><div class="text-muted" style="font-size:.68rem">CLASSE</div><div class="fw-semibold" style="font-size:.85rem"><?= h($classe['designation']) ?></div></div>
       <div class="col-6 col-md-3">
-        <div class="text-muted" style="font-size:.68rem">TOTAL DÛ</div>
+        <div class="text-muted" style="font-size:.68rem">TOTAL DÛ<?= $pourcentage_reduction > 0 ? ' (RÉDUIT)' : '' ?></div>
         <div class="fw-semibold" style="font-size:.85rem"><?= number_format($total_du, 0, ',', ' ') ?> F</div>
+        <?php if ($pourcentage_reduction > 0): ?>
+          <div class="text-muted" style="font-size:.68rem;text-decoration:line-through">Normal : <?= number_format(array_sum(array_column($obligations_niveau, 'montant_obligation')), 0, ',', ' ') ?> F</div>
+        <?php endif; ?>
       </div>
       <div class="col-6 col-md-3"><div class="text-muted" style="font-size:.68rem">SOLDE RESTANT</div><div class="fw-bold" style="font-size:.85rem;color:<?= $solde_global > 0 ? '#dc2626' : '#16a34a' ?>"><?= number_format($solde_global, 0, ',', ' ') ?> F</div></div>
     </div>
@@ -359,14 +373,17 @@ if (!$es_partiel) {
         <div class="table-responsive">
           <table class="table table-sm mb-0" style="font-size:.8rem">
             <thead style="background:#fbfbfd"><tr>
-              <th>Frais</th><th class="text-end">Montant dû</th><th class="text-end">Déjà payé</th><th class="text-end">Solde</th>
+              <th>Frais</th>
+              <?php if ($pourcentage_reduction > 0): ?><th class="text-end">Montant normal</th><?php endif; ?>
+              <th class="text-end">Montant dû<?= $pourcentage_reduction > 0 ? ' (réduit)' : '' ?></th><th class="text-end">Déjà payé</th><th class="text-end">Solde</th>
             </tr></thead>
             <tbody>
               <?php if (!$obligations_simulees): ?>
-                <tr><td colspan="4" class="text-center text-muted py-3">Aucune obligation configurée pour ce niveau (onglet Obligations).</td></tr>
+                <tr><td colspan="<?= $pourcentage_reduction > 0 ? 5 : 4 ?>" class="text-center text-muted py-3">Aucune obligation configurée pour ce niveau (onglet Obligations).</td></tr>
               <?php else: foreach ($obligations_simulees as $o): $paye = (float) $o['montant_obligation'] - $o['solde']; ?>
                 <tr>
                   <td><?= h($o['nom_obligation']) ?></td>
+                  <?php if ($pourcentage_reduction > 0): ?><td class="text-end text-muted" style="text-decoration:line-through"><?= number_format((float) $o['montant_normal'], 0, ',', ' ') ?> F</td><?php endif; ?>
                   <td class="text-end"><?= number_format((float) $o['montant_obligation'], 0, ',', ' ') ?> F</td>
                   <td class="text-end"><?= number_format($paye, 0, ',', ' ') ?> F</td>
                   <td class="text-end fw-bold" style="color:<?= $o['solde'] > 0 ? '#dc2626' : '#16a34a' ?>"><?= number_format($o['solde'], 0, ',', ' ') ?> F</td>
@@ -374,7 +391,7 @@ if (!$es_partiel) {
               <?php endforeach; endif; ?>
             </tbody>
             <?php if ($obligations_simulees): ?>
-            <tfoot><tr class="fw-bold"><td>TOTAL</td><td class="text-end"><?= number_format($total_du, 0, ',', ' ') ?> F</td><td class="text-end"><?= number_format($total_paye, 0, ',', ' ') ?> F</td><td class="text-end"><?= number_format($solde_global, 0, ',', ' ') ?> F</td></tr></tfoot>
+            <tfoot><tr class="fw-bold"><td>TOTAL</td><?php if ($pourcentage_reduction > 0): ?><td></td><?php endif; ?><td class="text-end"><?= number_format($total_du, 0, ',', ' ') ?> F</td><td class="text-end"><?= number_format($total_paye, 0, ',', ' ') ?> F</td><td class="text-end"><?= number_format($solde_global, 0, ',', ' ') ?> F</td></tr></tfoot>
             <?php endif; ?>
           </table>
         </div>
