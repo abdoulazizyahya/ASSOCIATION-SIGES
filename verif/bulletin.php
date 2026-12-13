@@ -21,7 +21,7 @@ require_once __DIR__ . '/../noyau/partage/verif/verif_commun.php';
 // secondaire (élève + période + matricule) : une seule correspond, on
 // relance alors la page avec le bon &ec=. Les QR du primaire portent déjà
 // le code d'école en multi-établissement.
-if (empty($_GET['ec']) && verif_multi_ecoles() && in_array($_GET['v'] ?? '', ['trim', 'seq'], true)) {
+if (empty($_GET['ec']) && verif_multi_ecoles() && in_array($_GET['v'] ?? '', ['trim', 'seq', 'annee', 'ar_trim', 'ar_annee'], true)) {
     $e_q = (int) ($_GET['e'] ?? 0); $p_q = (int) ($_GET['p'] ?? 0); $h_q = (string) ($_GET['h'] ?? '');
     $secret = defined('BULLETIN_VERIF_SECRET') ? BULLETIN_VERIF_SECRET : 'CHANGE_ME_ABZ_MBE_INSECURE_DEFAULT_SECRET';
     if ($e_q > 0 && $p_q > 0 && $h_q !== '') {

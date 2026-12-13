@@ -99,7 +99,7 @@ foreach ($eleves as $el) {
     }
 }
 if (sec_piste_ar_active()) {   // piste arabe : notes arabes (secondaire/commun/pages/arabe/)
-    [$disciplines, $moys, $moys_mat] = ar_releve_donnees($id_classe, 0, $id_annee);
+    [$disciplines, $moys, $moys_mat] = ar_releve_donnees($id_classe, 0, $id_annee, true);   // Excel : matière FR — AR
     $nb_mat = count($disciplines);
 }
 arsort($moys);

@@ -44,18 +44,23 @@ $ids_trim   = array_map('intval', array_column($trimestres, 'id'));
 // ── Paramètres GET ─────────────────────────────────────────────────
 $id_classe = (int) ($_GET['classe'] ?? 0);
 if (!in_array($id_classe, $ids_classes, true)) $id_classe = 0;
+// « Annuel » (trim=an, 13/12/2026) : bulletin annuel arabe, trimestres en colonnes.
+$annuel  = ($_GET['trim'] ?? '') === 'an' && $ids_trim;
 $id_trim = (int) ($_GET['trim'] ?? ($trim_actif['id'] ?? 0));
 if (!in_array($id_trim, $ids_trim, true)) $id_trim = (int) ($trim_actif['id'] ?? ($ids_trim[0] ?? 0));
+if ($annuel) $id_trim = 0;
+$trim_q = $annuel ? 'an' : $id_trim;   // valeur du paramètre « trim » dans les liens
 $ordre     = in_array($_GET['ordre'] ?? '', ['alpha', 'merite'], true) ? $_GET['ordre'] : 'alpha';
 $id_eleve  = (int) ($_GET['eleve'] ?? 0);
 $voir_tous = isset($_GET['voir_tous']);
 
 $trim_info = null;
 foreach ($trimestres as $t) if ((int) $t['id'] === $id_trim) $trim_info = $t;
-$label_periode = $trim_info ? $trim_info['libelle'] . ' — ' . ar_libelle_trimestre((int) $trim_info['ordre']) : '—';
+$label_periode = $annuel ? 'Bulletin annuel — النتيجة السنوية'
+              : ($trim_info ? $trim_info['libelle'] . ' — ' . ar_libelle_trimestre((int) $trim_info['ordre']) : '—');
 
 // ── Élèves classés (moyenne + rang) ──────────────────────────────────
-$res = ($id_classe && $id_trim) ? ar_resultats_trimestre($id_classe, $id_trim, $id_annee) : null;
+$res = !$id_classe ? null : ($annuel ? ar_resultats_annee($id_classe, $id_annee) : ($id_trim ? ar_resultats_trimestre($id_classe, $id_trim, $id_annee) : null));
 $eleves = [];
 if ($res) {
     foreach ($res['eleves'] as $eid => $e) $eleves[] = $e + ['moy' => $res['moy'][$eid] ?? null, 'rang' => $res['rang'][$eid] ?? null];
@@ -67,11 +72,12 @@ $fmt = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format(
 $etab_sig_bull = signature_configuree('chef_etablissement');
 $peut_configurer_sig_bull = signature_politique()['bulletin'];
 
-function url_bull_ar(int $id_classe, int $id_trim, array $q = [], bool $dl = false): string {
+function url_bull_ar(int $id_classe, int|string $trim, array $q = [], bool $dl = false): string {
     return APP_URL . '/secondaire/commun/pages/arabe/pdf_bulletin.php?'
-         . http_build_query(['classe' => $id_classe, 'trim' => $id_trim] + $q + ($dl ? ['dl' => 1] : []));
+         . http_build_query(['classe' => $id_classe, 'trim' => $trim] + ($trim === 'an' ? ['annee' => (int) (get_annee_active()['id'] ?? 0)] : [])
+                            + $q + ($dl ? ['dl' => 1] : []));
 }
-$page = fn(array $q = []) => '?' . http_build_query(['classe' => $id_classe, 'trim' => $id_trim, 'ordre' => $ordre] + $q);
+$page = fn(array $q = []) => '?' . http_build_query(['classe' => $id_classe, 'trim' => $trim_q, 'ordre' => $ordre] + $q);
 $q_ordre = $ordre === 'alpha' ? ['ordre' => 'alpha'] : [];
 
 $titre_page = 'Bulletins (arabe)';
@@ -94,7 +100,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 <div class="page-titre d-flex align-items-center justify-content-between flex-wrap gap-2">
   <h4><i class="bi bi-file-earmark-text me-2" style="color:#1a3c6b"></i>Bulletins de notes — <span dir="rtl" lang="ar">العربية</span></h4>
   <div class="d-flex align-items-center gap-2 flex-wrap">
-    <?php if ($trim_info): ?>
+    <?php if ($trim_info || $annuel): ?>
       <span class="badge-periode"><i class="bi bi-calendar3 me-1"></i><?= h($label_periode) ?></span>
     <?php else: ?>
       <span class="badge bg-warning text-dark">Aucun trimestre actif</span>
@@ -129,10 +135,13 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
                 title="Verrouillé sur le trimestre en cours — double-cliquez pour choisir un autre trimestre"
                 ondblclick="this.style.pointerEvents='';this.style.background='';this.style.cursor='';this.removeAttribute('tabindex');this.removeAttribute('title');document.getElementById('cadenasTrim').className='bi bi-unlock-fill';">
           <?php foreach ($trimestres as $t): ?>
-            <option value="<?= (int) $t['id'] ?>" <?= $id_trim === (int) $t['id'] ? 'selected' : '' ?>>
+            <option value="<?= (int) $t['id'] ?>" <?= !$annuel && $id_trim === (int) $t['id'] ? 'selected' : '' ?>>
               <?= h($t['libelle']) ?><?= (int) ($trim_actif['id'] ?? 0) === (int) $t['id'] ? ' ★' : '' ?>
             </option>
           <?php endforeach; ?>
+          <?php if ($trimestres): ?>
+            <option value="an" <?= $annuel ? 'selected' : '' ?>>Annuel — السنوي</option>
+          <?php endif; ?>
         </select>
       </div>
 
@@ -140,9 +149,9 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <div class="col-auto">
         <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Ordre</label>
         <div class="d-flex gap-1">
-          <a href="<?= h('?' . http_build_query(['classe' => $id_classe, 'trim' => $id_trim, 'ordre' => 'alpha'] + ($id_eleve ? ['eleve' => $id_eleve] : []))) ?>"
+          <a href="<?= h('?' . http_build_query(['classe' => $id_classe, 'trim' => $trim_q, 'ordre' => 'alpha'] + ($id_eleve ? ['eleve' => $id_eleve] : []))) ?>"
              class="ordre-btn <?= $ordre === 'alpha' ? 'active' : '' ?>"><i class="bi bi-sort-alpha-down me-1"></i>Alphabétique</a>
-          <a href="<?= h('?' . http_build_query(['classe' => $id_classe, 'trim' => $id_trim, 'ordre' => 'merite'] + ($id_eleve ? ['eleve' => $id_eleve] : []))) ?>"
+          <a href="<?= h('?' . http_build_query(['classe' => $id_classe, 'trim' => $trim_q, 'ordre' => 'merite'] + ($id_eleve ? ['eleve' => $id_eleve] : []))) ?>"
              class="ordre-btn <?= $ordre === 'merite' ? 'active' : '' ?>"><i class="bi bi-trophy me-1"></i>Mérite</a>
         </div>
       </div>
@@ -160,7 +169,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
     Sélectionnez une classe pour afficher les bulletins.
   </div>
 
-<?php elseif (!$id_trim): ?>
+<?php elseif (!$id_trim && !$annuel): ?>
   <div class="alert alert-warning"><i class="bi bi-exclamation-triangle me-2"></i>Aucun trimestre sélectionné.</div>
 
 <?php elseif (!$res['matieres']): ?>
@@ -168,7 +177,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 
 <?php elseif ($voir_tous): ?>
 <!-- ══ VISUALISATION TOUTE LA CLASSE ══ -->
-<?php $url_cl = url_bull_ar($id_classe, $id_trim, $q_ordre); $url_cl_dl = url_bull_ar($id_classe, $id_trim, $q_ordre, true); ?>
+<?php $url_cl = url_bull_ar($id_classe, $trim_q, $q_ordre); $url_cl_dl = url_bull_ar($id_classe, $trim_q, $q_ordre, true); ?>
 <div class="card" style="border-color:#c7d8f0">
   <div class="card-header py-2 d-flex align-items-center justify-content-between flex-wrap gap-2" style="background:#f0f4ff">
     <span class="fw-semibold" style="color:#1a3c6b"><i class="bi bi-people me-1"></i>Bulletins — <?= h($label_periode) ?></span>
@@ -205,7 +214,7 @@ function appliquerSigCl() {
 <?php elseif ($id_eleve): ?>
 <!-- ══ APERÇU BULLETIN ÉLÈVE ══ -->
 <?php $el_sel = $res['eleves'][$id_eleve];
-      $url_pdf = url_bull_ar($id_classe, $id_trim, ['eleve' => $id_eleve]); $url_dl = url_bull_ar($id_classe, $id_trim, ['eleve' => $id_eleve], true); ?>
+      $url_pdf = url_bull_ar($id_classe, $trim_q, ['eleve' => $id_eleve]); $url_dl = url_bull_ar($id_classe, $trim_q, ['eleve' => $id_eleve], true); ?>
 <div class="card" style="border-color:#c7d8f0">
   <div class="card-header py-2 d-flex align-items-center justify-content-between flex-wrap gap-2" style="background:#f0f4ff">
     <span class="fw-semibold" style="color:#1a3c6b">
@@ -255,7 +264,7 @@ function appliquerSigEl() {
     </span>
     <div class="d-flex gap-2 flex-wrap">
       <a href="<?= h($page(['voir_tous' => 1])) ?>" class="btn btn-sm btn-abz-outline"><i class="bi bi-eye me-1"></i>Visualiser tous les bulletins</a>
-      <a href="<?= h(url_bull_ar($id_classe, $id_trim, $q_ordre, true)) ?>" class="btn btn-sm btn-abz-primary"><i class="bi bi-download me-1"></i>Télécharger tous</a>
+      <a href="<?= h(url_bull_ar($id_classe, $trim_q, $q_ordre, true)) ?>" class="btn btn-sm btn-abz-primary"><i class="bi bi-download me-1"></i>Télécharger tous</a>
     </div>
   </div>
   <div class="table-responsive">
@@ -263,7 +272,7 @@ function appliquerSigEl() {
       <thead>
         <tr>
           <th>N°</th>
-          <th>Matricule</th>
+          <th>NIU</th>
           <th>Nom et Prénom</th>
           <th>Date et Lieu de Naissance</th>
           <th style="width:50px">Sexe</th>
@@ -275,14 +284,14 @@ function appliquerSigEl() {
       <tbody>
         <?php foreach ($eleves as $i => $el):
           $url_ap = $page(['eleve' => (int) $el['id']]);
-          $url_d  = url_bull_ar($id_classe, $id_trim, ['eleve' => (int) $el['id']], true);
+          $url_d  = url_bull_ar($id_classe, $trim_q, ['eleve' => (int) $el['id']], true);
           $moy    = $el['moy'];
           $dn     = $el['date_naiss'] ? date('d/m/Y', strtotime($el['date_naiss'])) : '—';
           $naiss  = trim($dn . ' ' . ($el['lieu_naiss'] ?? ''));
           $cls_moy = $moy !== null ? ($moy >= 10 ? 'text-success fw-bold' : 'text-danger fw-bold') : 'text-muted'; ?>
         <tr>
           <td class="text-muted"><?= $i + 1 ?></td>
-          <td style="font-size:.75rem"><?= h($el['matricule'] ?? '—') ?></td>
+          <td style="font-size:.75rem"><?= h(ar_niu_ministere($el) ?: '—') ?></td>
           <td>
             <a href="<?= h($url_ap) ?>" class="text-decoration-none fw-semibold" style="color:#1a3c6b">
               <?= h(mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')) ?>

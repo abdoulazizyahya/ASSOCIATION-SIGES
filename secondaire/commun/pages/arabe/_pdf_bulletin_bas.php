@@ -19,7 +19,9 @@
 /** Données de la partie basse, communes aux 8 modèles. */
 function ar_donnees_bas(array $res, int $eid, array $seqs, array $trim, array $classe, string $val_annee, array $e): array {
     $moy = $res['moy'][$eid] ?? null;
-    $abs = eleve_absence_trimestre((string) $e['matricule'], (int) $trim['id'], (int) $classe['id'], $val_annee);
+    $annuel = !empty($res['annuel']);
+    $abs = $annuel ? eleve_absence_annuelle((string) $e['matricule'], (int) $classe['id'], (int) $trim['id_annee'])
+                   : eleve_absence_trimestre((string) $e['matricule'], (int) $trim['id'], (int) $classe['id'], $val_annee);
     $abs_nj = (int) round($abs['non_jus']);
     $fel = pv_felicitation($moy, $abs_nj) === 'Oui';
     $enc = !$fel && pv_encouragement($moy, $abs_nj) === 'Oui';          // distinctions exclusives : la plus haute
@@ -40,6 +42,14 @@ function ar_donnees_bas(array $res, int $eid, array $seqs, array $trim, array $c
         'abs_j' => (int) round($abs['jus']), 'abs_nj' => $abs_nj,
         'points' => $res['points'][$eid] ?? null, 'coef_tot' => $coef_tot, 'pts_max' => 20 * $coef_tot,
         'ev' => $ev, 'profil' => $res['profil'], 'groupes' => $grp,
+        // Bulletin annuel : lignes « Moy. trim. n » et décision automatique
+        // (pas de conseil de classe arabe : moyenne annuelle >= 10 -> admis).
+        'annuel' => $annuel,
+        'ev_lib' => $annuel ? ['Moy. trim. ', 'معدل الثلاثي '] : ['Moy. éval. ', 'معدل التقويم '],
+        'ev_court' => $annuel ? ['Trim. ', 'الثلاثي '] : ['Éval. ', 'التقويم '],
+        'decision' => !$annuel || $moy === null ? null
+            : (round($moy, 2) >= 10 ? [strtoupper((string) $e['sexe']) === 'F' ? 'Admise' : 'Admis', 'ناجح']
+                                    : ['Redouble', 'يعيد السنة']),
     ];
 }
 
@@ -58,7 +68,8 @@ function ar_bas_signatures(PDF_BULLETIN_AR $pdf, float $X0, float $W, float $y, 
     $pdf->SetFont('Arial', 'B', 8);
     $pdf->SetXY($X0 + ($n - 1) * $ws, $y + 7.8);
     $pdf->Cell($ws - 2, 4, u($lieu . ', le ' . date('d/m/Y')), 0, 0, 'R');
-    return [$X0 + ($n - 1) * $ws, $y + 7, $ws];
+    // [x, y, w] du cadre du chef, puis x, bas et hauteur du PREMIER cadre (QR de vérification).
+    return [$X0 + ($n - 1) * $ws, $y + 7, $ws, $X0, $y + 7 + $hs, $hs];
 }
 
 /** Tableau titre + lignes « libellé FR / AR | valeur », hauteur totale imposée. */
@@ -106,7 +117,7 @@ function ar_lignes_discipline(array $d): array {
 }
 function ar_lignes_travail(array $d): array {
     $l = [];
-    foreach ($d['ev'] as $v) $l[] = ['Moy. éval. ' . $v['num'], 'معدل التقويم ' . $v['num'], $v['moy'] === null ? '—' : nb($v['moy']) . ($v['rang'] ? ' (' . $v['rang'] . 'e)' : ''), ar_rouge($v['moy'])];
+    foreach ($d['ev'] as $v) $l[] = [$d['ev_lib'][0] . $v['num'], $d['ev_lib'][1] . $v['num'], $v['moy'] === null ? '—' : nb($v['moy']) . ($v['rang'] ? ' (' . $v['rang'] . 'e)' : ''), ar_rouge($v['moy'])];
     $l[] = ['Total points', 'مجموع النقاط', $d['points'] === null ? '—' : nb($d['points']) . ' / ' . $d['pts_max']];
     $l[] = ['Coefficients', 'المعاملات', (string) $d['coef_tot']];
     return $l;
@@ -121,7 +132,7 @@ function ar_lignes_profil(array $d): array {
 /** Carte « Résultat » (modèles 2 et 9) : moyenne en grand, rang, appréciation, distinction. */
 function ar_bas_carte(PDF_BULLETIN_AR $pdf, array $d, float $X0, float $y, float $wc, float $h): void {
     $pdf->SetFillColor(...AR_C_ENTETE);
-    $pdf->lib($X0, $y, $wc, 8, 'RÉSULTAT', 'نتيجة الثلاثي', true, 10.5, 14, 'C');
+    $pdf->lib($X0, $y, $wc, 8, !empty($d['annuel']) ? 'RÉSULTAT ANNUEL' : 'RÉSULTAT', !empty($d['annuel']) ? 'النتيجة السنوية' : 'نتيجة الثلاثي', true, 10.5, 14, 'C');
     $pdf->SetFillColor(...AR_C_TOTAL);
     $pdf->Rect($X0, $y + 8, $wc, $h - 8, 'DF');
     $pdf->val($X0, $y + 9, $wc, 15, $d['moy'] === null ? '—' : nb($d['moy']), 'B', 30, 'C', false, false, ar_rouge($d['moy']));
@@ -129,7 +140,12 @@ function ar_bas_carte(PDF_BULLETIN_AR $pdf, array $d, float $X0, float $y, float
     $pdf->Line($X0 + 4, $y + 28, $X0 + $wc - 4, $y + 28);
     $pdf->lib($X0 + 2, $y + 29, $wc - 4, 7, 'Rang : ' . ar_rang_txt($d['rang']) . ' / ' . $d['n'], 'الترتيب', false, 11, 13);
     $pdf->val($X0, $y + 37, $wc, 9, $d['appr_ar'], 'B', 20);
-    $pdf->val($X0, $y + 45.5, $wc, 5, $d['appr_fr'] . ($d['dist'][0] !== '—' ? '  ·  ' . $d['dist'][0] : ''), 'B', 9, 'C', false, false, [70, 70, 70]);
+    if (!empty($d['decision'])) {          // bulletin annuel : décision automatique
+        $pdf->SetFillColor(...($d['decision'][1] === 'ناجح' ? [220, 252, 231] : [254, 226, 226]));
+        $pdf->lib($X0 + 2, $y + 45.5, $wc - 4, 6, 'Décision : ' . $d['decision'][0], 'القرار : ' . $d['decision'][1], true, 9.5, 12.5);
+    } else {
+        $pdf->val($X0, $y + 45.5, $wc, 5, $d['appr_fr'] . ($d['dist'][0] !== '—' ? '  ·  ' . $d['dist'][0] : ''), 'B', 9, 'C', false, false, [70, 70, 70]);
+    }
     $pdf->SetLineWidth(0.6); $pdf->Rect($X0, $y, $wc, $h); $pdf->SetLineWidth(0.2);
 }
 
@@ -193,7 +209,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
               ['Total points', 'مجموع النقاط', $d['points'] === null ? '—' : nb($d['points']) . ' / ' . $d['pts_max']],
               ['Coefficients', 'المعاملات', (string) $d['coef_tot']]];
         $dr = [];
-        foreach ($d['ev'] as $v) $dr[] = ['Moy. éval. ' . $v['num'], 'معدل التقويم ' . $v['num'], $v['moy'] === null ? '—' : nb($v['moy']) . ($v['rang'] ? ' (' . $v['rang'] . 'e)' : '')];
+        foreach ($d['ev'] as $v) $dr[] = [$d['ev_lib'][0] . $v['num'], $d['ev_lib'][1] . $v['num'], $v['moy'] === null ? '—' : nb($v['moy']) . ($v['rang'] ? ' (' . $v['rang'] . 'e)' : '')];
         $dr[] = ['Abs. justifiées', 'غياب مبرر', $d['abs_j'] . ' h'];
         $dr[] = ['Abs. non justifiées', 'غياب غير مبرر', $d['abs_nj'] . ' h'];
         $dr[] = ['Moy. de la classe', 'معدل القسم', nb($p['moy_classe']) ?: '—'];
@@ -293,7 +309,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
         }
         $y3 = $y2 + $hs + 2;
         $cases = [['Abs. just.', 'مبرر', $d['abs_j'] . ' h'], ['Abs. non just.', 'غير مبرر', $d['abs_nj'] . ' h']];
-        foreach ($d['ev'] as $v) $cases[] = ['Éval. ' . $v['num'], 'التقويم ' . $v['num'], $v['moy'] === null ? '—' : nb($v['moy'])];
+        foreach ($d['ev'] as $v) $cases[] = [$d['ev_court'][0] . $v['num'], $d['ev_court'][1] . $v['num'], $v['moy'] === null ? '—' : nb($v['moy'])];
         $cases[] = ['Points', 'النقاط', $d['points'] === null ? '—' : nb($d['points'], 1)];
         $cases[] = ['Réussite', 'النجاح', $p['taux'] === null ? '—' : nb($p['taux'], 0) . ' %'];
         $wcase = $W / count($cases);

@@ -238,6 +238,42 @@ function table_cmap(array $map): string {   // format 4, plateforme 3/1
     $sub = pack('n3', 4, 6 + strlen($f), 0) . $f;
     return pack('n2', 0, 1) . pack('n2N', 3, 1, 12) . $sub;
 }
+/** Octet de l'encodage siges-arabe → point de code (ASCII, formes U+FE80–FEFC, ponctuation). */
+function code_vers(): array {
+    $cv = [];
+    for ($i = 32; $i < 128; $i++) $cv[$i] = $i;
+    for ($u = 0xFE80; $u <= 0xFEFC; $u++) $cv[128 + $u - 0xFE80] = $u;
+    foreach (AR_PONCTUATION as $u => $o) $cv[$o] = $u;
+    return $cv;
+}
+/** Table post v2 : noms des glyphes (premier point de code qui y mène). */
+function post_v2(string $post_src, array $carte, int $ng): string {
+    static $ascii = null;
+    $ascii ??= array_merge(explode(' ', 'space exclam quotedbl numbersign dollar percent ampersand quotesingle parenleft parenright asterisk plus comma hyphen period slash '
+        . 'zero one two three four five six seven eight nine colon semicolon less equal greater question at'), range('A', 'Z'),
+        explode(' ', 'bracketleft backslash bracketright asciicircum underscore grave'), range('a', 'z'), explode(' ', 'braceleft bar braceright asciitilde'));
+    ksort($carte);
+    $noms = [0 => '.notdef'];
+    foreach ($carte as $u => $g) if (!isset($noms[$g])) $noms[$g] = $u >= 32 && $u <= 126 ? $ascii[$u - 32] : sprintf('uni%04X', $u);
+    $idx = ''; $chaines = ''; $k = 258;
+    for ($g = 0; $g < $ng; $g++) {
+        $n = $noms[$g] ?? "glyph$g";
+        if ($n === '.notdef') { $idx .= pack('n', 0); continue; }
+        $idx .= pack('n', $k++); $chaines .= chr(strlen($n)) . $n;
+    }
+    return pack('N', 0x00020000) . substr($post_src, 4, 28) . pack('n', $ng) . $idx . $chaines;
+}
+/** cmap élargie : octets 128–255 lus en cp1252 ou en Latin-1 → même glyphe arabe que /Differences. */
+function cmap_compat(array $carte, array $base): array {
+    $plus = $carte;
+    foreach (code_vers() as $o => $u) {
+        if ($o < 128 || !isset($carte[$u])) continue;
+        $cp = mb_convert_encoding(chr($o), 'UTF-8', 'Windows-1252');
+        $alts = [$o, ($cp === '' || $cp === '?') ? $o : mb_ord($cp, 'UTF-8')];
+        foreach ($alts as $alt) if (!isset($carte[$alt])) $plus[$alt] = $carte[$u];
+    }
+    return $plus;
+}
 function somme(string $d): int {
     $d .= str_repeat("\0", (4 - strlen($d) % 4) % 4); $s = 0;
     foreach (unpack('N*', $d) as $v) $s = ($s + $v) & 0xFFFFFFFF;
@@ -304,8 +340,18 @@ function produire(string $code, bool $gras, string $ttf_bin, string $licence, st
     $head = $f->tab('head'); $head = substr_replace($head, pack('N', 0), 8, 4); $head = substr_replace($head, pack('n', 1), 50, 2);
     $hhea = substr_replace($f->tab('hhea'), pack('n', count($ordre)), 34, 2);
     $maxp = substr_replace($f->tab('maxp'), pack('n', count($ordre)), 4, 2);
-    $post = substr_replace(substr($f->tab('post'), 0, 32), pack('N', 0x00030000), 0, 4);
     $carte = []; foreach ($base as $c => $g) $carte[$c] = $nv[$g];
+    // Compatibilité Nitro / Foxit (13/12/2026, correctif d'abord appliqué à
+    // la main aux .z existants) :
+    // 1. table « post » VERSION 2 avec le nom de chaque glyphe (uniFE8D, A,
+    //    zero…) : ces visionneuses cherchent les glyphes de /Differences par
+    //    leur NOM dans la police ; une post v3 (sans noms) donnait des carrés ;
+    // 2. cmap (3,1) : les points de code qu'elles déduisent de l'octet sans
+    //    lire /Differences (cp1252 et Latin-1, 128–255) mènent aussi au glyphe
+    //    arabe. NE PAS passer la police en « symbolique » (Flags 4, cmap 3,0) :
+    //    cela casse le moteur PDF de Windows.
+    $post = post_v2($f->tab('post'), $carte, count($ordre));
+    $carte = cmap_compat($carte, $base);
     $nom_police = AR_POLICES[$code][0];
     $ps = 'SIGESArabe-' . ucfirst($code) . ($gras ? '-Bold' : '');
     // Copyright d'origine (name ID 0) conservé
@@ -332,10 +378,7 @@ function produire(string $code, bool $gras, string $ttf_bin, string $licence, st
     $asc = $os2 ? $f->s16($os2 + 68) : $f->s16($f->o('hhea') + 4);
     $desc = $os2 ? $f->s16($os2 + 70) : $f->s16($f->o('hhea') + 6);
     $cap = ($os2 && $f->u16($os2) >= 2) ? $f->s16($os2 + 88) : $asc;
-    $code_vers = [];   // octet → point de code
-    for ($i = 32; $i < 128; $i++) $code_vers[$i] = $i;
-    for ($u = 0xFE80; $u <= 0xFEFC; $u++) $code_vers[128 + $u - 0xFE80] = $u;
-    foreach (AR_PONCTUATION as $u => $o) $code_vers[$o] = $u;
+    $code_vers = code_vers();   // octet → point de code
     $cw = []; $absents = '';
     for ($i = 0; $i < 256; $i++) {
         $u = $code_vers[$i] ?? null;
