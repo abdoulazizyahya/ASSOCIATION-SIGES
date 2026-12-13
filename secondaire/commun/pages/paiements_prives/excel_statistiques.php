@@ -67,6 +67,16 @@ foreach ($obligations_toutes as $o) {
     $par_type[$o['nom_obligation']]['du'] = ($par_type[$o['nom_obligation']]['du'] ?? 0.0) + (float) $o['montant_obligation'] * $nb;
     $par_type[$o['nom_obligation']]['paye'] = $par_type[$o['nom_obligation']]['paye'] ?? 0.0;
 }
+// Cas sociaux (v50) : retrait de la réduction de chaque élève concerné, au
+// même pourcentage sur chaque frais de son niveau (comme au primaire).
+$obligations_par_niveau_liste = [];
+foreach ($obligations_toutes as $o) $obligations_par_niveau_liste[$o['code_niveau']][] = $o;
+foreach ($tous_eleves_du as $e) {
+    if (empty($e['cas_social'])) continue;
+    foreach ($obligations_par_niveau_liste[$e['code_niveau']] ?? [] as $o) {
+        $par_type[$o['nom_obligation']]['du'] -= round((float) $o['montant_obligation'] * $e['pourcentage'] / 100, 2);
+    }
+}
 foreach (db_all(
     "SELECT o.nom_obligation, SUM(p.montant_paiement) AS paye FROM paiement_prive p
      JOIN obligation_privee o ON o.id=p.id_obligation WHERE p.id_annee=? GROUP BY o.nom_obligation",

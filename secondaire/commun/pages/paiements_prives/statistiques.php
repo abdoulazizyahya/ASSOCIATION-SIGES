@@ -58,6 +58,16 @@ foreach ($obligations_toutes as $o) {
     $par_type[$o['nom_obligation']]['du'] = ($par_type[$o['nom_obligation']]['du'] ?? 0.0) + (float) $o['montant_obligation'] * $nb;
     $par_type[$o['nom_obligation']]['paye'] = $par_type[$o['nom_obligation']]['paye'] ?? 0.0;
 }
+// Cas sociaux (v50) : retrait de la réduction de chaque élève concerné, au
+// même pourcentage sur chaque frais de son niveau (comme au primaire).
+$obligations_par_niveau_liste = [];
+foreach ($obligations_toutes as $o) $obligations_par_niveau_liste[$o['code_niveau']][] = $o;
+foreach ($tous_eleves_du as $e) {
+    if (empty($e['cas_social'])) continue;
+    foreach ($obligations_par_niveau_liste[$e['code_niveau']] ?? [] as $o) {
+        $par_type[$o['nom_obligation']]['du'] -= round((float) $o['montant_obligation'] * $e['pourcentage'] / 100, 2);
+    }
+}
 foreach (db_all(
     "SELECT o.nom_obligation, SUM(p.montant_paiement) AS paye FROM paiement_prive p
      JOIN obligation_privee o ON o.id=p.id_obligation
@@ -269,7 +279,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <?php foreach ($insolvables as $i): ?>
           <tr>
             <td><?= h($i['matricule']) ?></td>
-            <td><?= h($i['nom'] . ' ' . ($i['prenom'] ?? '')) ?></td>
+            <td><?= h($i['nom'] . ' ' . ($i['prenom'] ?? '')) ?><?php if (!empty($i['cas_social'])): ?><span class="badge bg-info text-dark ms-1" style="font-size:.6rem">Cas social -<?= h(rtrim(rtrim(number_format($i['pourcentage'], 2, '.', ''), '0'), '.')) ?>%</span><?php endif; ?></td>
             <td><?= h($i['designation']) ?></td>
             <td class="text-end"><?= number_format($i['paye'], 0, ',', ' ') ?> F</td>
             <td class="text-end fw-bold text-danger"><?= number_format($i['solde'], 0, ',', ' ') ?> F</td>

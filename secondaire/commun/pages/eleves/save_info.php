@@ -2,7 +2,8 @@
 // secondaire/commun/pages/eleves/save_info.php — informations complémentaires
 // d'un élève (scolarité antérieure, santé, handicap, réfugié), table
 // info_supplementaires (migration secondaire v26). Pendant de
-// primaire/pages/eleves/save_info.php, sans le « cas social » (finances primaire).
+// primaire/pages/eleves/save_info.php ; « cas social » + pourcentage de
+// réduction du paiement privé depuis la migration secondaire v50.
 require_once __DIR__ . '/../../../../config/config.php';
 require_once __DIR__ . '/../../../../noyau/connexion.php';
 require_once __DIR__ . '/../../../../noyau/fonctions.php';
@@ -37,6 +38,10 @@ $v = [
     'refugie'         => $refugie,
     'type_refugie'    => $refugie === 'OUI' && in_array(post('type_refugie'), ['Interne', 'Externe'], true) ? post('type_refugie') : '',
 ];
+if (cas_social_dispo()) {
+    $v['cas_social']            = isset($_POST['cas_social']) ? 1 : 0;
+    $v['pourcentage_reduction'] = $v['cas_social'] ? max(0.0, min(100.0, (float) str_replace(',', '.', (string) post('pourcentage_reduction')))) : 0.0;
+}
 $cols = array_keys($v);
 db_exec(
     "INSERT INTO info_supplementaires (id_eleve, " . implode(', ', $cols) . ") VALUES (?" . str_repeat(', ?', count($cols)) . ")

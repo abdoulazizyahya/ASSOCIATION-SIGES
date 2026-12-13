@@ -142,6 +142,7 @@ CREATE TABLE `competence` (
   `id_trim` int unsigned NOT NULL,
   `libelle` varchar(600) NOT NULL,
   `libelle_en` varchar(600) DEFAULT NULL,
+  `libelle_fr` varchar(600) DEFAULT NULL,
   `ordre` int unsigned NOT NULL DEFAULT '1',
   `actif` tinyint(1) NOT NULL DEFAULT '1',
   PRIMARY KEY (`id`),
@@ -403,7 +404,7 @@ CREATE TABLE `etablissement` (
   `chef_etablissement_en` varchar(150) DEFAULT 'The Principal',
   `statut` enum('public','prive') NOT NULL DEFAULT 'public',
   `ordre_enseignement` enum('general','technique','islamique') NOT NULL DEFAULT 'general',
-  `langue_enseignement` enum('francophone','anglophone','bilingue') NOT NULL DEFAULT 'francophone',
+  `langue_enseignement` enum('francophone','anglophone','bilingue','arabe_francais') NOT NULL DEFAULT 'francophone',
   `mode_documents_enseignant` enum('validation','autonome') NOT NULL DEFAULT 'validation',
   `saisie_seq_enseignant` enum('active','trimestre','toutes') NOT NULL DEFAULT 'active',
   PRIMARY KEY (`id`)
@@ -452,6 +453,7 @@ CREATE TABLE `groupe` (
   `id_groupe_comp` int NOT NULL AUTO_INCREMENT,
   `libelle_groupe_comp` varchar(250) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `libelle_en` varchar(250) DEFAULT NULL,
+  `libelle_ar` varchar(250) DEFAULT NULL,
   `id_section` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci NOT NULL,
   `ordre` int NOT NULL DEFAULT '1',
   PRIMARY KEY (`id_groupe_comp`)
@@ -487,6 +489,7 @@ CREATE TABLE `matiere` (
   `code` varchar(20) DEFAULT NULL,
   `libelle` varchar(120) NOT NULL,
   `libelle_en` varchar(120) DEFAULT NULL,
+  `libelle_ar` varchar(120) DEFAULT NULL,
   `libelle_section` varchar(50) DEFAULT NULL,
   `ordre` tinyint DEFAULT '1',
   `actif` tinyint(1) NOT NULL DEFAULT '1',
@@ -1334,6 +1337,8 @@ CREATE TABLE IF NOT EXISTS `info_supplementaires` (
   `nature_handicap` varchar(200) NOT NULL DEFAULT '',
   `refugie` varchar(5) NOT NULL DEFAULT '',
   `type_refugie` varchar(200) NOT NULL DEFAULT '',
+  `cas_social` tinyint(1) NOT NULL DEFAULT '0',
+  `pourcentage_reduction` decimal(5,2) NOT NULL DEFAULT '0.00',
   `maj_le` timestamp NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`id_eleve`),
   CONSTRAINT `fk_info_suppl_eleve` FOREIGN KEY (`id_eleve`) REFERENCES `eleve` (`id`) ON DELETE CASCADE

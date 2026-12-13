@@ -335,6 +335,9 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
             <div style="font-size:.72rem;color:#6b7280;font-weight:600">SITUATION PARTICULIÈRE</div>
             <?= $ligne('Handicap', ($info['handicap'] ?? '') === 'OUI' ? 'Oui — ' . (($info['nature_handicap'] ?? '') ?: '—') : (($info['handicap'] ?? '') === 'NON' ? 'Non' : ''), 150) ?>
             <?= $ligne('Réfugié(e)', ($info['refugie'] ?? '') === 'OUI' ? 'Oui — ' . (($info['type_refugie'] ?? '') ?: '—') : (($info['refugie'] ?? '') === 'NON' ? 'Non' : ''), 150) ?>
+            <?php if (cas_social_dispo()): // migration secondaire v50 ?>
+            <?= $ligne('Cas social', !empty($info['cas_social']) ? 'Oui — réduction ' . (float) ($info['pourcentage_reduction'] ?? 0) . ' %' : 'Non', 150) ?>
+            <?php endif; ?>
           </div>
         </div>
       </div>
@@ -582,6 +585,23 @@ function genererCarteUnique() {
                   <option value="Externe" <?= ($info['type_refugie'] ?? '') === 'Externe' ? 'selected' : '' ?>>Externe</option>
                 </select>
               </div>
+              <?php if (cas_social_dispo()): // Cas social (migration secondaire v50) ?>
+              <div class="form-check mb-1 mt-2">
+                <input type="checkbox" class="form-check-input" name="cas_social" id="chkCasSocial" value="1"
+                       <?= !empty($info['cas_social']) ? 'checked' : '' ?>
+                       onchange="document.getElementById('zonePourcentage').style.display=this.checked?'':'none'">
+                <label class="form-check-label" for="chkCasSocial" style="font-size:.8rem">Cas social</label>
+              </div>
+              <div id="zonePourcentage" style="display:<?= !empty($info['cas_social']) ? '' : 'none' ?>">
+                <label class="form-label" style="font-size:.72rem">Pourcentage de réduction sur les frais dus</label>
+                <div class="input-group input-group-sm">
+                  <input type="number" name="pourcentage_reduction" class="form-control form-control-sm" min="0" max="100" step="0.01"
+                         value="<?= h((string) (float) ($info['pourcentage_reduction'] ?? 0)) ?>">
+                  <span class="input-group-text">%</span>
+                </div>
+                <div class="form-text">Réduction appliquée au montant dû du paiement privé (frais de l'école).</div>
+              </div>
+              <?php endif; ?>
             </div>
           </div>
         </div>

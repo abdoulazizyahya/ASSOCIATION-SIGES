@@ -116,7 +116,7 @@ if (!$es_partiel) {
         <?php foreach ($impayes as $i): ?>
           <tr>
             <td><?= h($i['matricule']) ?></td>
-            <td><?= h($i['nom'] . ' ' . ($i['prenom'] ?? '')) ?></td>
+            <td><?= h($i['nom'] . ' ' . ($i['prenom'] ?? '')) ?><?php if (!empty($i['cas_social'])): ?><span class="badge bg-info text-dark ms-1" style="font-size:.6rem">Cas social -<?= h(rtrim(rtrim(number_format($i['pourcentage'], 2, '.', ''), '0'), '.')) ?>%</span><?php endif; ?></td>
             <td><?= h($i['designation']) ?></td>
             <td class="text-end"><?= number_format($i['du'], 0, ',', ' ') ?> F</td>
             <td class="text-end"><?= number_format($i['paye'], 0, ',', ' ') ?> F</td>
