@@ -18,7 +18,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!in_array($val['type_enseignement'], ['primaire', 'secondaire'], true)) $val['type_enseignement'] = 'primaire';
     if (!in_array($val['statut'], ['public', 'prive'], true)) $val['statut'] = 'public';
     $val['ordre_enseignement'] = ordre_enseignement_valide($val['ordre_enseignement']);
-    if (!in_array($val['langue_enseignement'], ['anglophone', 'bilingue'], true)) $val['langue_enseignement'] = 'francophone';
+    $val['langue_enseignement'] = $val['type_enseignement'] === 'secondaire'
+        ? langue_enseignement_valide($val['langue_enseignement'], $val['ordre_enseignement'])
+        : langue_enseignement_valide($val['langue_enseignement'], 'general');
 
     // Mot de passe MySQL : jamais réaffiché dans le formulaire.
     $r = creer_etablissement($val + ['db_pass' => (string) ($_POST['db_pass'] ?? ''), 'par' => membre_connecte()['login'] ?? '?']);
@@ -120,7 +122,7 @@ asso_haut('Nouvel établissement');
     <div class="col-12" id="bloc_langue">
       <label class="form-label small d-block">Langue d'enseignement *</label>
       <div class="btn-group w-100" role="group">
-        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue'] as $lv => $ll): ?>
+        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue', 'arabe_francais' => 'Arabe / français'] as $lv => $ll): ?>
         <input type="radio" class="btn-check" name="langue_enseignement" id="langue_<?= $lv ?>" value="<?= $lv ?>"
                <?= $val['langue_enseignement'] === $lv ? 'checked' : '' ?>>
         <label class="btn btn-outline-primary btn-sm" for="langue_<?= $lv ?>"><?= $ll ?></label>
@@ -128,7 +130,9 @@ asso_haut('Nouvel établissement');
       </div>
       <div class="form-text small text-muted2">
         Primaire comme secondaire. Bilingue : sections francophone et anglophone ; le bulletin d'une
-        classe de la section anglophone est en anglais avec la traduction en français. Modifiable ensuite dans Paramètres.
+        classe de la section anglophone est en anglais avec la traduction en français. Arabe / français :
+        enseignement islamique seulement (bulletins en français, matières aux intitulés arabe / français) ;
+        une école islamique est en arabe / français sauf si « Francophone » est choisi. Modifiable ensuite dans Paramètres.
       </div>
     </div>
 

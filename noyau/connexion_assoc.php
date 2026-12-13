@@ -457,8 +457,7 @@ function charger_schema_ecole(mysqli &$l, array $seed, string $type = 'primaire'
         $statut = in_array($seed['statut'] ?? '', ['public', 'prive'], true) ? $seed['statut'] : 'public';
         $chef_fr = $statut === 'prive' ? 'Le Principal' : 'Le Proviseur';
         $ordre   = ordre_enseignement_valide($seed['ordre_enseignement'] ?? '');
-        $langue  = in_array($seed['langue_enseignement'] ?? '', ['anglophone', 'bilingue'], true) ? $seed['langue_enseignement'] : 'francophone';
-        if ($ordre === 'islamique') $langue = 'francophone';
+        $langue  = langue_enseignement_valide($seed['langue_enseignement'] ?? '', $ordre);
         $st = mysqli_prepare($l,
             "INSERT INTO etablissement (id, nom_fr, nom_en, sigle, ville, chef_etablissement, statut, ordre_enseignement, langue_enseignement)
              VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -658,6 +657,23 @@ function ordre_enseignement_valide($ordre): string {
     return in_array($ordre, ['technique', 'islamique'], true) ? $ordre : 'general';
 }
 
+// Langue d'enseignement d'une école secondaire. « arabe_francais » (bilingue
+// arabe / français, 12/12/2026, migration v47) : école islamique seulement ;
+// les bulletins restent en français (matières aux intitulés arabe / français).
+const LANGUES_ENSEIGNEMENT = ['francophone' => 'Francophone', 'anglophone' => 'Anglophone',
+                              'bilingue' => 'Bilingue (français / anglais)', 'arabe_francais' => 'Bilingue arabe / français'];
+/** Langues proposées pour un ordre d'enseignement donné. */
+function langues_enseignement_ordre(string $ordre): array {
+    return $ordre === 'islamique'
+        ? ['arabe_francais' => LANGUES_ENSEIGNEMENT['arabe_francais'], 'francophone' => LANGUES_ENSEIGNEMENT['francophone']]
+        : array_diff_key(LANGUES_ENSEIGNEMENT, ['arabe_francais' => 1]);
+}
+/** Langue valide pour l'ordre : islamique → arabe / français ou francophone ; sinon francophone, anglophone ou bilingue. */
+function langue_enseignement_valide($langue, string $ordre): string {
+    if ($ordre === 'islamique') return $langue === 'francophone' ? 'francophone' : 'arabe_francais';
+    return in_array($langue, ['anglophone', 'bilingue'], true) ? $langue : 'francophone';
+}
+
 // École secondaire (schema_ref_ecole_secondaire.sql) : équivalent de
 // charger_seed_ref_ecole() ci-dessus pour les tables niveau/section_classe/
 // groupe/serie — voir bd/assoc/seed_ref_ecole_secondaire.sql.
@@ -724,7 +740,7 @@ function charger_seed_ref_ecole_secondaire(mysqli $l, string $ordre = 'general',
  */
 function ecole_changer_ordre_langue(mysqli $l, string $ordre, string $langue): string {
     $ordre  = ordre_enseignement_valide($ordre);
-    $langue = in_array($langue, ['anglophone', 'bilingue'], true) && $ordre !== 'islamique' ? $langue : 'francophone';
+    $langue = langue_enseignement_valide($langue, $ordre);
     $st = mysqli_prepare($l, "UPDATE etablissement SET ordre_enseignement = ?, langue_enseignement = ?");
     mysqli_stmt_bind_param($st, 'ss', $ordre, $langue);
     mysqli_stmt_execute($st);

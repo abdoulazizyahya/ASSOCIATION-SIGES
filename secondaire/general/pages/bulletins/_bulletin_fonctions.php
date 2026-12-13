@@ -169,9 +169,9 @@ function cell2l(FPDF $pdf, float $w, float $h, string $fr, string $en, string $a
     $pdf->SetXY($x + $w, $y);
 }
 
-function comp_wrap_lignes(FPDF $pdf, string $texte, float $largeur, float $taille): int {
-    $pdf->SetFont('Arial', '', $taille);
-    $mots = preg_split('/\s+/', trim($texte));
+function comp_wrap_lignes(FPDF $pdf, string $texte, float $largeur, float $taille, string $style = ''): int {
+    $pdf->SetFont('Arial', $style, $taille);
+    $mots = preg_split('/\s+/u', trim($texte));
     $lignes = 1; $cur = '';
     foreach ($mots as $mot) {
         $essai = $cur === '' ? $mot : $cur . ' ' . $mot;
@@ -182,5 +182,52 @@ function comp_wrap_lignes(FPDF $pdf, string $texte, float $largeur, float $taill
         }
     }
     return max(1, $lignes);
+}
+
+// Compétence rédigée en arabe avec son intitulé français (migration v49,
+// 13/12/2026) : le bulletin l'affiche en deux parties, le français puis
+// l'arabe, en gras et agrandi de COMP_AR_ECHELLE (police arabe de l'école).
+const COMP_AR_ECHELLE = 1.4;
+const COMP_AR_ECART   = 0.2;   // espace entre le français et l'arabe (en lignes)
+
+/** [français, arabe] si la compétence est en arabe et traduite, sinon null. */
+function comp_fr_ar(?array $c): ?array {
+    $ar = trim((string) ($c['libelle'] ?? ''));
+    $fr = trim((string) ($c['libelle_fr'] ?? ''));
+    if ($fr === '' || !ar_contient($ar)) return null;
+    return [comp_court($fr), $ar];
+}
+
+/**
+ * Nombre de lignes (de hauteur ordinaire) occupées par une compétence :
+ * une ligne arabe agrandie compte pour COMP_AR_ECHELLE ligne (non arrondi).
+ */
+function comp_nb_lignes(FPDF $pdf, array $c, float $largeur, float $taille): float {
+    $bi = comp_fr_ar($c);
+    if (!$bi) return comp_wrap_lignes($pdf, (string) ($c['libelle'] ?? ''), $largeur, $taille);
+    $n_fr = comp_wrap_lignes($pdf, $bi[0], $largeur, $taille);
+    $n_ar = comp_wrap_lignes($pdf, $bi[1], $largeur, $taille * COMP_AR_ECHELLE, 'B');
+    $pdf->SetFont('Arial', '', $taille);
+    return $n_fr + COMP_AR_ECART + $n_ar * COMP_AR_ECHELLE;
+}
+
+/**
+ * Dessine l'intitulé d'une compétence à la position courante, sur la
+ * largeur $w, avec une hauteur de ligne $h (police courante = $taille).
+ * Arabe traduit : français à gauche, puis arabe gras agrandi à droite.
+ */
+function comp_dessiner(FPDF $pdf, ?array $c, float $w, float $h, float $taille, string $defaut = ''): void {
+    $bi = comp_fr_ar($c);
+    if (!$bi) {
+        $txt = $c ? (string) ($c['libelle'] ?? '') : $defaut;
+        $pdf->MultiCell($w, $h, u($txt), 0, ar_contient($txt) ? 'R' : 'L', false);   // arabe seul : à droite
+        return;
+    }
+    $x = $pdf->GetX();
+    $pdf->MultiCell($w, $h, u($bi[0]), 0, 'L', false);
+    $pdf->SetXY($x, $pdf->GetY() + $h * COMP_AR_ECART);
+    $pdf->SetFont('Arial', 'B', $taille * COMP_AR_ECHELLE);
+    $pdf->MultiCell($w, $h * COMP_AR_ECHELLE, $bi[1], 0, 'R', false);
+    $pdf->SetFont('Arial', '', $taille);
 }
 

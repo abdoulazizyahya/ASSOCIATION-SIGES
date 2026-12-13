@@ -92,10 +92,71 @@ function niveau_cedev(string $intitule): array {
     }
     return ['code' => 'MISE A NIVEAU', 'lib' => 'Mise à niveau', 'ordre' => '0'];
 }
-const GROUPES = [   // id CEDEV → [libellé, libellé anglais, ordre]
-    1 => ['Matières de base', 'Core subjects', 1],
-    2 => ['Matières du second groupe', 'Second group subjects', 2],
-    3 => ["Matières d'ordre général", 'General subjects', 3],
+const GROUPES = [   // id CEDEV → [libellé, libellé anglais, ordre, libellé arabe]
+    1 => ['Matières de base', 'Core subjects', 1, 'المواد الأساسية'],
+    2 => ['Matières du second groupe', 'Second group subjects', 2, 'مواد المجموعة الثانية'],
+    3 => ["Matières d'ordre général", 'General subjects', 3, 'المواد العامة'],
+];
+// Intitulés ARABES des matières (bulletin en arabe, 12/12/2026), d'après
+// leur translittération (« Hifzou » → الحفظ) ou leur nom français.
+const MATIERES_AR = [
+    'Hifzou / Mémorisation' => 'الحفظ',
+    'Tadjwid / Modulation' => 'التجويد',
+    'Hadith / Tradition prophétique' => 'الحديث',
+    'Tawhid / Théologie' => 'التوحيد',
+    'Fiqhou / Jurisprudence' => 'الفقه',
+    'Siira / Histoire' => 'السيرة',
+    'Aadab / Adab Noussous(E.M et L.P)' => 'الأدب والنصوص',
+    'Louga / Sarf (Langue et Conjugaison)' => 'اللغة والصرف',
+    'Mouhâdassa / Langage' => 'المحادثة',
+    'Nah wou (A & F) / Grammaire (A & F)' => 'النحو (A & F)',
+    'Français' => 'اللغة الفرنسية',
+    'Anglais' => 'اللغة الإنجليزية',
+    'Informatique' => 'الإعلام الآلي',
+    'E.C.M.' => 'التربية المدنية',
+    'Nachâtat / Activités Sociales' => 'النشاطات',
+    'T.M / E.M' => 'الأشغال اليدوية',
+    'Imlâ / Dictée' => 'الإملاء',
+    'Khattou / Ecriture' => 'الخط',
+    'Quirâa (a) / Lecture (a)' => 'القراءة (أ)',
+    'Quirâa (b) / Lecture (b)' => 'القراءة (ب)',
+    'Nah wou / Grammaire' => 'النحو',
+    'Sarf / Conjugaison' => 'الصرف',
+    'Incha / Rédaction' => 'الإنشاء',
+    'Géographie' => 'الجغرافيا',
+    'Mathématiques' => 'الرياضيات',
+    'Traduction' => 'الترجمة',
+    'Tafsir / Interprétation du Coran' => 'التفسير',
+    'Quirâa / Lecture' => 'القراءة',
+    'Louga / Langue' => 'اللغة',
+    'Aadâb / Education' => 'الآداب',
+    'Nahwou(A) et (B) / Grammaire' => 'النحو (أ) و(ب)',
+    'Taarih / Histoire' => 'التاريخ',
+    'Hissab / Calcul' => 'الحساب',
+    'Moutâlâa / Lecture expliquée' => 'المطالعة',
+    'Taabir / Vocabulaire' => 'التعبير',
+    'Tilawa / Coran' => 'التلاوة',
+    'Balagua / Rhetorique' => 'البلاغة',
+    'Tarbiyatoul Awlaad / Edu.de base' => 'تربية الأولاد',
+    'Hitaba / Sermon' => 'الخطابة',
+    "Touroukoul Tadriss / Méthodes d'Enseignement" => 'طرق التدريس',
+    'Moustalahoul Hadith / Termes prophétiques' => 'مصطلح الحديث',
+    'Ousouloul Fiqhou / Sources de jurisprud.' => 'أصول الفقه',
+    'Histoire' => 'التاريخ',
+    "Ousouloul Tafsir / Sources d'interpr. coran" => 'أصول التفسير',
+    'Hadaara / Civilisation' => 'الحضارة',
+    'Daawa / Prêche' => 'الدعوة',
+    'Imama' => 'الإمامة',
+    'Ousouloul Hadith / Source de la prophetie' => 'أصول الحديث',
+    'Khataba / Sermon & Tarbia / Education de B' => 'الخطابة والتربية',
+    'Manahidj bahas / Curricula de recherche' => 'مناهج البحث',
+    'Taarih Adab / Histoire de la littérature' => 'تاريخ الأدب',
+    'Imama & Tarbia / Education de B' => 'الإمامة والتربية',
+    "Faraaib / L'héritage" => 'الفرائض',
+    'Tr Adab / Histoire Lit' => 'تاريخ الأدب',
+    'Khataba / sermon' => 'الخطابة',
+    'Hadaara (Civ) / Tarbiya (Edu)' => 'الحضارة والتربية',
+    'Firaques' => 'الفرق',
 ];
 const CYCLE = '1er Cycle';
 
@@ -135,14 +196,14 @@ if (($argv[2] ?? '') === '--seed') {
        . "INSERT IGNORE INTO `section_classe` (`libelle_section`) VALUES ('Fr');\n\n"
        . "INSERT IGNORE INTO `niveau` (`code_niveau`, `libelle_niv`, `id_cycle`, `ordre_niveau`) VALUES\n"
        . implode(",\n", array_map(fn($n) => "({$q($n['code'])}, {$q($n['lib'])}, {$q(CYCLE)}, {$q($n['ordre'])})", array_values($niveaux))) . ";\n\n";
-    foreach (GROUPES as [$lib, $en, $ordre]) {
-        $s .= "INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `id_section`, `ordre`) SELECT {$q($lib)}, {$q($en)}, 'Fr', $ordre FROM DUAL\n"
+    foreach (GROUPES as [$lib, $en, $ordre, $ar]) {
+        $s .= "INSERT INTO `groupe` (`libelle_groupe_comp`, `libelle_en`, `libelle_ar`, `id_section`, `ordre`) SELECT {$q($lib)}, {$q($en)}, {$q($ar)}, 'Fr', $ordre FROM DUAL\n"
             . "  WHERE NOT EXISTS (SELECT 1 FROM `groupe` WHERE `libelle_groupe_comp` = {$q($lib)} AND `id_section` = 'Fr');\n";
     }
     $s .= "\n";
     $rang = 0;
     foreach ($matieres as $lib) {
-        $s .= "INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_section`, `ordre`, `actif`) SELECT NULL, {$q($lib)}, NULL, 'Fr', " . min(127, ++$rang) . ", 1 FROM DUAL\n"
+        $s .= "INSERT INTO `matiere` (`code`, `libelle`, `libelle_en`, `libelle_ar`, `libelle_section`, `ordre`, `actif`) SELECT NULL, {$q($lib)}, NULL, {$q(MATIERES_AR[$lib] ?? null)}, 'Fr', " . min(127, ++$rang) . ", 1 FROM DUAL\n"
             . "  WHERE NOT EXISTS (SELECT 1 FROM `matiere` WHERE `libelle` = {$q($lib)} AND `libelle_section` = 'Fr');\n";
     }
     // Modèle par niveau : la classe la plus complète de chaque niveau.

@@ -38,10 +38,12 @@ if (!$acces_public) {
 }
 require_once __DIR__ . '/../../../commun/pdf/fpdf.php';
 require_once __DIR__ . '/../../../commun/pdf/header_pdf.php';
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';   // bulletin en arabe (école islamique, 12/12/2026)
 
 //function u(string $s): string { return utf8_decode($s); }
 function u(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
@@ -109,6 +111,8 @@ function fpdf_texte_ajuste(FPDF $pdf, string $texte, float $largeur_max, float $
 // à coins arrondis utilisés pour le cadre de page et le bandeau du titre.
 class PDF_LTM extends FPDF
 {
+    use PdfTexteArabe;   // texte arabe (bulletin arabe des écoles islamiques)
+
     function RoundedRect($x, $y, $w, $h, $r, $style = '')
     {
         $k = $this->k;
@@ -215,6 +219,7 @@ $contacts_parents = $tuteur
 $disciplines = db_all(
     "SELECT d.id_mat, d.coef, d.ordre, m.libelle AS matiere, m.libelle_en AS matiere_en,
             g.libelle_groupe_comp AS groupe_lib, d.id_groupe,
+            " . (db_colonne_existe('matiere', 'libelle_ar') ? "m.libelle_ar AS matiere_ar, g.libelle_ar AS groupe_ar," : '') . "
             TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
      FROM discipline d
      JOIN matiere m ON m.id=d.id_mat AND m.actif=1
@@ -307,6 +312,7 @@ function fmt_note_b(?float $v): string {
 }
 function mention_mat_b(float $a): string {
     if (bulletin_en()) return mention_mat_en($a);
+    if (bulletin_ar()) return mention_mat_ar($a);
     if ($a >= 14) return "Compétences TB\nacquises";
     if ($a >= 12) return "Compétences\nbien acquises";
     if ($a >= 10) return "Compétences\nacquises";
@@ -561,6 +567,7 @@ function cell2l(FPDF $pdf, float $w, float $h, string $fr, string $en, string $a
 function libelle_seq_court(?array $s): string {
     if (!$s) return '';
     $mot = (stripos($s['libelle'] ?? '', 'valuation') !== false) ? 'EVAL' : 'SEQ';
+    if (bulletin_ar()) return ($mot === 'EVAL' ? 'التقويم ' : 'المرحلة ') . (int)$s['ordre'];
     return bulletin_en() ? $mot . ' ' . (int)$s['ordre'] : (int)$s['ordre'] . 'e ' . $mot;   // 1e SEQ / SEQ 1
 }
 
@@ -616,8 +623,13 @@ if ($logo_path && is_file($logo_path)) {
 $xr = $ml + $col3 * 2;
 $pdf->SetXY(bulletin_en() ? $ml : $xr, $y0);
 $pdf->SetFont('Arial', '', 6.5);
-$pdf->MultiCell($col3, 3.5, u(
-    "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
+$pdf->MultiCell($col3, 3.5, u(bulletin_ar()
+    ? "الجمهورية الكاميرونية\nسلام - عمل - وطن\n***************\n" .
+      ($etab['region_fr'] ?? '') . "\n" . ($etab['departement_fr'] ?? '') . "\n" . ($etab['arrondissement_fr'] ?? '') . "\n" .
+      mb_strtoupper($etab['nom_fr'] ?? '') . "\n" .
+      "ص.ب. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  الهاتف: " . ($etab['telephone'] ?? '') . "\n" .
+      ($etab['email'] ?? '')
+    : "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
     ($etab['region_en'] ?? '') . "\n" .
     ($etab['division_en'] ?? '') . "\n" .
     ($etab['subdivision_en'] ?? '') . "\n" .
@@ -644,10 +656,15 @@ $pdf->SetFont('Arial', 'BI', 16);
 $pdf->SetTextColor(26, 60, 107);
 // Section anglophone : titre anglais en grand, français en dessous.
 [$titre_l1, $titre_l2] = bl('BULLETIN SCOLAIRE DU ' . $titre_bull, (([1 => 'First ', 2 => 'Second ', 3 => 'Third '][(int) ($trim_info['ordre'] ?? 0)] ?? '') . 'Term Report'));
+if (bulletin_ar()) {   // bulletin arabe : titre arabe, français en dessous
+    $titre_l1 = $is_seq ? 'كشف نقاط ' . libelle_seq_court($seq_ref)
+        : 'كشف نقاط الفصل ' . ([1 => 'الأول', 2 => 'الثاني', 3 => 'الثالث'][(int) ($trim_info['ordre'] ?? 0)] ?? '');
+    $titre_l2 = 'Bulletin scolaire du ' . mb_strtolower($titre_bull);
+}
 $pdf->Cell($uw, $h_titre, u($titre_l1), 0, 1, 'C');
 $pdf->SetFont('Arial', 'I', 11);
 $pdf->ln(-1.7);
-$pdf->Cell($uw, $h_titre * 0.35, u(bulletin_en() ? $titre_l2 : 'Term Report '), 2, 1, 'C');
+$pdf->Cell($uw, $h_titre * 0.35, u(bulletin_en() || bulletin_ar() ? $titre_l2 : 'Term Report '), 2, 1, 'C');
 $pdf->SetTextColor(0, 0, 0);
 $pdf->SetLineWidth(0.2);
 $pdf->SetFont('Arial', 'B', 9);
@@ -894,7 +911,7 @@ if ($is_seq) {
     }
     $pdf->Cell($cTR, $hdr_h, bt('TRIM', 'TERM'), 1, 0, 'C', true);
 }
-$pdf->Cell($cCF,  $hdr_h, 'COEF',    1, 0, 'C', true);
+$pdf->Cell($cCF,  $hdr_h, bt('COEF', 'COEF'),    1, 0, 'C', true);
 $pdf->Cell($cNXC, $hdr_h, '(NXC)',   1, 0, 'C', true);
 $pdf->Cell($cRG,  $hdr_h, bt('RANG', 'RANK'),    1, 0, 'C', true);
 $pdf->Cell($cMEN, $hdr_h, bt('MENTIONS', 'REMARKS'),1, 0, 'C', true);
@@ -1002,7 +1019,8 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
     $pdf->SetFont('Arial', 'BI', 6.5);
     pdf_fill($pdf, 'ligne_total_groupe');
     $pdf->SetX($ml);
-    $pdf->Cell($cD, $row_h, u('TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
+    $groupe_ar = (string) ($mats[0]['groupe_ar'] ?? '');
+    $pdf->Cell($cD, $row_h, u(bulletin_ar() && $groupe_ar !== '' ? 'مجموع ' . $groupe_ar : 'TOTAL ' . mb_strtoupper($groupe_lib)), 1, 0, 'L', true);
     if ($is_seq) {
         $pdf->Cell($cNOT, $row_h, '', 1, 0, 'C', true);
     } else {
@@ -1248,8 +1266,8 @@ foreach ($decisions as $i => $dec) {
     $pdf->SetXY($x_dec + 5.5, $y_row);
     $pdf->SetFont('Arial', 'B', 7.5);
     $dec = bl($dec[0], $dec[1]);
-    $txt_fr = u($dec[0] . ' / ');
-    $w_fr   = $pdf->GetStringWidth($txt_fr);
+    $txt_fr = u($dec[0] . (bulletin_ar() ? '' : ' / '));
+    $w_fr   = $pdf->GetStringWidth($txt_fr) + (bulletin_ar() ? 2 : 0);   // arabe : écart avant le français
     $pdf->Cell($w_fr, $h_dec, $txt_fr, 0, 0, 'L');
     // Texte anglais agrandi pour la lisibilité (demande explicite) — même
     // taille que le français (7.5), seul le style (italique) les distingue.

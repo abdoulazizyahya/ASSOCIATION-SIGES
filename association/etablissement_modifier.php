@@ -96,12 +96,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         // Enseignement général / technique et langue (base de l'école).
         if ($ordre_ecole !== null && isset($_POST['ordre_enseignement'], $_POST['langue_enseignement'])) {
             $ordre_n  = ordre_enseignement_valide($_POST['ordre_enseignement']);
-            $langue_n = in_array($_POST['langue_enseignement'], ['anglophone', 'bilingue'], true) ? $_POST['langue_enseignement'] : 'francophone';
+            $langue_n = langue_enseignement_valide($_POST['langue_enseignement'], $ordre_n);
             if ($ordre_n !== ($ordre_ecole['ordre_enseignement'] ?? 'general') || $langue_n !== ($ordre_ecole['langue_enseignement'] ?? 'francophone')) {
                 try {
                     $cr = avec_ecole($id, fn($l) => ecole_changer_ordre_langue($l, $ordre_n, $langue_n));
                     journaliser_action('etablissement_ordre_langue', $id, "$ordre_n / $langue_n");
-                    $msg .= ' Enseignement ' . mb_strtolower(ORDRES_ENSEIGNEMENT[$ordre_n]) . ($ordre_n === 'islamique' ? '.' : " $langue_n.") . ($cr !== '' ? " $cr" : '');
+                    $msg .= ' Enseignement ' . mb_strtolower(ORDRES_ENSEIGNEMENT[$ordre_n]) . ', ' . mb_strtolower(LANGUES_ENSEIGNEMENT[$langue_n]) . '.' . ($cr !== '' ? " $cr" : '');
                 } catch (\Throwable $ex) {
                     $err = "Enseignement / langue non modifiés : " . $ex->getMessage();
                 }
@@ -191,7 +191,7 @@ asso_haut('Modifier — ' . $e['nom']);
     <div class="col-6">
       <label class="form-label small">Langue d'enseignement</label>
       <select name="langue_enseignement" class="form-select form-select-sm">
-        <?php foreach (['francophone' => 'Francophone', 'anglophone' => 'Anglophone', 'bilingue' => 'Bilingue'] as $v => $lib): ?>
+        <?php foreach (LANGUES_ENSEIGNEMENT as $v => $lib): ?>
           <option value="<?= $v ?>" <?= $le === $v ? 'selected' : '' ?>><?= $lib ?></option>
         <?php endforeach; ?>
       </select>
@@ -200,7 +200,7 @@ asso_haut('Modifier — ' . $e['nom']);
       Général : notes par compétence (APC) ou par matière selon le cycle. Technique : notes par séquence, bulletins par matière.
       Technique anglophone ou bilingue : niveaux FORM 1-5, matières et coefficients de référence ajoutés s'ils manquent
       (aucune classe, note ou matière existante n'est retirée). Islamique : fonctionne comme le technique, avec les
-      niveaux, groupes et matières de l'enseignement islamique (toujours francophone).
+      niveaux, groupes et matières de l'enseignement islamique, en arabe / français (ou francophone).
     </div>
     <?php endif; ?>
     <div class="col-12">

@@ -1,0 +1,25 @@
+Polices arabes des PDF de SIGES (secondaire/commun/pdf/font/arabe/)
+Sous-ensembles renommés « SIGES Arabe … » produits par bd/secondaire/outils/generer_police_arabe.php.
+
+- AlArabiya (alarabiya) : GPL 2 avec exception police (Arabeyes)
+  Source : TCPDF (primaire/pdf/tcpdf/fonts/aealarabiya)
+- Amiri (amiri) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/amiri/
+- Noto Naskh (notonaskh) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoNaskhArabic/hinted/ttf/
+- Scheherazade (scheherazade) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/scheherazadenew/
+- Lateef (lateef) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/lateef/
+- Harmattan (harmattan) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/harmattan/
+- Noto Sans (notosans) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansArabic/hinted/ttf/
+- Noto Kufi (notokufi) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoKufiArabic/hinted/ttf/
+- IBM Plex Sans (ibmplex) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/ibmplexsansarabic/
+- Tajawal (tajawal) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/tajawal/
+- Almarai (almarai) : SIL Open Font License 1.1 (https://openfontlicense.org)
+  Source : https://raw.githubusercontent.com/google/fonts/main/ofl/almarai/

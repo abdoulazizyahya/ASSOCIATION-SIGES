@@ -2439,7 +2439,7 @@ function sec_bulletin_regrouper(array $disciplines, int $id_classe): array {
         // Sans regroupement (12/12/2026) : une seule liste dans l'ordre des
         // matières de la classe, une seule ligne de total (« TOTAL GÉNÉRAL »).
         $lib = (function_exists('bulletin_en') && bulletin_en()) ? 'GENERAL' : 'GÉNÉRAL';
-        foreach ($disciplines as $i => &$d) { $d['groupe_lib'] = $lib; $d['_tri'] = [(int) ($d['ordre'] ?? 0), $i]; }
+        foreach ($disciplines as $i => &$d) { $d['groupe_lib'] = $lib; $d['groupe_ar'] = 'العام'; $d['_tri'] = [(int) ($d['ordre'] ?? 0), $i]; }
         unset($d);
         usort($disciplines, fn($a, $b) => $a['_tri'] <=> $b['_tri']);
         foreach ($disciplines as &$d) unset($d['_tri']);
@@ -2457,6 +2457,7 @@ function sec_bulletin_regrouper(array $disciplines, int $id_classe): array {
     foreach ($disciplines as $i => &$d) {
         $c = $cats[(int) $d['id_mat']] ?? 'AUTRE';
         $d['groupe_lib'] = sec_categorie_libelle($c);
+        $d['groupe_ar'] = null;   // libellé arabe du groupe : sans objet
         $d['_tri'] = [$rang[$c], $i];
     }
     unset($d);
@@ -2830,7 +2831,9 @@ function sec_renumeroter_competences(int $id_matiere, string $code_niveau, int $
 // Langue d'enseignement de l'école, primaire ou secondaire (migrations v70
 // primaire et v33 secondaire) : 'francophone', 'anglophone' ou 'bilingue'
 // (sections Fr et An). Choisie à la création de l'école, modifiable dans
-// Paramètres → Établissement.
+// Paramètres → Établissement. « arabe_francais » (école islamique, bilingue
+// arabe / français, migration v47) vaut 'francophone' ici : bulletins et
+// documents en français, sans choix français / anglais.
 function langue_enseignement_courante(): string {
     $l = get_etablissement()['langue_enseignement'] ?? 'francophone';
     return in_array($l, ['anglophone', 'bilingue'], true) ? $l : 'francophone';
@@ -2868,8 +2871,12 @@ function sec_langue_classe(int $id_classe): string {
 // ?langue=fr|en (choix à l'impression), sinon la langue de la classe.
 // Sert aussi aux autres documents d'une classe (relevés, certificats, cartes,
 // résultats, reçus), au primaire comme au secondaire.
+// ?langue=ar (12/12/2026) : bulletin en ARABE d'une école islamique (langue
+// « arabe / français ») — l'arabe en principal, le français en traduction.
 function bulletin_fixer_langue(int $id_classe): void {
     $l = $_GET['langue'] ?? '';
+    $GLOBALS['_bulletin_ar'] = $l === 'ar' && langue_enseignement_reelle() === 'arabe_francais';
+    if ($GLOBALS['_bulletin_ar']) { $GLOBALS['_bulletin_en'] = false; return; }
     if (in_array($l, ['fr', 'en'], true)) { $GLOBALS['_bulletin_en'] = $l === 'en'; return; }
     $primaire = function_exists('type_enseignement_courant') && type_enseignement_courant() === 'primaire';
     $GLOBALS['_bulletin_en'] = ($primaire ? primaire_langue_classe($id_classe) : sec_langue_classe($id_classe)) === 'en';
@@ -2879,10 +2886,72 @@ function bulletin_en(): bool {
     return !empty($GLOBALS['_bulletin_en']);
 }
 
+function bulletin_ar(): bool {
+    return !empty($GLOBALS['_bulletin_ar']);
+}
+
+// Langue d'enseignement telle qu'enregistrée (« arabe_francais » compris),
+// contrairement à langue_enseignement_courante() qui la ramène au français.
+function langue_enseignement_reelle(): string {
+    return (string) (get_etablissement()['langue_enseignement'] ?? 'francophone');
+}
+
+// Libellés du bulletin en ARABE (12/12/2026), indexés par le libellé
+// français passé à bt()/bl() (espaces et « : » finaux ignorés).
+// Les valeurs des clés « On » / « The Principal » (lignes de traduction
+// anglaise du bulletin français) sont la traduction FRANÇAISE.
+const BULLETIN_AR = [
+    'Année scolaire' => 'السنة الدراسية', 'A/at' => 'في', 'Oui' => 'نعم', 'Non' => 'لا',
+    'DISCIPLINES' => 'المواد', 'TRIM' => 'الفصل', 'RANG' => 'الترتيب', 'MENTIONS' => 'التقدير', 'MOY' => 'المعدل',
+    'ENSEIGNANTS' => 'الأساتذة', 'MOYENNE' => 'المعدل', 'COEF' => 'المعامل', ', le' => '، في',
+    'On' => 'Le', 'LE PROVISEUR,' => 'المدير', 'The Principal' => 'Le Directeur',
+    'CLASSE' => 'القسم', 'EFFECTIF' => 'العدد', 'IDENTIFIANT UNIQUE (NIU)' => 'الرقم التعريفي', 'NOM ET PRENOMS' => 'الاسم واللقب',
+    'GENRE' => 'الجنس', 'NE(E) LE' => 'تاريخ الميلاد', 'REDOUBLANT' => 'معيد', 'PROF PRINCIPAL' => 'الأستاذ الرئيسي',
+    'NOM ET CONTACTS DES PARENTS' => 'اسم الولي وهاتفه', 'AGE' => 'العمر',
+    'TRAVAIL' => 'العمل', 'PROFIL DE LA CLASSE' => 'ملخص القسم', "RESULTATS DE L'ELEVE" => 'نتائج التلميذ',
+    'Absences Jus.' => 'غياب مبرر', 'Absences NJ.' => 'غياب غير مبرر', 'Exclusion(jrs)' => 'الإقصاء (أيام)',
+    'Avert. conduite' => 'إنذار في السلوك', 'Blâme conduite' => 'توبيخ في السلوك', "Tableau d'honneur" => 'لوحة الشرف',
+    'Encouragement' => 'تشجيع', 'Félicitations' => 'تهنئة', 'Avert. Travail' => 'إنذار في العمل', 'Blâme Travail' => 'توبيخ في العمل',
+    'Moy. de la classe' => 'معدل القسم', 'Moy. du premier' => 'معدل الأول', 'Moy. du dernier' => 'معدل الأخير',
+    'Effectif Classé' => 'عدد المرتبين', 'Taux de réussite' => 'نسبة النجاح', 'Moy. Gén. Classe' => 'المعدل العام للقسم',
+    'Rappel' => 'تذكير', 'Moy' => 'المعدل', 'Rang' => 'الترتيب', 'Moy premier' => 'معدل الأول', 'Moy Dernier' => 'معدل الأخير',
+    'Moyenne' => 'المعدل', 'Annuel' => 'سنوي', 'MOY AN.' => 'المعدل السنوي', 'MOYENNE ANNUELLE' => 'المعدل السنوي',
+    'BULLETIN DE NOTES ANNUEL' => 'كشف النقاط السنوي', 'RECAPITULATIF DISCIPLINES' => 'ملخص المواد', 'COTE' => 'الدرجة',
+    'DECISION DU CONSEIL DE CLASSE ET DE DISCIPLINE' => 'قرار مجلس القسم والانضباط', 'DECISION DU CONSEIL DE CLASSE' => 'قرار مجلس القسم',
+    "OBSERVATIONS DU CHEF D'ETABLISSEMENT" => 'ملاحظات مدير المؤسسة',
+    'PROMU(E) EN' => 'ينتقل إلى', 'REDOUBLE LA' => 'يعيد', 'EXCLU(E) POUR' => 'يفصل بسبب', 'ABANDON' => 'انقطاع',
+    'NE PEUT TRIPLER' => 'لا يمكنه الإعادة مرة ثالثة', 'TRAVAIL INSUFFISANT' => 'عمل غير كاف', 'CONDUITE DEPLORABLE' => 'سلوك سيئ',
+    "TROP D'ABSENCES" => 'كثرة الغياب',
+    'Satisfaisant, doit persévérer' => 'مرض، عليه المثابرة', 'Travail en baisse' => 'تراجع في العمل',
+    'Travail insuffisant' => 'عمل غير كاف', 'Attention à la conduite' => 'الانتباه إلى السلوك', "Trop d'absences" => 'كثرة الغياب',
+    "Risque l'exclusion définitive" => 'معرض للفصل النهائي', 'Exclusion' => 'الفصل',
+    'Absences NJ. (h)' => 'غياب غير مبرر (ساعات)', 'Absences Jus. (h)' => 'غياب مبرر (ساعات)', 'Blâme travail' => 'توبيخ في العمل',
+    "Tab. d'Honneur" => 'لوحة الشرف', 'Encouragements' => 'تشجيعات', "Nb d'Admis" => 'عدد الناجحين',
+    "DECISION DES CONSEILS DE FIN D'ANNEE" => 'قرارات مجالس آخر السنة',
+    'Avertissement pour mauvais travail' => 'إنذار لضعف العمل', 'Avertissement pour mauvaise conduite' => 'إنذار لسوء السلوك',
+    'Blâme pour mauvais travail' => 'توبيخ لضعف العمل', 'Blâme pour mauvaise conduite' => 'توبيخ لسوء السلوك',
+    "Bonne conduite dans l'ensemble" => 'سلوك حسن عموما', "Des efforts s'imposent en" => 'يجب بذل جهود في',
+    'Encouragements pour résultats satisfaisants' => 'تشجيع لنتائج مرضية', 'Félicitations pour excellent travail' => 'تهنئة لعمل ممتاز',
+    "Tableau d'honneur accordé pour bon travail" => 'لوحة الشرف لعمل جيد',
+    "Tableau d'honneur refusé pour trop d'absences" => 'رفض لوحة الشرف لكثرة الغياب',
+];
+
+/** Libellé arabe d'un libellé français du bulletin (« CLASSE : » → « القسم : »), null si inconnu. */
+function bulletin_trad_ar(string $fr): ?string {
+    $cle = rtrim($fr, " :");
+    $ar = BULLETIN_AR[$cle] ?? null;
+    if ($ar === null) return null;
+    return $ar . substr($fr, strlen($cle));   // « : » et espaces finaux conservés
+}
+
 // Paire bilingue dans l'ordre d'affichage : [principal, traduction]. Un
 // libellé français en MAJUSCULES (« CLASSE : » / « Class ») garde sa forme
-// à sa place : « CLASS : » / « Classe ».
+// à sa place : « CLASS : » / « Classe ». Bulletin arabe : [arabe, français].
 function bl(string $fr, string $en): array {
+    if (bulletin_ar()) {
+        $ar = bulletin_trad_ar($fr);
+        return $ar === null ? [$fr, ''] : [$ar, rtrim($fr, ' :')];
+    }
     if (!bulletin_en() || $en === '') return [$fr, $en];
     if (preg_match('/\p{Lu}/u', $fr) && mb_strtoupper($fr) === $fr && mb_strtoupper($en) !== $en) {
         $suffixe = preg_match('/\s*:\s*$/', $fr, $m) ? $m[0] : '';
@@ -2896,6 +2965,7 @@ function bl(string $fr, string $en): array {
 
 // Suffixe ordinal d'un rang : « e » (2e), « st/nd/rd/th » en anglais (2nd).
 function rang_suffixe(int $rang): string {
+    if (bulletin_ar()) return '';
     if (!bulletin_en()) return 'e';
     if (in_array($rang % 100, [11, 12, 13], true)) return 'th';
     return [1 => 'st', 2 => 'nd', 3 => 'rd'][$rang % 10] ?? 'th';
@@ -2923,7 +2993,14 @@ const GRILLE_APPRECIATION = [
  * Arrondie à 2 décimales comme à l'affichage : 9,999 imprimé « 10.00 » vaut
  * « Passable ». $en : null = langue du bulletin en cours (bulletin_en()).
  */
+const GRILLE_APPRECIATION_AR = [
+    'Parfait' => 'كامل', 'Excellent' => 'ممتاز', 'Très bien' => 'جيد جدا', 'Bien' => 'جيد', 'Assez bien' => 'حسن',
+    'Passable' => 'مقبول', 'Médiocre' => 'دون المتوسط', 'Insuffisant' => 'غير كاف', 'Faible' => 'ضعيف',
+    'Très faible' => 'ضعيف جدا', 'Nul' => 'منعدم',
+];
+
 function mention_appreciation(float $a, ?bool $en = null): string {
+    if ($en === null && bulletin_ar()) return GRILLE_APPRECIATION_AR[mention_appreciation($a, false)];
     $en ??= function_exists('bulletin_en') && bulletin_en();
     $a = round($a, 2);
     foreach (GRILLE_APPRECIATION as [$seuil, $fr, $an]) {
@@ -2945,9 +3022,19 @@ function mention_mat_en(float $a): string {
     return "Competences\nnot acquired";
 }
 
+// Mention d'une matière en arabe, sur 2 lignes (bulletin arabe, 12/12/2026).
+function mention_mat_ar(float $a): string {
+    if ($a >= 14) return "كفاءات مكتسبة\nجيدا جدا";
+    if ($a >= 12) return "كفاءات\nمكتسبة جيدا";
+    if ($a >= 10) return "كفاءات\nمكتسبة";
+    return "كفاءات\nغير مكتسبة";
+}
+
 // Décision du conseil (Admis, Redoublement…) telle qu'affichée : en anglais
 // sur un document de la section anglophone.
 function decision_affichee(string $d): string {
+    if (bulletin_ar()) return ['Admis' => 'ناجح', 'Admise' => 'ناجحة', 'Redoublement' => 'يعيد', 'Redouble' => 'يعيد',
+                               'Exclu' => 'مفصول', 'Exclue' => 'مفصولة', 'Abandon' => 'انقطاع'][$d] ?? $d;
     if (!bulletin_en()) return $d;
     return ['Admis' => 'Promoted', 'Admise' => 'Promoted', 'Redoublement' => 'Repeats', 'Redouble' => 'Repeats',
             'Exclu' => 'Excluded', 'Exclue' => 'Excluded', 'Abandon' => 'Dropped out'][$d] ?? $d;
@@ -2995,6 +3082,7 @@ function nombre_en_lettres_anglais(float $montant): string {
 
 // Libellé unilingue : l'anglais sur le bulletin de la section anglophone.
 function bt(string $fr, string $en): string {
+    if (bulletin_ar()) return bulletin_trad_ar($fr) ?? $fr;
     return bulletin_en() ? $en : $fr;
 }
 
@@ -5014,7 +5102,14 @@ function solde_caisse(string $val_annee): float {
 // Pourcentage de réduction "Cas social" d'UN élève (0 si non concerné) —
 // pages à un seul élève (versement.php, recu.php) où une requête groupée
 // serait disproportionnée.
+// Colonnes « Cas social » présentes (primaire v39, secondaire v50) : une base
+// pas encore migrée n'a simplement aucun cas social.
+function cas_social_dispo(): bool {
+    return db_colonne_existe('info_supplementaires', 'cas_social');
+}
+
 function eleve_pourcentage_reduction(int $id_eleve): float {
+    if (!cas_social_dispo()) return 0.0;
     $info = db_one("SELECT cas_social, pourcentage_reduction FROM info_supplementaires WHERE id_eleve=?", [$id_eleve]);
     if (!$info || !$info['cas_social']) return 0.0;
     return (float) $info['pourcentage_reduction'];
@@ -5025,6 +5120,7 @@ function eleve_pourcentage_reduction(int $id_eleve): float {
 // niveau, établissement) — évite le N+1. $ids_eleve vide = tous les cas
 // sociaux actifs, tous élèves confondus (utilisé par le rapport dédié).
 function cas_sociaux_reductions(array $ids_eleve = []): array {
+    if (!cas_social_dispo()) return [];
     $where  = 'cas_social = 1';
     $params = [];
     if ($ids_eleve) {
@@ -5110,10 +5206,9 @@ function finances_suivre_changement_classe(int $id_eleve, string $val_annee, int
 // secondaire/commun/pages/depenses_privees/, comptabilité 100% indépendante de
 // PAIEMENT PUBLIQUE (obligation_frais/paiement_frais, porté de LAM_ABZ) —
 // tables dédiées obligation_privee/paiement_prive/depense_privee/
-// categorie_depense_privee. Demande explicite du 17/09/2026. Pas de concept
-// "Cas social" ici (absent du schéma secondaire, hors périmètre) : le
-// montant dû n'est jamais réduit, contrairement à finances_du_par_eleve()
-// (primaire) ci-dessus. `finances_numero_recu()`/`finances_id_versement()`/
+// categorie_depense_privee. Demande explicite du 17/09/2026. "Cas social"
+// depuis la migration secondaire v50 (13/12/2026) : même réduction qu'au
+// primaire, voir prive_finances_du_par_eleve(). `finances_numero_recu()`/`finances_id_versement()`/
 // `finances_numero_recu_eleve()`/`finances_numero_bon()`/
 // `finances_modes_paiement()`/`finances_mode_paiement_normalise()`/
 // `finances_mode_paiement_badge()`/`finances_mode_paiement_libelle()`
@@ -5131,7 +5226,7 @@ function prive_solde_caisse(int $id_annee): float {
 
 // Liste des élèves actifs inscrits (année/classe/niveau donnés) avec, pour
 // chacun, le montant dû PRIVÉ (somme des obligation_privee de son niveau,
-// jamais réduit) — source de vérité unique pour état par classe/impayés/
+// réduit pour un cas social — migration secondaire v50) — source de vérité unique pour état par classe/impayés/
 // statistiques/répartition par classe du module privé.
 function prive_finances_du_par_eleve(int $id_annee, ?int $id_classe = null, ?string $code_niveau = null): array {
     $where  = ["e.statut='actif'", 'i.id_annee=?'];
@@ -5152,8 +5247,15 @@ function prive_finances_du_par_eleve(int $id_annee, ?int $id_classe = null, ?str
     foreach (db_all("SELECT code_niveau, SUM(montant_obligation) AS total FROM obligation_privee GROUP BY code_niveau") as $r) {
         $du_par_niveau[$r['code_niveau']] = (float) $r['total'];
     }
+    // Cas sociaux (secondaire v50, 13/12/2026) : même réduction qu'au primaire.
+    $reductions = cas_sociaux_reductions(array_map('intval', array_column($eleves, 'id')));
     foreach ($eleves as &$e) {
-        $e['du'] = $du_par_niveau[$e['code_niveau']] ?? 0.0;
+        $normal = $du_par_niveau[$e['code_niveau']] ?? 0.0;
+        $pct    = $reductions[(int) $e['id']] ?? 0.0;
+        $e['montant_normal'] = $normal;
+        $e['cas_social']     = $pct > 0;
+        $e['pourcentage']    = $pct;
+        $e['du']             = $pct > 0 ? round($normal * (1 - $pct / 100), 2) : $normal;
     }
     unset($e);
     return $eleves;
@@ -6734,6 +6836,10 @@ function sec_sql_matiere_bilingue(string $m = 'm'): string {
  *  l'anglais sur un bulletin anglais, sauf s'il ne diffère que par les majuscules (12/12/2026). */
 function sec_libelle_matiere_bulletin(array $d): string {
     $fr = (string) ($d['matiere'] ?? ''); $en = trim((string) ($d['matiere_en'] ?? ''));
+    // Bulletin arabe : « الحفظ / Mémorisation » (arabe, puis la partie française
+    // de l'intitulé « Hifzou / Mémorisation »).
+    $ar = trim((string) ($d['matiere_ar'] ?? ''));
+    if (bulletin_ar() && $ar !== '') return $ar . ' / ' . trim(str_contains($fr, ' / ') ? substr($fr, strrpos($fr, ' / ') + 3) : $fr);
     return bulletin_en() && $en !== '' && mb_strtoupper($en) !== mb_strtoupper(trim($fr)) ? $en : $fr;
 }
 function sec_sql_groupe_bilingue(string $g = 'g'): string {

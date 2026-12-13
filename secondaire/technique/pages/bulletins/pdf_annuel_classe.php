@@ -20,6 +20,7 @@ bulletin_fixer_langue((int) ($_GET['classe'] ?? 0));   // section anglophone : a
 
 function uc(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
@@ -216,6 +217,7 @@ function cell2l_c(FPDF $pdf, float $w, float $h, string $fr, string $en, string 
 // Libellé court d'un trimestre par sa position (1er/2e/3e) — voir
 // secondaire/technique/pages/bulletins/pdf_annuel.php pour le jumeau (trimestre_court()).
 function trimestre_court_c(int $position): string {
+    if (bulletin_ar()) return 'الفصل ' . $position;
     return bulletin_en() ? 'Term ' . $position : $position . ($position === 1 ? 'er' : 'e') . ' Trim';
 }
 
@@ -278,6 +280,7 @@ $titre_bull = 'BILAN ANNUEL';
 
 require_once __DIR__ . '/../../../commun/pdf/fpdf.php';
 require_once __DIR__ . '/../../../commun/pdf/header_pdf.php'; // pour pdf_filigrane()
+require_once __DIR__ . '/../../../../bd/lib/pdf_arabe.php';   // bulletin en arabe (école islamique, 12/12/2026)
 
 // Sous-classe FPDF ajoutant les rectangles à coins arrondis (cadre de page,
 // bandeau du titre) — voir secondaire/technique/pages/bulletins/pdf.php pour le jumeau (même
@@ -287,6 +290,8 @@ require_once __DIR__ . '/../../../commun/pdf/header_pdf.php'; // pour pdf_filigr
 // classe qui hérite d'une classe non encore chargée provoque une erreur fatale.
 class PDF_LTM_C extends FPDF
 {
+    use PdfTexteArabe;   // texte arabe (bulletin arabe des écoles islamiques)
+
     function RoundedRect($x, $y, $w, $h, $r, $style = '')
     {
         $k = $this->k;
@@ -329,6 +334,7 @@ $etab = get_etablissement();
 $disciplines = db_all(
     "SELECT d.id_mat, d.coef, d.ordre, m.libelle AS matiere, m.libelle_en AS matiere_en,
             g.libelle_groupe_comp AS groupe_lib, d.id_groupe,
+            " . (db_colonne_existe('matiere', 'libelle_ar') ? "m.libelle_ar AS matiere_ar, g.libelle_ar AS groupe_ar," : '') . "
             TRIM(CONCAT(e.nom_ens,' ',COALESCE(e.prenom_ens,''))) AS enseignant
      FROM discipline d JOIN matiere m ON m.id=d.id_mat AND m.actif=1
      LEFT JOIN groupe g ON g.id_groupe_comp=d.id_groupe
@@ -440,6 +446,7 @@ function checkbox_ltm(FPDF $pdf, float $x, float $y, bool $checked, float $s = 3
 //function u(string $s): string { return utf8_decode($s); }
 function u(string $s): string {
 	//return utf8_decode($s);
+	if (ar_contient($s)) return $s;   // arabe : gardé en UTF-8, dessiné par PdfTexteArabe
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 // Mentions automatiques par période — voir secondaire/technique/pages/bulletins/pdf_annuel.php
@@ -603,7 +610,7 @@ $fmt = function (?float $v): string {
 };
 // Texte complet, jamais abrégé/coupé (cohérent avec secondaire/technique/pages/bulletins/pdf.php) :
 // la largeur de cMEN a été vérifiée pour accueillir ces libellés sur 2 lignes.
-$mention_mat = fn(?float $a): string => $a === null ? '' : (bulletin_en() ? mention_mat_en($a) : null) ?? ($a >= 14 ? "Compétences TB\nacquises" : ($a >= 12 ? "Compétences\nbien acquises" : ($a >= 10 ? "Compétences\nacquises" : "Compétences\nnon acquises")));
+$mention_mat = fn(?float $a): string => $a === null ? '' : (bulletin_en() ? mention_mat_en($a) : (bulletin_ar() ? mention_mat_ar($a) : null)) ?? ($a >= 14 ? "Compétences TB\nacquises" : ($a >= 12 ? "Compétences\nbien acquises" : ($a >= 10 ? "Compétences\nacquises" : "Compétences\nnon acquises")));
 $lettre_grp  = fn(?float $a): string => $a === null ? '' : ($a >= 16 ? 'A' : ($a >= 14 ? 'B' : ($a >= 12 ? 'C+' : ($a >= 10 ? 'C' : ($a >= 8 ? 'D' : 'E')))));
 $mention_gen = fn(?float $a): string => $a === null ? '' : mention_appreciation($a);   // grille d'appréciation (12/12/2026)
 $rang_eleve  = function (float $avg, array $sorted): int { $r = 1; foreach ($sorted as $a) { if ($a > $avg) $r++; else break; } return $r; };
@@ -793,8 +800,13 @@ foreach ($eleves as $el) {
     $xr = $ml + $col3 * 2;
     $pdf->SetXY(bulletin_en() ? $ml : $xr, $y0);
     $pdf->SetFont('Arial', '', 6.5);
-    $pdf->MultiCell($col3, 3.5, uc(
-        "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
+    $pdf->MultiCell($col3, 3.5, uc(bulletin_ar()
+        ? "الجمهورية الكاميرونية\nسلام - عمل - وطن\n***************\n" .
+          ($etab['region_fr'] ?? '') . "\n" . ($etab['departement_fr'] ?? '') . "\n" . ($etab['arrondissement_fr'] ?? '') . "\n" .
+          mb_strtoupper($etab['nom_fr'] ?? '') . "\n" .
+          "ص.ب. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  الهاتف: " . ($etab['telephone'] ?? '') . "\n" .
+          ($etab['email'] ?? '')
+        : "REPUBLIC OF CAMEROON\nPeace - Work - Fatherland\n***************\n" .
         ($etab['region_en'] ?? '') . "\n" .
         ($etab['division_en'] ?? '') . "\n" .
         ($etab['subdivision_en'] ?? '') . "\n" .
@@ -960,7 +972,7 @@ foreach ($eleves as $el) {
         $pdf->Cell($cEval, 5.5, uc(trimestre_court_c($pos)), 1, 0, 'C', true);
     }
     $pdf->Cell($cTR, 5.5, uc(bt('MOY AN.', 'ANN. AVG')), 1, 0, 'C', true);
-    $pdf->Cell($cCF,  5.5, 'COEF',     1, 0, 'C', true);
+    $pdf->Cell($cCF,  5.5, bt('COEF', 'COEF'),     1, 0, 'C', true);
     $pdf->Cell($cNXC, 5.5, '(NXC)',    1, 0, 'C', true);
     $pdf->Cell($cRG,  5.5, bt('RANG', 'RANK'),     1, 0, 'C', true);
     $pdf->Cell($cMEN, 5.5, bt('MENTIONS', 'REMARKS'), 1, 0, 'C', true);
@@ -1056,7 +1068,8 @@ foreach ($eleves as $el) {
         $pdf->SetFont('Arial', 'BI', 6.5);
         pdf_fill($pdf, 'ligne_total_groupe');
         $pdf->SetX($ml);
-        $pdf->Cell($cD, $row_h, uc('TOTAL ' . mb_strtoupper($glb)), 1, 0, 'L', true);
+        $groupe_ar = (string) ($mats[0]['groupe_ar'] ?? '');
+        $pdf->Cell($cD, $row_h, uc(bulletin_ar() && $groupe_ar !== '' ? 'مجموع ' . $groupe_ar : 'TOTAL ' . mb_strtoupper($glb)), 1, 0, 'L', true);
         $pdf->Cell($cEval * 3, $row_h, '', 1, 0, 'C', true);
         $pdf->SetFont('Arial', 'BI', 8);
         $pdf->SetTextColor(0, 0, 180);
