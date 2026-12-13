@@ -376,3 +376,16 @@ function ar_decisions_auto(array $moys_annuelles): array {
     foreach ($moys_annuelles as $eid => $m) $out[(int) $eid] = ['decision' => round($m, 2) >= 10 ? 'Admis' : 'Redoublement', 'observation' => null];
     return $out;
 }
+
+/**
+ * NIU à imprimer sur le bulletin arabe : seulement un vrai NIU (donné par le
+ * ministère). Les identifiants générés par SIGES (« PMC » + sigle de l'école
+ * + année + numéro, voir gen_niu() / assoc_niu_base()) et le matricule ne
+ * s'impriment pas : case laissée vide (demande du 13/12/2026).
+ */
+function ar_niu_ministere(array $eleve): string {
+    $niu = strtoupper(trim((string) ($eleve['niu'] ?? '')));
+    $prefixe = strtoupper((defined('NIU_PREFIXE') && NIU_PREFIXE !== '') ? NIU_PREFIXE : 'PMC');
+    if ($niu === '' || preg_match('/^' . preg_quote($prefixe, '/') . '[A-Z0-9]{1,6}\d{6}$/', $niu)) return '';
+    return $niu;
+}
