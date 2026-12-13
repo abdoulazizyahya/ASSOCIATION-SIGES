@@ -361,11 +361,11 @@ function ar_classes_enseignant(string $mat_ens, int $id_annee): array {
  * au format du relevé (id_mat, coef, matiere), moyennes générales des élèves
  * classés, moyennes par matière]. $id_trim = 0 : relevé annuel.
  */
-function ar_releve_donnees(int $id_classe, int $id_trim, int $id_annee): array {
+function ar_releve_donnees(int $id_classe, int $id_trim, int $id_annee, bool $avec_ar = false): array {
     $res = $id_trim ? ar_resultats_trimestre_cache($id_classe, $id_trim, $id_annee) : ar_resultats_annee($id_classe, $id_annee);
     $disc = [];
     foreach ($res['matieres'] as $i => $m) {
-        $disc[] = ['id_mat' => (int) $m['id'], 'coef' => $m['coef'], 'ordre' => $i, 'matiere' => ar_libelle_matiere($m, false)];
+        $disc[] = ['id_mat' => (int) $m['id'], 'coef' => $m['coef'], 'ordre' => $i, 'matiere' => ar_libelle_matiere($m, $avec_ar)];
     }
     return [$disc, array_filter($res['moy'], fn($v) => $v !== null), $res['moy_mat']];
 }
@@ -388,4 +388,45 @@ function ar_niu_ministere(array $eleve): string {
     $prefixe = strtoupper((defined('NIU_PREFIXE') && NIU_PREFIXE !== '') ? NIU_PREFIXE : 'PMC');
     if ($niu === '' || preg_match('/^' . preg_quote($prefixe, '/') . '[A-Z0-9]{1,6}\d{6}$/', $niu)) return '';
     return $niu;
+}
+
+/**
+ * Données du bulletin ANNUEL arabe (13/12/2026), au format attendu par
+ * dessiner_bulletin_arabe() : les « évaluations » deviennent les trimestres
+ * (id = index 0, 1, 2 ; numero = ordre), les notes sont les moyennes
+ * trimestrielles de chaque matière, la moyenne et le rang sont annuels
+ * (ar_resultats_annee). 'annuel' => true pilote les libellés du dessin.
+ */
+function ar_resultats_bulletin_annuel(int $id_classe, int $id_annee): array {
+    $an = ar_resultats_annee($id_classe, $id_annee);
+    $trims = ar_trimestres_annee($id_classe, $id_annee);
+    $r = $an + ['sequences' => [], 'notes' => [], 'moy_seq' => [], 'rang_seq' => [], 'annuel' => true];
+    foreach ($trims as $i => $t) $r['sequences'][] = ['id' => $i, 'numero' => (int) $t['trim']['ordre'], 'id_trim' => (int) $t['trim']['id']];
+    foreach ($an['eleves'] as $eid => $e) {
+        foreach ($trims as $i => $t) {
+            foreach ($t['res']['moy_mat'][$eid] ?? [] as $id_mat => $v) if ($v !== null) $r['notes'][$eid][$id_mat][$i] = $v;
+            $r['moy_seq'][$eid][$i] = $t['res']['moy'][$eid] ?? null;
+            if (isset($t['res']['rang'][$eid])) $r['rang_seq'][$eid][$i] = $t['res']['rang'][$eid];
+        }
+    }
+    return $r;
+}
+
+/**
+ * QR de vérification des bulletins arabes (13/12/2026) : même signature que
+ * les bulletins français du secondaire (secondaire/commun/pdf/verif_lib.php),
+ * avec la vue 'ar_trim' (période = id du trimestre) ou 'ar_annee' (période =
+ * id de l'année). Lu par secondaire/commun/verif_bulletin_contenu.php.
+ */
+function ar_bulletin_verif_vue(bool $annuel): string { return $annuel ? 'ar_annee' : 'ar_trim'; }
+
+/**
+ * Accès public par le QR (jeton « vh ») : vrai si la signature correspond à
+ * CET élève et CETTE période — la personne qui a scanné n'a pas de compte.
+ */
+function ar_acces_public_bulletin(int $id_eleve, bool $annuel, int $id_periode, string $vh): bool {
+    if ($vh === '' || $id_eleve <= 0 || $id_periode <= 0) return false;
+    require_once __DIR__ . '/../../pdf/verif_lib.php';
+    $e = db_one("SELECT id, matricule FROM eleve WHERE id=?", [$id_eleve]);
+    return $e && hash_equals(bulletin_verif_hash($id_eleve, ar_bulletin_verif_vue($annuel), $id_periode, id_affichage_eleve($e)), $vh);
 }

@@ -8,10 +8,14 @@
 // « Établissement non précisé ».
 // Paramètres : e = id élève, v = 'trim' | 'seq', p = id du trimestre ou de
 // la séquence, h = signature (secondaire/commun/pdf/verif_lib.php).
+// 13/12/2026 : aussi v = 'annee' (bulletin annuel, p = id de l'année : ces
+// QR étaient ramenés à 'trim' et donc toujours refusés) et les bulletins de
+// la piste arabe, v = 'ar_trim' (p = trimestre) / 'ar_annee' (p = année),
+// imprimés par secondaire/commun/pages/arabe/pdf_bulletin.php.
 require_once __DIR__ . '/pdf/verif_lib.php';
 
 $id_eleve   = (int) ($_GET['e'] ?? 0);
-$vue        = ($_GET['v'] ?? '') === 'seq' ? 'seq' : 'trim';
+$vue        = in_array($_GET['v'] ?? '', ['seq', 'annee', 'ar_trim', 'ar_annee'], true) ? $_GET['v'] : 'trim';
 $id_periode = (int) ($_GET['p'] ?? 0);
 $h_recu     = (string) ($_GET['h'] ?? '');
 
@@ -23,19 +27,36 @@ $authentique = $eleve && $id_periode > 0 && $h_recu !== ''
 $libelle_periode = '';
 $pdf_url = '';
 if ($authentique) {
-    if ($vue === 'seq') {
+    if ($vue === 'ar_trim' || $vue === 'ar_annee') {
+        // Bulletin de la piste arabe : la classe est celle de l'inscription de l'année du bulletin.
+        $per = $vue === 'ar_trim'
+            ? db_one("SELECT libelle, id_annee FROM trimestre WHERE id=?", [$id_periode])
+            : db_one("SELECT CONCAT('Annuel ', libelle) AS libelle, id AS id_annee FROM annee_scolaire WHERE id=?", [$id_periode]);
+        $id_an = (int) ($per['id_annee'] ?? 0);
+        $q = ['classe' => (int) db_val("SELECT id_classe FROM inscription WHERE id_eleve=? AND id_annee=?", [$id_eleve, $id_an]),
+              'trim' => $vue === 'ar_trim' ? $id_periode : 'an', 'annee' => $id_an, 'eleve' => $id_eleve, 'vh' => $h_recu];
+        $libelle_periode = (string) ($per['libelle'] ?? '') . ' (arabe)';
+        $pdf_url = verif_ajout_ec(APP_URL . '/secondaire/commun/pages/arabe/pdf_bulletin.php?' . http_build_query($q));
+    } elseif ($vue === 'annee') {
+        $per = db_one("SELECT CONCAT('Annuel ', libelle) AS libelle FROM annee_scolaire WHERE id=?", [$id_periode]);
+        $libelle_periode = (string) ($per['libelle'] ?? '');
+        $pdf_url = verif_ajout_ec(APP_URL . '/secondaire/general/pages/bulletins/pdf_annuel.php?'
+                 . http_build_query(['eleve' => $id_eleve, 'annee' => $id_periode, 'vh' => $h_recu]));
+    } elseif ($vue === 'seq') {
         $per = db_one("SELECT s.libelle, s.id_trim, t.id_annee FROM sequence s JOIN trimestre t ON t.id = s.id_trim WHERE s.id=?", [$id_periode]);
         $q = ['eleve' => $id_eleve, 'trim' => (int) ($per['id_trim'] ?? 0), 'seq' => $id_periode];
     } else {
         $per = db_one("SELECT libelle, id_annee FROM trimestre WHERE id=?", [$id_periode]);
         $q = ['eleve' => $id_eleve, 'trim' => $id_periode];
     }
-    $libelle_periode = (string) ($per['libelle'] ?? '');
-    $q['annee'] = (int) ($per['id_annee'] ?? 0);
-    $q['vh']    = $h_recu;
-    // Le générateur reconnaît le jeton « vh » et sert CE bulletin sans
-    // connexion (secondaire/general/pages/bulletins/pdf.php, en-tête).
-    $pdf_url = verif_ajout_ec(APP_URL . '/secondaire/general/pages/bulletins/pdf.php?' . http_build_query($q));
+    if ($vue === 'seq' || $vue === 'trim') {
+        $libelle_periode = (string) ($per['libelle'] ?? '');
+        $q['annee'] = (int) ($per['id_annee'] ?? 0);
+        $q['vh']    = $h_recu;
+        // Le générateur reconnaît le jeton « vh » et sert CE bulletin sans
+        // connexion (secondaire/general/pages/bulletins/pdf.php, en-tête).
+        $pdf_url = verif_ajout_ec(APP_URL . '/secondaire/general/pages/bulletins/pdf.php?' . http_build_query($q));
+    }
 }
 $etab = get_etablissement();
 ?>

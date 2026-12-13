@@ -99,6 +99,9 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $pdf->SetLineWidth(0.6); $pdf->RoundedRect(5, 5, 200, 287, 4); $pdf->SetLineWidth(0.2);
     pdf_filigrane($pdf, $etab, $pw, $ph);
     $rouge = fn(?float $v) => $v !== null && $v < 10 ? AR_ROUGE : null;
+    // Bulletin ANNUEL (ar_resultats_bulletin_annuel) : colonnes = trimestres.
+    $annuel = !empty($res['annuel']);
+    [$col_ar, $col_fr] = $annuel ? ['الثلاثي ', 'Trim. '] : ['التقويم ', 'Éval. '];
 
     // ── Bismillah, en-tête FR | logo | AR ─────────────────────────────
     $pdf->SetFont('Arial', 'B', 16);
@@ -128,9 +131,9 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $pdf->SetFillColor(...AR_C_ENTETE);
     $pdf->RoundedRect(52, $yt, 106, 14, 5, 'DF');
     $pdf->SetFont('Arial', 'B', 16);
-    $pdf->SetXY(52, $yt + 0.6); $pdf->Cell(106, 7.5, 'كشف الدرجات - ' . ar_libelle_trimestre((int) $trim['ordre']), 0, 0, 'C');
+    $pdf->SetXY(52, $yt + 0.6); $pdf->Cell(106, 7.5, $annuel ? 'كشف الدرجات السنوي' : 'كشف الدرجات - ' . ar_libelle_trimestre((int) $trim['ordre']), 0, 0, 'C');
     $pdf->SetFont('Arial', 'B', 10);
-    $pdf->SetXY(52, $yt + 8.2); $pdf->Cell(106, 5, u('BULLETIN DE NOTES - ' . mb_strtoupper($trim['libelle'])), 0, 0, 'C');
+    $pdf->SetXY(52, $yt + 8.2); $pdf->Cell(106, 5, u($annuel ? 'BULLETIN ANNUEL DE NOTES' : 'BULLETIN DE NOTES - ' . mb_strtoupper($trim['libelle'])), 0, 0, 'C');
     $pdf->bi($X0, $yt, 43, 14, 'السنة الدراسية : ' . $val_annee, 'Année scolaire : ' . $val_annee, 'C', false, false, 11, 8.5);
 
     // ── Identification de l'élève + photo ──────────────────────────────
@@ -185,9 +188,9 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $pdf->SetFillColor(...AR_C_ENTETE);
     $pdf->val($X0, $y, $w_fr, $h_ent, 'Matière', 'B', 10.5, 'C', true);
     $pdf->val($x_ar, $y, $w_ar, $h_ent, 'المادة', 'B', 16, 'C', true);
-    foreach ($seqs as $k => $s) $pdf->bi($x_seq + $k * $w_seq, $y, $w_seq, $h_ent, 'التقويم ' . $s['numero'], 'Éval. ' . $s['numero'], 'C', true, true, 11, 6.5);
-    if (!$seqs) $pdf->bi($x_seq, $y, $w_seqs, $h_ent, 'التقويم', 'Évaluations', 'C', true);
-    $pdf->bi($x_moy, $y, $w_moy, $h_ent, 'المعدل', 'Moy.', 'C', true, true, 12);
+    foreach ($seqs as $k => $s) $pdf->bi($x_seq + $k * $w_seq, $y, $w_seq, $h_ent, $col_ar . $s['numero'], $col_fr . $s['numero'], 'C', true, true, 11, 6.5);
+    if (!$seqs) $pdf->bi($x_seq, $y, $w_seqs, $h_ent, trim($col_ar), $annuel ? 'Trimestres' : 'Évaluations', 'C', true);
+    $pdf->bi($x_moy, $y, $w_moy, $h_ent, 'المعدل', $annuel ? 'Moy. an.' : 'Moy.', 'C', true, true, 12);
     $pdf->bi($x_coef, $y, $w_coef, $h_ent, 'المعامل', 'Coef.', 'C', true, true, 12);
     $pdf->bi($x_pts, $y, $w_pts, $h_ent, 'المجموع', 'M x C', 'C', true, true, 12);
     $pdf->bi($x_rang, $y, $w_rang, $h_ent, 'الترتيب', 'Rang', 'C', true, true, 12);
@@ -264,7 +267,11 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $chef = trim((string) ($etab['chef_etablissement'] ?? '')) ?: "Le chef d'établissement";
     $lieu = ($etab['lieu_edition'] ?? '') ?: ($etab['ville'] ?? '');
     $d = ar_donnees_bas($res, $eid, $seqs, $trim, $classe, $val_annee, $e);
-    [$xs_chef, $ys_chef, $ws] = ar_bas_modele($pdf, (int) ($ctx['modele'] ?? 9), $d, $X0, $W, $y, $chef, $lieu);
+    $sig = ar_bas_modele($pdf, (int) ($ctx['modele'] ?? 9), $d, $X0, $W, $y, $chef, $lieu);
+    [$xs_chef, $ys_chef, $ws] = $sig;
+    // QR de vérification (13/12/2026) : en bas à gauche du premier cadre de
+    // signature ; il mène à verif/bulletin.php (vue ar_trim / ar_annee).
+    if (!empty($ctx['qr'])) ar_bulletin_qr($pdf, $eid, $e, $annuel, $annuel ? (int) $trim['id_annee'] : (int) $trim['id'], $sig[3], $sig[4], $sig[5]);
     // Signature numérique du chef d'établissement : seulement si demandée à
     // l'impression (?signature=1) et configurée ; position réglable
     // (ouvrirPositionSignatureLocale, type « bulletin_trimestriel_arabe »).
@@ -274,5 +281,46 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
             'x_pct' => $sx / $pw * 100, 'y_pct' => $sy / $ph * 100, 'w_pct' => $sig_w / $pw * 100, 'h_pct' => null,
         ]);
     }
+    if (!empty($ctx['public'])) {          // ouvert depuis le QR : tampon d'authenticité
+        $pdf->SetFont('Arial', 'B', 7); $pdf->SetTextColor(22, 128, 61);
+        $pdf->SetXY(8, 288.5); $pdf->Cell(60, 3, u('AUTHENTIQUE - vérifié par QR code'), 0, 0, 'L');
+        $pdf->SetTextColor(0, 0, 0);
+    }
     pdf_copyright($pdf, $pw, $ph, 6);
+}
+
+/**
+ * QR de vérification du bulletin arabe, avec la photo de l'élève au centre
+ * (comme les bulletins français), dans le coin bas-gauche du cadre
+ * [$x, bas = $y_bas, largeur $w] ; taille adaptée à la place disponible.
+ */
+function ar_bulletin_qr(PDF_BULLETIN_AR $pdf, int $eid, array $e, bool $annuel, int $id_periode, float $x, float $y_bas, float $h_dispo): void {
+    if (!class_exists('QRCode') || !function_exists('imagepng')) return;
+    $taille = max(10, min(19, $h_dispo - 6));
+    require_once __DIR__ . '/../../pdf/verif_lib.php';
+    $url = bulletin_verif_url($eid, ar_bulletin_verif_vue($annuel), $id_periode, id_affichage_eleve($e));
+    $base = tempnam(sys_get_temp_dir(), 'arqr_'); $png = $base . '.png';
+    try {
+        $img = (new QRCode($url, ['s' => 'qr-h']))->render_image();
+        $photo = function_exists('photo_sec_fichier_tmp') ? photo_sec_fichier_tmp($eid) : '';
+        if ($photo && is_file($photo)) ar_qr_incruster_photo($img, $photo);
+        imagepng($img, $png);
+        $pdf->Image($png, $x + 1.5, $y_bas - $taille - 1.5, $taille, $taille, 'PNG', $url);   // cliquable dans le PDF
+    } catch (\Throwable $ex) {
+        error_log('[bulletin arabe QR] ' . $ex->getMessage());
+    } finally {
+        foreach ([$base, $png] as $f) if (is_file($f)) @unlink($f);
+    }
+}
+
+/** Photo de l'élève au centre du QR (correction d'erreur élevée « qr-h »). */
+function ar_qr_incruster_photo($qr_img, string $photo_path): void {
+    $photo = @imagecreatefromstring((string) file_get_contents($photo_path));
+    if (!$photo) return;
+    $w = imagesx($qr_img); $h = imagesy($qr_img);
+    $logo = (int) round($w * 0.22); $pad = (int) round($w * 0.012); $box = $logo + 2 * $pad;
+    $bx = (int) (($w - $box) / 2); $by = (int) (($h - $box) / 2);
+    imagefilledrectangle($qr_img, $bx, $by, $bx + $box - 1, $by + $box - 1, imagecolorallocate($qr_img, 255, 255, 255));
+    $cote = min(imagesx($photo), imagesy($photo));
+    imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, (int) ((imagesx($photo) - $cote) / 2), (int) ((imagesy($photo) - $cote) / 2), $logo, $logo, $cote, $cote);
 }
