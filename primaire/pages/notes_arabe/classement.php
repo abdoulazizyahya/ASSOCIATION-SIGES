@@ -137,7 +137,7 @@ if (!$es_partiel) {
             $appr = appreciation_moyenne($moy);
           ?>
             <tr>
-              <td class="fw-bold" style="font-size:.82rem"><?= h($l['rang']) ?></td>
+              <td class="fw-bold" style="font-size:.82rem"><?= h(($l['rang'] !== '' ? $l['rang'] : ($l['moy'] !== null ? 'N.C' : ''))) ?></td>
               <td style="font-size:.82rem"><?= h(mb_strtoupper($l['Nom_elv'])) ?> <?= h($l['Prenom_elv'] ?? '') ?></td>
               <td class="text-center fw-bold" style="color:<?= $moy !== null && $moy >= 10 ? '#065f46' : '#991b1b' ?>">
                 <?= $moy !== null ? number_format($moy, 2) : '—' ?>

@@ -216,7 +216,10 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
             $pdf->val($x_ar, $y, $w_ar, $h_row, (string) ($m['libelle_ar'] ?: ''), 'B', $t_mat_ar, 'R');
             foreach ($seqs as $k => $s) {
                 $n = $res['notes'][$eid][$id_mat][(int) $s['id']] ?? null;
-                $pdf->val($x_seq + $k * $w_seq, $y, $w_seq, $h_row, nb($n), 'B', 11, 'C', false, true, $rouge($n));
+                // ABS = absent (compté zéro) ; ABJ = absence justifiée (matière ignorée).
+                if (isset($res['abs'][$eid][$id_mat][(int) $s['id']])) $pdf->val($x_seq + $k * $w_seq, $y, $w_seq, $h_row, 'ABS', 'B', 9.5, 'C', false, true, AR_ROUGE);
+                elseif (isset($res['just'][$eid][$id_mat][(int) $s['id']])) $pdf->val($x_seq + $k * $w_seq, $y, $w_seq, $h_row, 'ABJ', 'B', 9.5, 'C', false, true, [90, 90, 90]);
+                else $pdf->val($x_seq + $k * $w_seq, $y, $w_seq, $h_row, nb($n), 'B', 11, 'C', false, true, $rouge($n));
             }
             if (!$seqs) $pdf->val($x_seq, $y, $w_seqs, $h_row, '');
             $pdf->SetFillColor(...AR_C_SOUS);
@@ -257,7 +260,7 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $pdf->val($x_moy, $y, $w_moy, $h_tot, nb($moy), 'B', 12.5, 'C', false, true, $rouge($moy));
     $pdf->val($x_coef, $y, $w_coef, $h_tot, (string) array_sum(array_map(fn($m) => (int) $m['coef'], $res['matieres'])), 'B', 11.5);
     $pdf->val($x_pts, $y, $w_pts, $h_tot, nb($res['points'][$eid] ?? null), 'B', 10.5);
-    $pdf->val($x_rang, $y, $w_rang, $h_tot, isset($res['rang'][$eid]) ? $res['rang'][$eid] . '/' . $n_classes : '', 'B', 10.5);
+    $pdf->val($x_rang, $y, $w_rang, $h_tot, isset($res['rang'][$eid]) ? $res['rang'][$eid] . '/' . $n_classes : (!empty($res['annule'][$eid]) ? 'Annulé' : ($moy !== null ? 'N.C' : '')), 'B', 10.5);
     $pdf->val($x_min, $y, $w_min, $h_tot, nb($res['profil']['dernier']), 'B', 10);
     $pdf->val($x_max, $y, $w_max, $h_tot, nb($res['profil']['premier']), 'B', 10);
     $pdf->val($x_app, $y, $w_app, $h_tot, ar_appreciation($moy), 'B', 16);

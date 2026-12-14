@@ -66,6 +66,7 @@ function bareme_matiere_classe_arabe(int $id_classe, int $id_mat, string $val_an
 // le préchargement de classe s'il existe (perf, évite 1 requête/élève).
 // Normalise les 3 sous-notes sur /20 (total_obtenu / total_bareme * 20).
 function note_matiere_sequence_arabe(int $id_eleve, int $id_mat, int $id_classe, int $id_seq): ?float {
+    if (evaluation_annulee_arabe($id_eleve, $id_seq, $id_classe)) return null;   // évaluation annulée pour l'élève
     $preload = _cache_composer_sequence_classe_arabe()[$id_classe] ?? null;
     if ($preload !== null) {
         $row = $preload[$id_eleve . '|' . $id_mat . '|' . $id_seq] ?? null;
@@ -75,15 +76,105 @@ function note_matiere_sequence_arabe(int $id_eleve, int $id_mat, int $id_classe,
             [$id_eleve, $id_mat, $id_classe, $id_seq]
         ) ?: null;
     }
-    if ($row === null) return null;
-    if ($row['note_orale'] === null && $row['note_ecrite'] === null && $row['note_pratique'] === null) return null;
-
     $val_annee = annee_de_sequence_arabe($id_seq);
     $bareme    = $val_annee !== '' ? bareme_matiere_classe_arabe($id_classe, $id_mat, $val_annee) : null;
     if ($bareme === null) return null;
+    if ($row === null || ($row['note_orale'] === null && $row['note_ecrite'] === null && $row['note_pratique'] === null)) {
+        return etat_absence_sequence_arabe($id_eleve, $id_mat, $id_classe, $id_seq) === 'abs' ? 0.0 : null;   // absent : zéro
+    }
 
     $total = (float) ($row['note_orale'] ?? 0) + (float) ($row['note_ecrite'] ?? 0) + (float) ($row['note_pratique'] ?? 0);
     return round($total / (float) $bareme['total_points'] * 20, 2);
+}
+
+// ── Absences aux évaluations (14/12/2026, demande de l'utilisateur) ─────
+// Une matière est « évaluée » pour la classe à une séquence quand au moins
+// la MOITIÉ des élèves actifs de la classe y ont une note (même seuil que
+// la piste française, notes_apc.php). Un élève sans note y est alors :
+//   - 'abs'  : absent non justifié -> note ZÉRO, comptée avec son barème ;
+//   - 'just' : absence justifiée (Notes justifiées, absence_justifiee_arabe)
+//              -> matière ignorée pour lui (coefficient annulé) ;
+// sinon '' (matière pas encore évaluée : ignorée, comme avant).
+function &_cache_absences_arabe(): array { static $c = []; return $c; }
+/** À appeler avant un recalcul qui suit une saisie (notes ou justifications). */
+function reinitialiser_absences_arabe(): void { $c = &_cache_absences_arabe(); $c = []; }
+
+/** Taux de participation par matière à une séquence : [id_mat => 0..1]. */
+function participation_sequence_arabe(int $id_classe, int $id_seq): array {
+    $c = &_cache_absences_arabe(); $k = "p|$id_classe|$id_seq";
+    if (isset($c[$k])) return $c[$k];
+    $val_annee = annee_de_sequence_arabe($id_seq);
+    $eff = (int) db_val("SELECT COUNT(*) FROM inscrire i JOIN eleve e ON e.id_eleve = i.id_eleve
+                         WHERE i.IDClasses = ? AND i.val_annee = ? AND e.statut = 'actif'", [$id_classe, $val_annee]);
+    $taux = [];
+    if ($eff > 0) {
+        foreach (db_all("SELECT c.id_mat, COUNT(DISTINCT c.id_eleve) AS nb FROM composer_sequence_arabe c
+                         JOIN eleve e ON e.id_eleve = c.id_eleve AND e.statut = 'actif'
+                         JOIN inscrire i ON i.id_eleve = c.id_eleve AND i.IDClasses = c.classe AND i.val_annee = ?
+                         WHERE c.classe = ? AND c.id_seq = ?
+                           AND (c.note_orale IS NOT NULL OR c.note_ecrite IS NOT NULL OR c.note_pratique IS NOT NULL)
+                         GROUP BY c.id_mat", [$val_annee, $id_classe, $id_seq]) as $r) {
+            $taux[(int) $r['id_mat']] = (int) $r['nb'] / $eff;
+        }
+    }
+    return $c[$k] = $taux;
+}
+
+/** Absence justifiée (Notes justifiées) pour cet élève, cette matière, cette séquence ? */
+function absence_justifiee_arabe_val(int $id_eleve, int $id_mat, int $id_classe, int $id_seq): bool {
+    $c = &_cache_absences_arabe(); $k = "j|$id_classe|$id_seq";
+    if (!isset($c[$k])) {
+        $c[$k] = [];
+        foreach (db_all("SELECT id_eleve, id_mat FROM absence_justifiee_arabe WHERE classe = ? AND id_seq = ? AND justifie = 1",
+                        [$id_classe, $id_seq]) as $r) $c[$k][$r['id_eleve'] . '|' . $r['id_mat']] = true;
+    }
+    return isset($c[$k][$id_eleve . '|' . $id_mat]);
+}
+
+/**
+ * Évaluation (séquence) ANNULÉE pour l'élève sur la piste arabe (arrivée
+ * tardive, départ, maladie longue…) — table evaluation_annulee_arabe
+ * (migration v73), distincte de l'annulation française (evaluation_annulee) :
+ * les deux pistes s'annulent séparément. L'évaluation est alors ignorée pour
+ * lui : ni note, ni zéro, ni coefficient.
+ */
+function evaluation_annulee_arabe(int $id_eleve, int $id_seq, int $id_classe): bool {
+    $c = &_cache_absences_arabe(); $k = "a|$id_classe|$id_seq";
+    if (!isset($c[$k])) {
+        $c[$k] = [];
+        try {
+            foreach (db_all("SELECT id_eleve FROM evaluation_annulee_arabe WHERE classe = ? AND id_seq = ?", [$id_classe, $id_seq]) as $r) {
+                $c[$k][(int) $r['id_eleve']] = true;
+            }
+        } catch (\Throwable $e) { /* migration v73 pas encore passée */ }
+    }
+    return isset($c[$k][$id_eleve]);
+}
+
+/** Trimestre entièrement annulé pour l'élève (toutes ses évaluations annulées) ? */
+function trimestre_annule_arabe(int $id_eleve, int $id_trim, int $id_classe): bool {
+    $seqs = sequences_du_trimestre($id_trim);
+    if (!$seqs) return false;
+    foreach ($seqs as $s) if (!evaluation_annulee_arabe($id_eleve, (int) $s, $id_classe)) return false;
+    return true;
+}
+
+/** L'élève a-t-il une VRAIE note (saisie, pas un zéro d'absence) à cette séquence ? */
+function note_saisie_arabe(int $id_eleve, int $id_mat, int $id_classe, int $id_seq): bool {
+    if (evaluation_annulee_arabe($id_eleve, $id_seq, $id_classe)) return false;
+    $preload = _cache_composer_sequence_classe_arabe()[$id_classe] ?? null;
+    $row = $preload !== null
+        ? ($preload[$id_eleve . '|' . $id_mat . '|' . $id_seq] ?? null)
+        : (db_one("SELECT note_orale, note_ecrite, note_pratique FROM composer_sequence_arabe WHERE id_eleve=? AND id_mat=? AND classe=? AND id_seq=?",
+                  [$id_eleve, $id_mat, $id_classe, $id_seq]) ?: null);
+    return $row !== null && ($row['note_orale'] !== null || $row['note_ecrite'] !== null || $row['note_pratique'] !== null);
+}
+
+/** État d'une note MANQUANTE : 'annule', 'abs' (zéro), 'just' (ignorée, justifiée) ou '' (non évaluée). */
+function etat_absence_sequence_arabe(int $id_eleve, int $id_mat, int $id_classe, int $id_seq): string {
+    if (evaluation_annulee_arabe($id_eleve, $id_seq, $id_classe)) return 'annule';
+    if (absence_justifiee_arabe_val($id_eleve, $id_mat, $id_classe, $id_seq)) return 'just';
+    return (participation_sequence_arabe($id_classe, $id_seq)[$id_mat] ?? 0) >= 0.5 ? 'abs' : '';
 }
 
 // Année scolaire d'une séquence (via sequence -> trimestre).
@@ -121,6 +212,7 @@ function precharger_notes_sequence_classe_arabe(int $id_classe): void {
 // barème (Oral+Écrit+Pratique). Équivalent arabe de note_total_points côté
 // français (note_competence_sur_sequences()).
 function points_matiere_sequence_arabe(int $id_eleve, int $id_mat, int $id_classe, int $id_seq): ?float {
+    if (evaluation_annulee_arabe($id_eleve, $id_seq, $id_classe)) return null;   // évaluation annulée pour l'élève
     $preload = _cache_composer_sequence_classe_arabe()[$id_classe] ?? null;
     if ($preload !== null) {
         $row = $preload[$id_eleve . '|' . $id_mat . '|' . $id_seq] ?? null;
@@ -130,8 +222,9 @@ function points_matiere_sequence_arabe(int $id_eleve, int $id_mat, int $id_class
             [$id_eleve, $id_mat, $id_classe, $id_seq]
         ) ?: null;
     }
-    if ($row === null) return null;
-    if ($row['note_orale'] === null && $row['note_ecrite'] === null && $row['note_pratique'] === null) return null;
+    if ($row === null || ($row['note_orale'] === null && $row['note_ecrite'] === null && $row['note_pratique'] === null)) {
+        return etat_absence_sequence_arabe($id_eleve, $id_mat, $id_classe, $id_seq) === 'abs' ? 0.0 : null;   // absent : zéro
+    }
     return (float) ($row['note_orale'] ?? 0) + (float) ($row['note_ecrite'] ?? 0) + (float) ($row['note_pratique'] ?? 0);
 }
 
@@ -167,6 +260,7 @@ function calculer_moyenne_sequence_eleve_arabe(int $id_eleve, int $id_seq, int $
 }
 
 function recalculer_moyennes_sequence_classe_arabe(int $id_classe, int $id_seq, string $val_annee): int {
+    reinitialiser_absences_arabe();   // participation et justifications relues après la saisie
     $eleves = db_all(
         "SELECT e.id_eleve FROM eleve e JOIN inscrire i ON i.id_eleve = e.id_eleve
          WHERE i.IDClasses = ? AND i.val_annee = ? AND e.statut = 'actif'",
@@ -202,6 +296,45 @@ function points_matiere_trimestre_arabe(int $id_eleve, int $id_mat, int $id_clas
 // composées au moins une fois dans le trimestre — même formule que
 // calculer_moyenne_trimestre_eleve() côté français (sans le zéro
 // automatique : piste arabe, matière non composée = exclue, jamais notée 0).
+/** Moyenne trimestrielle calculée à partir des notes, sans l'enregistrer. */
+function moyenne_trimestre_eleve_arabe(int $id_eleve, int $id_trim, int $id_classe, string $val_annee): ?float {
+    return bilan_trimestre_eleve_arabe($id_eleve, $id_trim, $id_classe, $val_annee)['moy'];
+}
+
+/**
+ * Bilan trimestriel d'un élève (règles communes aux pistes, 14/12/2026) :
+ *  - moy        : Σpoints / (Σbarème/20), zéros d'absence compris ;
+ *  - classable  : l'élève a une VRAIE note dans au moins la moitié des
+ *                 matières qui comptent pour lui (même règle que le français :
+ *                 un élève qui n'a presque rien composé a sa moyenne, mais
+ *                 « Non classé ») ;
+ *  - annule     : toutes ses évaluations du trimestre sont annulées
+ *                 (ni moyenne, ni rang, trimestre hors moyenne annuelle).
+ */
+function bilan_trimestre_eleve_arabe(int $id_eleve, int $id_trim, int $id_classe, string $val_annee): array {
+    if (trimestre_annule_arabe($id_eleve, $id_trim, $id_classe)) {
+        return ['moy' => null, 'classable' => false, 'annule' => true, 'nb_composees' => 0, 'nb_comptees' => 0];
+    }
+    $seqs = sequences_du_trimestre($id_trim);
+    $total_bareme = 0.0; $total_points = 0.0; $nb_comptees = 0; $nb_composees = 0;
+    foreach (matieres_classe_arabe($id_classe) as $mt) {
+        $id_mat = (int) $mt['id_mat'];
+        $pts = points_matiere_trimestre_arabe($id_eleve, $id_mat, $id_classe, $id_trim, $val_annee);
+        if ($pts === null) continue;
+        $bareme = bareme_matiere_classe_arabe($id_classe, $id_mat, $val_annee);
+        $total_bareme += $bareme ? (float) $bareme['total_points'] : 20.0;
+        $total_points += $pts;
+        $nb_comptees++;
+        foreach ($seqs as $s) {
+            if (note_saisie_arabe($id_eleve, $id_mat, $id_classe, (int) $s)) { $nb_composees++; break; }
+        }
+    }
+    $coef = $total_bareme / 20;
+    $moy = $coef > 0 ? round($total_points / $coef, 2) : null;
+    return ['moy' => $moy, 'classable' => $moy !== null && $nb_composees * 2 >= $nb_comptees,
+            'annule' => false, 'nb_composees' => $nb_composees, 'nb_comptees' => $nb_comptees];
+}
+
 function calculer_moyenne_trimestre_eleve_arabe(int $id_eleve, int $id_trim, int $id_classe, string $val_annee): ?float {
     $matieres = matieres_classe_arabe($id_classe);
     $total_bareme = 0.0; $total_points = 0.0;
@@ -230,6 +363,7 @@ function calculer_moyenne_trimestre_eleve_arabe(int $id_eleve, int $id_trim, int
 }
 
 function recalculer_moyennes_trimestre_classe_arabe(int $id_classe, int $id_trim, string $val_annee): int {
+    reinitialiser_absences_arabe();   // participation et justifications relues après la saisie
     // Rafraîchit le cache séquence (utilisé par le rang par UA) puis le cache trimestre.
     foreach (sequences_du_trimestre($id_trim) as $id_seq) {
         recalculer_moyennes_sequence_classe_arabe($id_classe, $id_seq, $val_annee);
@@ -248,23 +382,44 @@ function recalculer_moyennes_trimestre_classe_arabe(int $id_classe, int $id_trim
 // Piège déjà rencontré : moyenne_trimestre_arabe.moy doit être decimal(4,2),
 // pas VARCHAR (tri lexicographique sinon) — corrigé par migration v29.
 function classement_trimestre_classe_arabe(int $id_classe, int $id_trim, string $val_annee): array {
-    $lignes = db_all(
-        "SELECT mt.id_eleve, mt.moy, e.Nom_elv, e.Prenom_elv
-         FROM moyenne_trimestre_arabe mt
-         JOIN eleve e ON e.id_eleve = mt.id_eleve
-         JOIN inscrire i ON i.id_eleve = mt.id_eleve AND i.IDClasses = mt.classe AND i.val_annee = mt.val_annee
-         WHERE mt.classe = ? AND mt.id_trim = ? AND mt.val_annee = ?
-         ORDER BY mt.moy DESC",
-        [$id_classe, $id_trim, $val_annee]
-    );
+    // Calculé à partir des notes (14/12/2026) et non plus lu dans le cache
+    // moyenne_trimestre_arabe : les zéros d'absence et les justifications
+    // sont toujours à jour, même sans « Recalculer ». Le cache reste écrit
+    // à chaque saisie (pages qui le lisent encore directement).
+    static $memo = [];
+    $cle = "$id_classe|$id_trim|$val_annee";
+    if (isset($memo[$cle])) return $memo[$cle];
+    precharger_notes_sequence_classe_arabe($id_classe);
+    $lignes = [];
+    foreach (db_all("SELECT e.id_eleve, e.Nom_elv, e.Prenom_elv FROM eleve e
+                     JOIN inscrire i ON i.id_eleve = e.id_eleve AND i.IDClasses = ? AND i.val_annee = ?
+                     WHERE e.statut = 'actif'", [$id_classe, $val_annee]) as $e) {
+        $b = bilan_trimestre_eleve_arabe((int) $e['id_eleve'], $id_trim, $id_classe, $val_annee);
+        if ($b['moy'] !== null) $lignes[] = $e + $b;
+    }
+    return $memo[$cle] = classement_lignes_arabe($lignes);
+}
 
-    $n = count($lignes); $nb_admis = 0; $somme = 0.0; $nb_classes_val = 0;
+/**
+ * Rangs et statistiques d'une liste [id_eleve, moy, Nom_elv, Prenom_elv…],
+ * triée par moyenne décroissante (ex aequo : ordre alphabétique).
+ */
+function classement_lignes_arabe(array $lignes): array {
+    // Non classé (« classable » = false) : moyenne visible, mais ni rang, ni
+    // statistiques de classe — rangé après les classés.
+    $rang_tri = fn($l) => $l['moy'] === null ? 2 : (($l['classable'] ?? true) ? 0 : 1);
+    usort($lignes, function ($a, $b) use ($rang_tri) {
+        if ($rang_tri($a) !== $rang_tri($b)) return $rang_tri($a) <=> $rang_tri($b);
+        if ($a['moy'] !== null && $a['moy'] != $b['moy']) return $b['moy'] <=> $a['moy'];
+        return strcmp($a['Nom_elv'] . ' ' . $a['Prenom_elv'], $b['Nom_elv'] . ' ' . $b['Prenom_elv']);
+    });
+    $n = count($lignes); $nb_admis = 0; $somme = 0.0; $nb_classes_val = 0; $classees = [];
     $rang_du_groupe = 0; $moy_precedente = null;
-    foreach ($lignes as $i => &$l) {
+    foreach ($lignes as &$l) {
         $moy = $l['moy'] !== null ? (float) $l['moy'] : null;
-        if ($moy === null) { $l['rang'] = ''; $l['classement'] = 'N.C'; continue; }
+        if ($moy === null || !($l['classable'] ?? true)) { $l['rang'] = ''; $l['classement'] = 'N.C'; continue; }
         $l['classement'] = 'C';
-        $somme += $moy; $nb_classes_val++;
+        $somme += $moy; $nb_classes_val++; $classees[] = $moy;
         if ($moy >= 10) $nb_admis++;
         if ($moy_precedente === null || abs($moy - $moy_precedente) > 0.001) { $rang_du_groupe = $nb_classes_val; }
         $l['rang'] = $rang_du_groupe . ($rang_du_groupe < $nb_classes_val ? 'ex' : 'e');
@@ -276,8 +431,8 @@ function classement_trimestre_classe_arabe(int $id_classe, int $id_trim, string 
         'lignes' => $lignes, 'effectif' => $n, 'nb_classes' => $nb_classes_val, 'nb_admis' => $nb_admis,
         'taux_reussite' => $nb_classes_val > 0 ? round($nb_admis / $nb_classes_val * 100, 2) : null,
         'moy_classe' => $nb_classes_val > 0 ? round($somme / $nb_classes_val, 2) : null,
-        'moy_premier' => $nb_classes_val > 0 ? (float) $lignes[0]['moy'] : null,
-        'moy_dernier' => $nb_classes_val > 0 ? (float) $lignes[$nb_classes_val - 1]['moy'] : null,
+        'moy_premier' => $classees ? max($classees) : null,
+        'moy_dernier' => $classees ? min($classees) : null,
     ];
 }
 
@@ -286,7 +441,11 @@ function rang_eleve_trimestre_arabe(int $id_eleve, int $id_classe, int $id_trim,
     foreach ($classement['lignes'] as $l) {
         if ((int) $l['id_eleve'] === $id_eleve) {
             return [
+                // moyenne affichée même pour un élève non classé (rang « N.C ») ;
+                // 'classe' = false : pas de mention ni de tableau d'honneur.
                 'moyenne' => $l['moy'] !== null ? (float) $l['moy'] : null, 'rang' => $l['rang'],
+                'classable' => $l['classement'] === 'C', 'annule' => false,
+                'nb_composees' => $l['nb_composees'] ?? 0, 'nb_comptees' => $l['nb_comptees'] ?? 0,
                 'effectif' => $classement['effectif'], 'nb_classes' => $classement['nb_classes'],
                 'moy_classe' => $classement['moy_classe'],
                 'moy_premier' => $classement['moy_premier'], 'moy_dernier' => $classement['moy_dernier'],
@@ -296,6 +455,8 @@ function rang_eleve_trimestre_arabe(int $id_eleve, int $id_classe, int $id_trim,
     }
     return [
         'moyenne' => null, 'rang' => '', 'effectif' => $classement['effectif'],
+        'classable' => false, 'annule' => trimestre_annule_arabe($id_eleve, $id_trim, $id_classe),
+        'nb_composees' => 0, 'nb_comptees' => 0,
         'nb_classes' => $classement['nb_classes'],
         'moy_classe' => $classement['moy_classe'], 'moy_premier' => $classement['moy_premier'],
         'moy_dernier' => $classement['moy_dernier'], 'taux_reussite' => $classement['taux_reussite'],
@@ -308,23 +469,27 @@ function rang_eleve_trimestre_arabe(int $id_eleve, int $id_classe, int $id_trim,
 // séquences données puis pondération par barème sur toutes les matières.
 function moyenne_eleve_sur_sequences_arabe(int $id_eleve, int $id_classe, array $seqs, string $val_annee): array {
     $matieres = matieres_classe_arabe($id_classe);
-    $total_bareme = 0.0; $total_points = 0.0; $nb_composees = 0;
+    $total_bareme = 0.0; $total_points = 0.0; $nb_composees = 0; $nb_comptees = 0;
     foreach ($matieres as $mt) {
         $id_mat = (int) $mt['id_mat'];
-        $pts = [];
+        $pts = []; $saisie = false;
         foreach ($seqs as $id_seq) {
             $p = points_matiere_sequence_arabe($id_eleve, $id_mat, $id_classe, (int) $id_seq);
             if ($p !== null) $pts[] = $p;
+            $saisie = $saisie || note_saisie_arabe($id_eleve, $id_mat, $id_classe, (int) $id_seq);
         }
         if (!$pts) continue;
+        $nb_comptees++;
+        if ($saisie) $nb_composees++;
         $bareme = bareme_matiere_classe_arabe($id_classe, $id_mat, $val_annee);
         $total_bareme += $bareme ? (float) $bareme['total_points'] : 20.0;
         $total_points += array_sum($pts) / count($pts);
-        $nb_composees++;
     }
     $coef = $total_bareme / 20;
     $moyenne = $coef > 0 ? round($total_points / $coef, 2) : null;
-    $classable = count($matieres) > 0 && ($nb_composees / count($matieres)) >= 0.5;
+    // Même règle que le trimestre : classé s'il a une vraie note dans au
+    // moins la moitié des matières qui comptent pour lui.
+    $classable = $moyenne !== null && $nb_composees * 2 >= $nb_comptees;
     return ['moyenne' => $moyenne, 'classable' => $classable];
 }
 
@@ -407,37 +572,41 @@ function note_matiere_annuelle_arabe(int $id_eleve, int $id_mat, int $id_classe,
 // ── Classement annuel d'une classe (piste arabe) — même algorithme que
 // classement_trimestre_classe_arabe(). moyenne_annuelle_arabe.moy est FLOAT.
 function classement_annuel_classe_arabe(int $id_classe, string $val_annee): array {
-    $lignes = db_all(
-        "SELECT ma.id_eleve, ma.moy, ma.Nb_trim, e.Nom_elv, e.Prenom_elv
-         FROM moyenne_annuelle_arabe ma
-         JOIN eleve e ON e.id_eleve = ma.id_eleve
-         JOIN inscrire i ON i.id_eleve = ma.id_eleve AND i.IDClasses = ma.classe AND i.val_annee = ma.val_annee
-         WHERE ma.classe = ? AND ma.val_annee = ?
-         ORDER BY (ma.moy IS NULL) ASC, ma.moy DESC",
-        [$id_classe, $val_annee]
-    );
-
-    $n = count($lignes); $nb_admis = 0; $somme = 0.0; $nb_classes_val = 0;
-    $rang_du_groupe = 0; $moy_precedente = null;
-    foreach ($lignes as $i => &$l) {
-        $moy = $l['moy'] !== null ? (float) $l['moy'] : null;
-        if ($moy === null) { $l['rang'] = ''; $l['classement'] = 'N.C'; continue; }
-        $l['classement'] = 'C';
-        $somme += $moy; $nb_classes_val++;
-        if ($moy >= 10) $nb_admis++;
-        if ($moy_precedente === null || abs($moy - $moy_precedente) > 0.001) { $rang_du_groupe = $nb_classes_val; }
-        $l['rang'] = $rang_du_groupe . ($rang_du_groupe < $nb_classes_val ? 'ex' : 'e');
-        $moy_precedente = $moy;
+    // Calculé à partir des classements trimestriels (eux-mêmes calculés sur
+    // les notes, zéros d'absence compris) : moyenne des trimestres où
+    // l'élève a une moyenne — jamais un cache moyenne_annuelle_arabe périmé.
+    // Règle commune (14/12/2026) : diviseur = trimestres ÉVALUÉS pour la
+    // classe (au moins une moyenne), sauf ceux annulés pour l'élève ; un
+    // trimestre évalué sans moyenne pour lui compte 0. Classé à l'année s'il
+    // l'a été au moins à un trimestre.
+    static $memo = [];
+    $cle = "$id_classe|$val_annee";
+    if (isset($memo[$cle])) return $memo[$cle];
+    $eleves = db_all("SELECT e.id_eleve, e.Nom_elv, e.Prenom_elv FROM eleve e
+                      JOIN inscrire i ON i.id_eleve = e.id_eleve AND i.IDClasses = ? AND i.val_annee = ?
+                      WHERE e.statut = 'actif'", [$id_classe, $val_annee]);
+    $par_trim = [];
+    foreach (trimestres_de_annee($val_annee) as $id_trim) {
+        $c = classement_trimestre_classe_arabe($id_classe, (int) $id_trim, $val_annee);
+        if (!$c['lignes']) continue;                         // trimestre pas encore évalué
+        $idx = [];
+        foreach ($c['lignes'] as $l) $idx[(int) $l['id_eleve']] = $l;
+        $par_trim[(int) $id_trim] = $idx;
     }
-    unset($l);
-
-    return [
-        'lignes' => $lignes, 'effectif' => $n, 'nb_classes' => $nb_classes_val, 'nb_admis' => $nb_admis,
-        'taux_reussite' => $nb_classes_val > 0 ? round($nb_admis / $nb_classes_val * 100, 2) : null,
-        'moy_classe' => $nb_classes_val > 0 ? round($somme / $nb_classes_val, 2) : null,
-        'moy_premier' => $nb_classes_val > 0 ? (float) $lignes[0]['moy'] : null,
-        'moy_dernier' => $nb_classes_val > 0 ? (float) $lignes[$nb_classes_val - 1]['moy'] : null,
-    ];
+    $lignes = [];
+    foreach ($eleves as $e) {
+        $eid = (int) $e['id_eleve'];
+        $somme = 0.0; $nb = 0; $classe_une_fois = false;
+        foreach ($par_trim as $id_trim => $idx) {
+            if (trimestre_annule_arabe($eid, $id_trim, $id_classe)) continue;
+            $nb++;
+            $l = $idx[$eid] ?? null;
+            if ($l !== null) { $somme += (float) $l['moy']; $classe_une_fois = $classe_une_fois || $l['classement'] === 'C'; }
+        }
+        if ($nb === 0) continue;
+        $lignes[] = $e + ['Nb_trim' => $nb, 'moy' => round($somme / $nb, 2), 'classable' => $classe_une_fois];
+    }
+    return $memo[$cle] = classement_lignes_arabe($lignes);
 }
 
 function rang_eleve_annuel_arabe(int $id_eleve, int $id_classe, string $val_annee): array {
@@ -446,6 +615,7 @@ function rang_eleve_annuel_arabe(int $id_eleve, int $id_classe, string $val_anne
         if ((int) $l['id_eleve'] === $id_eleve) {
             return [
                 'moyenne' => $l['moy'] !== null ? (float) $l['moy'] : null, 'rang' => $l['rang'],
+                'classable' => $l['classement'] === 'C',
                 'nb_trim' => (int) $l['Nb_trim'], 'effectif' => $classement['effectif'],
                 'moy_classe' => $classement['moy_classe'], 'moy_premier' => $classement['moy_premier'],
                 'moy_dernier' => $classement['moy_dernier'], 'taux_reussite' => $classement['taux_reussite'],
@@ -453,7 +623,7 @@ function rang_eleve_annuel_arabe(int $id_eleve, int $id_classe, string $val_anne
         }
     }
     return [
-        'moyenne' => null, 'rang' => '', 'nb_trim' => 0, 'effectif' => $classement['effectif'],
+        'moyenne' => null, 'rang' => '', 'classable' => false, 'nb_trim' => 0, 'effectif' => $classement['effectif'],
         'moy_classe' => $classement['moy_classe'], 'moy_premier' => $classement['moy_premier'],
         'moy_dernier' => $classement['moy_dernier'], 'taux_reussite' => $classement['taux_reussite'],
     ];
@@ -481,9 +651,17 @@ function eleves_non_evalues_classe_arabe(int $id_classe, string $val_annee, stri
     $resultat = [];
     foreach ($inscrits as $e) {
         $l = $idx[(int) $e['id_eleve']] ?? null;
-        if ($l === null || $l['moy'] === null) {
-            $resultat[] = $e + ['raison' => 'Aucune moyenne calculée', 'moy' => $l['moy'] ?? null];
+        if ($l !== null && $l['classement'] === 'C') continue;
+        if ($l === null) {
+            $raison = ($vue !== 'annee' && $id_trim && trimestre_annule_arabe((int) $e['id_eleve'], $id_trim, $id_classe))
+                ? 'Trimestre annulé' : 'Aucune moyenne calculée';
+        } elseif (isset($l['nb_comptees'])) {
+            $raison = 'Non classé : ' . (int) $l['nb_composees'] . ' matière(s) composée(s) sur ' . (int) $l['nb_comptees']
+                    . ((int) $l['nb_composees'] === 0 ? ' — aucune note ce trimestre' : '');
+        } else {
+            $raison = 'Non classé sur l\'année';
         }
+        $resultat[] = $e + ['raison' => $raison, 'moy' => $l['moy'] ?? null];
     }
     return $resultat;
 }

@@ -535,11 +535,18 @@ function dessiner_bulletin_trimestriel_arabe(
             $moy = $note['moyenne'];
             if ($moy !== null) { $T_bareme += $bareme_pts; $T_points += $moy; }
 
-            $d1 = ($id_seq1 && $bareme) ? detail_sequence_matiere_arabe($id, $id_mat, $id_classe, $id_seq1) : null;
-            $d2 = ($id_seq2 && $bareme) ? detail_sequence_matiere_arabe($id, $id_mat, $id_classe, $id_seq2) : null;
+            // Évaluation annulée pour l'élève (piste arabe) : rien n'est affiché.
+            $d1 = ($id_seq1 && $bareme && !evaluation_annulee_arabe($id, $id_seq1, $id_classe)) ? detail_sequence_matiere_arabe($id, $id_mat, $id_classe, $id_seq1) : null;
+            $d2 = ($id_seq2 && $bareme && !evaluation_annulee_arabe($id, $id_seq2, $id_classe)) ? detail_sequence_matiere_arabe($id, $id_mat, $id_classe, $id_seq2) : null;
             $sommeNonNull = fn(?array $d) => $d === null ? null : array_sum(array_filter([$d['orale'], $d['ecrite'], $d['pratique']], fn($v) => $v !== null));
             $pts1 = $bareme ? $sommeNonNull($d1) : $note['note1'];
             $pts2 = $bareme ? $sommeNonNull($d2) : $note['note2'];
+            // Note manquante (14/12/2026) : 'abs' = absent, compté ZÉRO ;
+            // 'just' = absence justifiée, matière ignorée pour l'élève.
+            $etat1 = ($id_seq1 && $pts1 === null) ? etat_absence_sequence_arabe($id, $id_mat, $id_classe, $id_seq1) : '';
+            $etat2 = ($id_seq2 && $pts2 === null) ? etat_absence_sequence_arabe($id, $id_mat, $id_classe, $id_seq2) : '';
+            if ($etat1 === 'abs' && $bareme) $pts1 = 0.0;
+            if ($etat2 === 'abs' && $bareme) $pts2 = 0.0;
             if ($pts1 !== null) { $T_bareme_seq1 += $bareme_pts; $T_points_seq1 += $pts1; }
             if ($pts2 !== null) { $T_bareme_seq2 += $bareme_pts; $T_points_seq2 += $pts2; }
 
@@ -594,7 +601,7 @@ function dessiner_bulletin_trimestriel_arabe(
                 while ($txt !== '' && $pdf->GetStringWidth($txt) > $w_sub - 1 && $taille > 6) { $taille -= 0.25; $pdf->SetFontSize($taille); }
                 $pdf->Cell($w_sub, $h_row, $txt, 1, 0, 'C');
             };
-            foreach ([['d' => $d1, 'total' => $pts1], ['d' => $d2, 'total' => $pts2]] as $ua) {
+            foreach ([['d' => $d1, 'total' => $pts1, 'etat' => $etat1], ['d' => $d2, 'total' => $pts2, 'etat' => $etat2]] as $ua) {
                 foreach (['orale', 'ecrite', 'pratique'] as $ch) {
                     $v = $ua['d'][$ch] ?? null;
                     $seuil = $bareme ? (float) $bareme[$ch] / 2 : null;
@@ -609,7 +616,9 @@ function dessiner_bulletin_trimestriel_arabe(
                 $pdf->SetFont($police_ch, 'B', 10);
                 $pdf->SetTextColor($rouge_total ? 255 : 0, 0, 0);
                 $pdf->SetXY($xx, $y);
-                $cell_note($ua['total'] !== null ? rtrim(rtrim(number_format($ua['total'], 2), '0'), '.') : '', 10, 'B');
+                if ($ua['etat'] === 'abs') { $pdf->SetTextColor(255, 0, 0); $cell_note('ABS', 9, 'B'); }          // absent : 0
+                elseif ($ua['etat'] === 'just') { $pdf->SetTextColor(90, 90, 90); $cell_note('ABJ', 8, 'B'); }   // absence justifiée
+                else $cell_note($ua['total'] !== null ? rtrim(rtrim(number_format($ua['total'], 2), '0'), '.') : '', 10, 'B');
                 $pdf->SetFont($police_ch, '', 9);
                 $xx += $w_sub;
             }
@@ -649,11 +658,11 @@ function dessiner_bulletin_trimestriel_arabe(
     $rang_seq1_txt = ''; $rang_seq2_txt = '';
     if ($id_seq1) {
         $cl1 = classement_sur_sequences_arabe($id_classe, [$id_seq1], $val_annee);
-        foreach ($cl1['lignes'] as $l) { if ((int) $l['id_eleve'] === $id) { $rang_seq1_txt = $l['rang'] !== '' ? $l['rang'] . '/' . $cl1['nb_classes'] : ''; break; } }
+        foreach ($cl1['lignes'] as $l) { if ((int) $l['id_eleve'] === $id) { $rang_seq1_txt = $l['rang'] !== '' ? $l['rang'] . '/' . $cl1['nb_classes'] : ($l['moy'] !== null ? 'N.C' : ''); break; } }
     }
     if ($id_seq2) {
         $cl2 = classement_sur_sequences_arabe($id_classe, [$id_seq2], $val_annee);
-        foreach ($cl2['lignes'] as $l) { if ((int) $l['id_eleve'] === $id) { $rang_seq2_txt = $l['rang'] !== '' ? $l['rang'] . '/' . $cl2['nb_classes'] : ''; break; } }
+        foreach ($cl2['lignes'] as $l) { if ((int) $l['id_eleve'] === $id) { $rang_seq2_txt = $l['rang'] !== '' ? $l['rang'] . '/' . $cl2['nb_classes'] : ($l['moy'] !== null ? 'N.C' : ''); break; } }
     }
 
     pdf_fill($pdf, 'totaux_tableau_arabe');
@@ -727,7 +736,10 @@ function dessiner_bulletin_trimestriel_arabe(
     $lignes_res = [
         ['TOTAL POINTS', 'مجموع النقاط', 'entete_tableau_arabe', number_format($T_points, 2) . ' / ' . (int) $T_bareme],
         ['MOYENNE', 'المعدل', 'cellule_resultat', ($resultat['moyenne'] !== null ? number_format($resultat['moyenne'], 2) : '—') . ' / 20'],
-        ['RANG', 'الترتيب', 'entete_tableau_arabe', ($resultat['rang'] ?: '—') . ($resultat['rang'] ? ' / ' . $resultat['effectif'] : '')],
+        // Non classé : a composé moins de la moitié des matières ; Annulé : trimestre annulé (piste arabe).
+        ['RANG', 'الترتيب', 'entete_tableau_arabe', !empty($resultat['annule']) ? 'Annulé'
+            : ($resultat['rang'] ? $resultat['rang'] . ' / ' . $resultat['effectif']
+            : ($resultat['moyenne'] !== null ? 'Non classé' : '—'))],
         ['APPRECIATION', 'التقدير', 'cellule_resultat', appreciation_moyenne_arabe($resultat['moyenne'])],
     ];
     $w_res_lbl = 26; $w_res_val = $w4[3] - $w_res_lbl;

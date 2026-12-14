@@ -54,6 +54,8 @@ $menu = [
         // Absence d'un élève à une ÉVALUATION (note justifiée ou comptée 0) — renommé le
         // 30/11/2026 : « Absences » se confondait avec les heures d'absence de Discipline.
         ['Absences aux évaluations', 'secondaire/commun/pages/absences/index.php',     'clipboard-x',        ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT']],
+        // Arrivée tardive, départ, maladie longue (14/12/2026) — piste française seule.
+        ['Annulation de trimestre', 'secondaire/commun/pages/annulation_trimestre/index.php', 'calendar-x', ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR']],
         ['Bulletins',            'secondaire/general/pages/bulletins/index.php',        'file-earmark-text',  ['ADMIN','PROVISEUR', 'FONDATEUR','CENSEUR','ENSEIGNANT'], 'pp'],
         ['Couvertures de bulletins', 'secondaire/commun/pages/couvertures/index.php', 'journal-bookmark', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SECRETAIRE']],
         ['Analyse des performances', 'secondaire/commun/pages/analyse/index.php', 'graph-up-arrow', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG']],
@@ -166,6 +168,7 @@ if ($piste_arabe_menu) {
         $menu['Pédagogie'][] = ['Matières & coefficients', 'secondaire/commun/pages/arabe/matieres.php', 'diagram-3',     ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR']];
         $menu['Pédagogie'][] = ['Saisie des notes',        'secondaire/commun/pages/arabe/notes.php',    'pencil-square', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
         $menu['Pédagogie'][] = ['Saisie par trimestre',    'secondaire/commun/pages/arabe/notes_trimestre.php', 'calendar3-range', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
+        $menu['Pédagogie'][] = ['Annulation de trimestre', 'secondaire/commun/pages/arabe/annulation_trimestre.php', 'calendar-x', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR']];
         $menu['Pédagogie'][] = ['Bulletins',               'secondaire/commun/pages/arabe/bulletins.php', 'file-earmark-text', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','ENSEIGNANT']];
         $menu['Pédagogie'][] = ['Analyse des performances', 'secondaire/commun/pages/arabe/performances.php', 'graph-up-arrow', ['ADMIN','PROVISEUR','FONDATEUR','CENSEUR','SG']];
         // Mêmes pages que la piste française (hors conseil de classe), sur les notes arabes.

@@ -354,16 +354,23 @@ function moy_eleve_bull(int $eid, array $discs, array $seq_ids, array $ni, array
     return [$moy, $classe_ok, $coef];
 }
 
+// Trimestre annulé pour l'élève (Annulation de trimestre, piste française) :
+// ni moyenne ni rang — même règle que le conseil de classe (14/12/2026).
+$annules_b = pv_annules_trimestre((int) $insc['id_classe'], (int) $id_annee, (int) $id_trim);
+
 // Moyennes classe (pour rang)
 $all_moys = [];
 foreach ($enrolled_ids as $eid) {
     [$m, $ok] = moy_eleve_bull($eid, $disciplines, $seq_ids, $notes_idx, $abs_just, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes);
-    if ($ok && $m !== null) $all_moys[$eid] = $m;
+    if ($ok && $m !== null && empty($annules_b[$eid])) $all_moys[$eid] = $m;
 }
 arsort($all_moys);
 
 // Données élève courant
 [$moy_generale, $est_classe] = moy_eleve_bull($id_eleve, $disciplines, $seq_ids, $notes_idx, $abs_just, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes);
+if (!empty($annules_b[$id_eleve])) { $moy_generale = null; $est_classe = false; }
+// Texte à la place du rang : trimestre annulé, ou non classé.
+$sans_rang = !empty($annules_b[$id_eleve]) ? bt('Annulé', 'Cancelled') : ($moy_generale !== null && !$est_classe ? bt('Non classé', 'Not ranked') : '-');
 $rang_general = null;
 if ($est_classe && $moy_generale !== null) {
     $rang_general = 1;
@@ -500,14 +507,14 @@ function checkbox_ltm(FPDF $pdf, float $x, float $y, bool $checked, float $s = 3
 // sera réellement dessiné ici, donc jamais de débordement). Laisse le
 // curseur à (x+$w, y) — comme un Cell(ln=0) — à l'appelant de gérer la
 // suite (Ln(), SetX()...).
-function cell_rang(FPDF $pdf, float $w, float $h, ?int $rang, string $suffixe, int $border, string $align, float $taille, bool $bold = true): void {
+function cell_rang(FPDF $pdf, float $w, float $h, ?int $rang, string $suffixe, int $border, string $align, float $taille, bool $bold = true, string $sans_rang = '-'): void {
     $x = $pdf->GetX(); $y = $pdf->GetY();
     $style = $bold ? 'B' : '';
     if ($border) { $pdf->Rect($x, $y, $w, $h); }
     if ($rang === null) {
         $pdf->SetFont('Arial', $style, $taille);
         $pdf->SetXY($x, $y);
-        $pdf->Cell($w, $h, '-', 0, 0, $align);
+        $pdf->Cell($w, $h, u($sans_rang), 0, 0, $align);   // « - », « Non classé » ou « Annulé »
         $pdf->SetXY($x + $w, $y);
         return;
     }
@@ -1127,7 +1134,7 @@ $moy_str     = $moy_generale !== null ? fmt_note_b($moy_generale) . ' / 20' : '-
 // le "e" ordinal en exposant (demande explicite) ; la largeur du "e" en
 // taille normale ici est légèrement supérieure à ce qui sera réellement
 // dessiné, donc jamais de débordement.
-$rang_str    = $rang_general !== null ? $rang_general . 'e / ' . $nb_classes : '-';
+$rang_str    = $rang_general !== null ? $rang_general . 'e / ' . $nb_classes : $sans_rang;
 $mention_str = $moy_generale !== null ? mention_gen_b($moy_generale) : '';
 $xM = $xR + $w_rap;
 // Toutes les cellules à $h_ligne — hauteur harmonisée avec Rappel/Eval juste
@@ -1149,7 +1156,7 @@ $pdf->SetX($xM);
 cell2l($pdf, $w_moy, $hM3, bt('RANG', 'RANK'), '', 'C', true, 10, 4);
 $pdf->Ln($hM3); $pdf->SetX($xM);
 $taille_rang = cell2l_taille_ajustee($pdf, $rang_str, 'B', $w_moy - 2.4, 12, 7);
-cell_rang($pdf, $w_moy, $hM4, $rang_general, ' / ' . $nb_classes, 1, 'C', $taille_rang);
+cell_rang($pdf, $w_moy, $hM4, $rang_general, ' / ' . $nb_classes, 1, 'C', $taille_rang, true, $sans_rang);
 $pdf->Ln($hM4); $pdf->SetX($xM);
 
 $pdf->SetX($xM);

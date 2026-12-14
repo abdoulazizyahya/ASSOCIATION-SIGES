@@ -71,7 +71,7 @@ if ($id_classe && $periode_choisie) {
     if ($classement) {
         foreach ($classement['lignes'] as $l) {
             $moy_idx[(int) $l['id_eleve']]  = $l['moy'] !== null ? (float) $l['moy'] : null;
-            $rang_idx[(int) $l['id_eleve']] = $l['rang'] ?: null;
+            $rang_idx[(int) $l['id_eleve']] = $l['rang'] ?: ($l['moy'] !== null ? 'N.C' : null);
         }
     }
     foreach ($eleves_raw as &$el) {
@@ -81,7 +81,9 @@ if ($id_classe && $periode_choisie) {
     unset($el);
 
     if ($ordre === 'merite') {
-        usort($eleves_raw, fn($a, $b) => ($b['moy'] ?? -1) <=> ($a['moy'] ?? -1));
+        // Classés d'abord (par moyenne), puis les non classés « N.C », puis sans moyenne.
+        $grp = fn($e) => $e['moy'] === null ? 2 : (($e['rang'] ?? '') === 'N.C' ? 1 : 0);
+        usort($eleves_raw, fn($a, $b) => [$grp($a), $b['moy'] ?? -1] <=> [$grp($b), $a['moy'] ?? -1]);
     }
     $eleves = $eleves_raw;
 }

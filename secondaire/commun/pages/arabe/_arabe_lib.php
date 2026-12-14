@@ -71,7 +71,9 @@ function ar_moyenne_ponderee(array $notes, array $coefs): array {
  *   'moy_mat'  => [id_eleve][id_mat] => ?float, 'rang_mat' => [id_eleve][id_mat] => int,
  *   'moy_seq'  => [id_eleve][id_seq] => ?float, 'rang_seq' => [id_eleve][id_seq] => int,
  *   'moy'      => [id_eleve] => ?float, 'points' => [id_eleve] => float, 'coefs' => [id_eleve] => int,
- *   'rang'     => [id_eleve] => int,
+ *   'rang'     => [id_eleve] => int (élèves CLASSÉS seulement),
+ *   'classable'=> [id_eleve] => bool : vraie note dans au moins la moitié des matières qui comptent pour lui,
+ *   'nb_composees' / 'nb_comptees' => [id_eleve] => int, 'annule' => [id_eleve] => true (trimestre annulé, piste arabe),
  *   'groupes'  => [id_groupe|0 => ['fr', 'ar', 'mats' => [id_mat…]]],
  *   'profil'   => ['effectif', 'classes', 'moy_classe', 'premier', 'dernier', 'admis', 'taux'],
  * ]
@@ -88,7 +90,12 @@ function ar_resultats_trimestre(int $id_classe, int $id_trim, int $id_annee): ar
     }
     $r = ['matieres' => $matieres, 'sequences' => $sequences, 'eleves' => $eleves, 'notes' => [],
           'moy_mat' => [], 'rang_mat' => [], 'moy_seq' => [], 'rang_seq' => [],
-          'moy' => [], 'points' => [], 'coefs' => [], 'rang' => [], 'groupes' => [], 'profil' => []];
+          'moy' => [], 'points' => [], 'coefs' => [], 'rang' => [], 'groupes' => [], 'profil' => [],
+          'abs' => [], 'just' => [],    // [id_eleve][id_mat][id_seq] => true : absent (zéro) / absence justifiée
+          'classable' => [], 'nb_composees' => [], 'nb_comptees' => [], 'annule' => []];
+    // Trimestre annulé pour l'élève (piste arabe, séparé du français) : hors calcul.
+    foreach (ar_trimestres_annules(array_keys($eleves), $id_trim) as $eid => $_) $r['annule'][$eid] = true;
+    $evalues = array_values(array_diff(array_keys($eleves), array_keys($r['annule'])));
 
     foreach ($matieres as $m) {
         $g = (int) ($m['id_groupe'] ?? 0);
@@ -98,13 +105,14 @@ function ar_resultats_trimestre(int $id_classe, int $id_trim, int $id_annee): ar
 
     $ids_seq = array_map('intval', array_column($sequences, 'id'));
     if ($eleves && $ids_seq && $coefs) {
-        $in_e = implode(',', array_keys($eleves));
+        $in_e = implode(',', $evalues ?: [0]);
         $in_s = implode(',', $ids_seq);
         $in_m = implode(',', array_keys($coefs));
         foreach (db_all("SELECT id_eleve, id_mat, id_seq, valeur FROM note_arabe
                           WHERE id_eleve IN ($in_e) AND id_seq IN ($in_s) AND id_mat IN ($in_m) AND valeur IS NOT NULL") as $n) {
             $r['notes'][(int) $n['id_eleve']][(int) $n['id_mat']][(int) $n['id_seq']] = (float) $n['valeur'];
         }
+        ar_appliquer_absences($r, $evalues, array_keys($coefs), $ids_seq);
     }
 
     $par_mat = [];   // [id_mat][id_eleve] => moyenne (rangs par matière)
@@ -123,12 +131,22 @@ function ar_resultats_trimestre(int $id_classe, int $id_trim, int $id_annee): ar
             $par_seq[$s][$eid] = $r['moy_seq'][$eid][$s];
         }
         [$r['moy'][$eid], $r['points'][$eid], $r['coefs'][$eid]] = ar_moyenne_ponderee($r['moy_mat'][$eid], $coefs);
+        // Non classé (même règle que le français) : vraie note (pas un zéro
+        // d'absence) dans moins de la moitié des matières qui comptent pour lui.
+        $nc = 0; $nr = 0;
+        foreach ($coefs as $id_mat => $c) {
+            if ($r['moy_mat'][$eid][$id_mat] === null) continue;
+            $nc++;
+            if (count(array_diff_key($nm[$id_mat] ?? [], $r['abs'][$eid][$id_mat] ?? [])) > 0) $nr++;
+        }
+        $r['nb_comptees'][$eid] = $nc; $r['nb_composees'][$eid] = $nr;
+        $r['classable'][$eid] = $r['moy'][$eid] !== null && $nr * 2 >= $nc;
     }
-    $r['rang'] = ar_rangs($r['moy']);
+    $r['rang'] = ar_rangs(array_filter($r['moy'], fn($m, $eid) => !empty($r['classable'][$eid]), ARRAY_FILTER_USE_BOTH));
     foreach ($par_mat as $id_mat => $vals) foreach (ar_rangs($vals) as $eid => $rg) $r['rang_mat'][$eid][$id_mat] = $rg;
     foreach ($par_seq as $s => $vals) foreach (ar_rangs($vals) as $eid => $rg) $r['rang_seq'][$eid][$s] = $rg;
 
-    $classees = array_values(array_filter($r['moy'], fn($m) => $m !== null));
+    $classees = array_values(array_filter($r['moy'], fn($m, $eid) => $m !== null && !empty($r['classable'][$eid]), ARRAY_FILTER_USE_BOTH));
     $admis = count(array_filter($classees, fn($m) => round($m, 2) >= 10));
     $r['profil'] = [
         'effectif'   => count($eleves),
@@ -140,6 +158,61 @@ function ar_resultats_trimestre(int $id_classe, int $id_trim, int $id_annee): ar
         'taux'       => $classees ? $admis * 100 / count($classees) : null,
     ];
     return $r;
+}
+
+/**
+ * Absences aux évaluations (14/12/2026, même règle que le primaire arabe et
+ * le français) : une matière est « évaluée » à une évaluation quand au moins
+ * la MOITIÉ des élèves de la classe y ont une note. Un élève sans note est
+ * alors absent : ZÉRO (r['abs']), sauf absence justifiée (table
+ * absence_justifiee_arabe, migration v53) : la matière est ignorée pour lui
+ * à cette évaluation (r['just']), son coefficient ne compte pas.
+ */
+function ar_appliquer_absences(array &$r, array $ids_eleves, array $ids_mats, array $ids_seq): void {
+    $nb = count($ids_eleves);
+    if (!$nb || !$ids_mats || !$ids_seq) return;
+    $just = ar_absences_justifiees($ids_eleves, $ids_seq);
+    foreach ($ids_seq as $s) {
+        foreach ($ids_mats as $id_mat) {
+            $notes = 0;
+            foreach ($ids_eleves as $eid) if (isset($r['notes'][$eid][$id_mat][$s])) $notes++;
+            if ($notes * 2 < $nb) continue;                    // matière pas (encore) évaluée par la classe
+            foreach ($ids_eleves as $eid) {
+                if (isset($r['notes'][$eid][$id_mat][$s])) continue;
+                if (isset($just["$eid|$id_mat|$s"])) { $r['just'][$eid][$id_mat][$s] = true; continue; }
+                $r['notes'][$eid][$id_mat][$s] = 0.0;          // absent : zéro
+                $r['abs'][$eid][$id_mat][$s] = true;
+            }
+        }
+    }
+}
+
+/** Trimestres annulés (piste arabe) : [id_eleve => motif]. Table absente (v53 non passée) : aucun. */
+function ar_trimestres_annules(array $ids_eleves, int $id_trim): array {
+    if (!$ids_eleves || !$id_trim) return [];
+    try {
+        return array_column(db_all("SELECT id_eleve, COALESCE(motif, '') AS motif FROM trimestre_annulation_arabe
+                                    WHERE id_trim = ? AND id_eleve IN (" . implode(',', array_map('intval', $ids_eleves)) . ")", [$id_trim]),
+                            'motif', 'id_eleve');
+    } catch (\Throwable $e) {
+        return [];
+    }
+}
+
+/** Absences justifiées : ["id_eleve|id_mat|id_seq" => raison]. Table absente (v53 non passée) : aucune. */
+function ar_absences_justifiees(array $ids_eleves, array $ids_seq): array {
+    if (!$ids_eleves || !$ids_seq) return [];
+    $out = [];
+    try {
+        foreach (db_all("SELECT id_eleve, id_mat, id_seq, raison FROM absence_justifiee_arabe
+                         WHERE id_eleve IN (" . implode(',', array_map('intval', $ids_eleves)) . ")
+                           AND id_seq IN (" . implode(',', array_map('intval', $ids_seq)) . ")") as $j) {
+            $out[$j['id_eleve'] . '|' . $j['id_mat'] . '|' . $j['id_seq']] = (string) ($j['raison'] ?? '');
+        }
+    } catch (\Throwable $e) {
+        return [];
+    }
+    return $out;
 }
 
 /** Moyenne d'un groupe de matières pour un élève : [moyenne|null, points, coefs]. */
@@ -218,20 +291,29 @@ function ar_trimestres_annee(int $id_classe, int $id_annee): array {
 }
 
 /**
- * Moyenne annuelle arabe : moyenne des SEULS trimestres où l'élève est classé
- * (même règle que le technique / la classe « Matières » dans
- * pv_moy_annuelle_comp) — aucun trimestre classé : non classé, jamais 0.
+ * Moyenne annuelle arabe (règle des pistes arabes, primaire et secondaire,
+ * 14/12/2026) : somme des moyennes trimestrielles divisée par le nombre de
+ * trimestres ÉVALUÉS pour la classe, sauf ceux ANNULÉS pour l'élève ; un
+ * trimestre évalué où il n'a pas de moyenne compte 0, un trimestre où il est
+ * non classé compte sa moyenne (zéros d'absence compris). 'classable' : classé
+ * à au moins un trimestre.
  */
 function ar_moy_annuelle(array $par_trim): array {
-    $vals = [];
-    foreach ($par_trim as $t) if (!empty($t['classable']) && $t['moy'] !== null) $vals[] = (float) $t['moy'];
-    return ['moy' => $vals ? array_sum($vals) / count($vals) : null, 'nb_evalues' => count($vals)];
+    $somme = 0.0; $nb = 0; $classe = false;
+    foreach ($par_trim as $t) {
+        if (!empty($t['annule']) || empty($t['evalue'])) continue;
+        $nb++;
+        if ($t['moy'] !== null) $somme += (float) $t['moy'];
+        $classe = $classe || !empty($t['classable']);
+    }
+    return ['moy' => $nb ? $somme / $nb : null, 'nb_evalues' => $nb, 'classable' => $nb > 0 && $classe];
 }
 
 /** Situation d'un élève pour un trimestre, au format de ar_moy_annuelle() / pv_moy_annuelle_comp(). */
 function ar_trim_eleve(array $res, int $eid): array {
     $m = $res['moy'][$eid] ?? null;
-    return ['moy' => $m, 'classable' => $m !== null, 'annule' => false, 'evalue' => ($res['profil']['classes'] ?? 0) > 0];
+    return ['moy' => $m, 'classable' => !empty($res['classable'][$eid]), 'annule' => !empty($res['annule'][$eid]),
+            'evalue' => count(array_filter($res['moy'] ?? [], fn($v) => $v !== null)) > 0];
 }
 
 /** Équivalent arabe de calc_moys_classe_periode_comp() : [id_eleve => moyenne] des élèves classés. */
@@ -241,7 +323,7 @@ function ar_moys_classe_periode(int $id_classe, int $id_annee, string $vue, int 
         $trims = ar_trimestres_annee($id_classe, $id_annee);
         foreach ($eleve_ids as $eid) {
             $r = ar_moy_annuelle(array_map(fn($t) => ar_trim_eleve($t['res'], (int) $eid), $trims));
-            if ($r['moy'] !== null) $moys[(int) $eid] = $r['moy'];
+            if ($r['moy'] !== null && $r['classable']) $moys[(int) $eid] = $r['moy'];
         }
         return $moys;
     }
@@ -249,7 +331,7 @@ function ar_moys_classe_periode(int $id_classe, int $id_annee, string $vue, int 
     $res = ar_resultats_trimestre_cache($id_classe, $id_trim, $id_annee);
     foreach ($eleve_ids as $eid) {
         $m = $res['moy'][(int) $eid] ?? null;
-        if ($m !== null) $moys[(int) $eid] = $m;
+        if ($m !== null && !empty($res['classable'][(int) $eid])) $moys[(int) $eid] = $m;
     }
     return $moys;
 }
@@ -263,7 +345,8 @@ function ar_resultats_annee(int $id_classe, int $id_annee): array {
     $trims = ar_trimestres_annee($id_classe, $id_annee);
     $base = $trims ? $trims[0]['res'] : ar_resultats_trimestre($id_classe, 0, $id_annee);
     $r = ['matieres' => $base['matieres'], 'eleves' => $base['eleves'], 'groupes' => $base['groupes'], 'trimestres' => [],
-          'moy_mat' => [], 'rang_mat' => [], 'moy_trim' => [], 'moy' => [], 'points' => [], 'rang' => [], 'profil' => []];
+          'moy_mat' => [], 'rang_mat' => [], 'moy_trim' => [], 'moy' => [], 'points' => [], 'rang' => [], 'profil' => [],
+          'classable' => [], 'annule' => []];
     $coefs = array_map('intval', array_column($base['matieres'], 'coef', 'id'));
     foreach ($trims as $t) $r['trimestres'][] = $t['trim'];
     $par_mat = [];
@@ -274,12 +357,15 @@ function ar_resultats_annee(int $id_classe, int $id_annee): array {
             $r['moy_mat'][$eid][$id_mat] = $vals ? array_sum($vals) / count($vals) : null;
             $par_mat[$id_mat][$eid] = $r['moy_mat'][$eid][$id_mat];
         }
-        $r['moy'][$eid] = ar_moy_annuelle(array_map(fn($t) => ar_trim_eleve($t['res'], (int) $eid), $trims))['moy'];
+        $an = ar_moy_annuelle(array_map(fn($t) => ar_trim_eleve($t['res'], (int) $eid), $trims));
+        $r['moy'][$eid] = $an['moy'];
+        $r['classable'][$eid] = $an['classable'];
+        if ($trims && $an['nb_evalues'] === 0 && count(array_filter($trims, fn($t) => !empty($t['res']['annule'][$eid])))) $r['annule'][$eid] = true;
         $r['points'][$eid] = ar_moyenne_ponderee($r['moy_mat'][$eid], $coefs)[1];
     }
-    $r['rang'] = ar_rangs($r['moy']);
+    $r['rang'] = ar_rangs(array_filter($r['moy'], fn($m, $eid) => !empty($r['classable'][$eid]), ARRAY_FILTER_USE_BOTH));
     foreach ($par_mat as $id_mat => $vals) foreach (ar_rangs($vals) as $eid => $rg) $r['rang_mat'][$eid][$id_mat] = $rg;
-    $classees = array_values(array_filter($r['moy'], fn($m) => $m !== null));
+    $classees = array_values(array_filter($r['moy'], fn($m, $eid) => $m !== null && !empty($r['classable'][$eid]), ARRAY_FILTER_USE_BOTH));
     $admis = count(array_filter($classees, fn($m) => round($m, 2) >= 10));
     $r['profil'] = [
         'effectif' => count($base['eleves']), 'classes' => count($classees),
@@ -367,7 +453,7 @@ function ar_releve_donnees(int $id_classe, int $id_trim, int $id_annee, bool $av
     foreach ($res['matieres'] as $i => $m) {
         $disc[] = ['id_mat' => (int) $m['id'], 'coef' => $m['coef'], 'ordre' => $i, 'matiere' => ar_libelle_matiere($m, $avec_ar)];
     }
-    return [$disc, array_filter($res['moy'], fn($v) => $v !== null), $res['moy_mat']];
+    return [$disc, array_filter($res['moy'], fn($v, $eid) => $v !== null && !empty($res['classable'][$eid]), ARRAY_FILTER_USE_BOTH), $res['moy_mat']];
 }
 
 /** Décisions automatiques de fin d'année (pas de conseil de classe arabe) : moyenne annuelle ≥ 10 → Admis. */

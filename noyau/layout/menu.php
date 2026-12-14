@@ -87,6 +87,7 @@ $menu = [
         ['--', 'Arabe'],
         ['Saisie des notes',    'primaire/pages/notes_arabe/index.php',            'pencil-square',     ['DIRECTEUR','ENSEIGNANT','SECRETAIRE']],
         ['Notes justifiées',    'primaire/pages/notes_arabe/absence_justifiee.php','person-x',          ['DIRECTEUR','ENSEIGNANT','SECRETAIRE']],
+        ['Annulation d\'évaluation','primaire/pages/notes_arabe/annulation_evaluation.php','calendar-x',     ['SECRETAIRE']],
         ['Bulletins',           'primaire/pages/bulletins_arabe/index.php',        'file-earmark-text', ['DIRECTEUR','ENSEIGNANT','SECRETAIRE']],
         ['Statistiques',        'primaire/pages/statistiques_arabe/index.php',     'bar-chart-line',    ['DIRECTEUR','ENSEIGNANT','SECRETAIRE']],
         ['Documents de classe', 'primaire/pages/statistiques_arabe/documents.php', 'files',             ['DIRECTEUR','ENSEIGNANT','SECRETAIRE']],

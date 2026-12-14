@@ -373,9 +373,12 @@ function dessiner_bulletin_annuel_arabe(
     $w_lbl = 20; $w_col = ($w_all - $w_trav - 3 - $w_lbl - $w_lbl_ar) / 4;
     $y = $y_trav0;
     $fmt = fn(?float $v): string => $v === null ? '' : number_format($v, 2);
+    // Rang, « N.C » (non classé : moins de la moitié des matières composées) ou « Annulé ».
+    $txt_rang = fn(array $r): string => !empty($r['annule']) ? 'Annulé'
+        : ($r['rang'] ? $r['rang'] . '/' . $r['effectif'] : (($r['moyenne'] ?? null) !== null ? 'N.C' : ''));
     $lignes = [
         ['Moyenne', $fmt($r_trim[0]['moyenne']), $fmt($r_trim[1]['moyenne']), $fmt($r_trim[2]['moyenne']), $fmt($resultat['moyenne']), 'المعدل'],
-        ['Rang', ($r_trim[0]['rang'] ?: '') . ($r_trim[0]['rang'] ? '/' . $r_trim[0]['effectif'] : ''), ($r_trim[1]['rang'] ?: '') . ($r_trim[1]['rang'] ? '/' . $r_trim[1]['effectif'] : ''), ($r_trim[2]['rang'] ?: '') . ($r_trim[2]['rang'] ? '/' . $r_trim[2]['effectif'] : ''), ($resultat['rang'] ?: '') . ($resultat['rang'] ? '/' . $resultat['effectif'] : ''), 'الترتيب'],
+        ['Rang', $txt_rang($r_trim[0]), $txt_rang($r_trim[1]), $txt_rang($r_trim[2]), $txt_rang($resultat), 'الترتيب'],
         ['Moy gén. Classe', $fmt($r_trim[0]['moy_classe']), $fmt($r_trim[1]['moy_classe']), $fmt($r_trim[2]['moy_classe']), $fmt($resultat['moy_classe']), 'المعدل الفصلي'],
         ['Moy. du premier', $fmt($r_trim[0]['moy_premier']), $fmt($r_trim[1]['moy_premier']), $fmt($r_trim[2]['moy_premier']), $fmt($resultat['moy_premier']), 'المعدل الأول'],
         ['Moy. dernier', $fmt($r_trim[0]['moy_dernier']), $fmt($r_trim[1]['moy_dernier']), $fmt($r_trim[2]['moy_dernier']), $fmt($resultat['moy_dernier']), 'المعدل الأخير'],

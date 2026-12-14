@@ -28,6 +28,7 @@ function mat_avg_comp(int $eid, array $comps, array $ni, array $nc, int $nb_ins)
         // zéro automatique sur l'effectif du groupe qui la suit.
         $m = (int)($c['id_matiere'] ?? 0);
         if ($m && sec_hors_serie($eid, $m)) continue;
+        if (isset($c['exclus'][$eid]) && !isset($ni[$eid][(int)$c['id']])) continue;   // absence justifiée
         $v = note_eff_comp($eid, (int)$c['id'], $ni, $nc, $m ? sec_effectif_groupe($eid, $m, $nb_ins) : $nb_ins);
         if ($v !== null) { $tot += $v; $cnt++; }
     }
@@ -54,16 +55,12 @@ function rang_eleve_b(float $avg, array $avgs_sorted): int {
     $r = 1; foreach ($avgs_sorted as $a) { if ($a > $avg) $r++; else break; } return $r;
 }
 
-function moy_eleve_bull(int $eid, array $discs, array $competences_par_mat, array $ni, array $nc, int $nb_ins, array $mats_avec_notes, int $nb_mats_an): array {
-    $tot = 0; $coef = 0; $nb_data = 0;
-    foreach ($discs as $d) {
-        if (!in_array($d['id_mat'], $mats_avec_notes)) continue;
-        if (sec_hors_serie($eid, (int)$d['id_mat'])) { $nb_mats_an--; continue; } // classe mixte
-        $avg = mat_avg_comp($eid, $competences_par_mat[$d['id_mat']] ?? [], $ni, $nc, $nb_ins);
-        if ($avg !== null) { $tot += $avg * $d['coef']; $coef += $d['coef']; $nb_data++; }
-    }
-    $moy = $coef > 0 ? $tot / $coef : null;
-    $classe_ok = $nb_mats_an > 0 && $nb_data >= ceil($nb_mats_an / 2);
+function moy_eleve_bull(int $eid, array $discs, array $competences_par_mat, array $ni, array $nc, int $nb_ins, array $mats_avec_notes, int $nb_mats_an, array $annules = []): array {
+    // Même calcul que le conseil de classe et les statistiques (14/12/2026) :
+    // absences justifiées exclues, « non classé » si l'élève a lui-même
+    // composé moins de la moitié des matières (les zéros automatiques ne
+    // comptent pas), trimestre annulé = ni moyenne ni rang.
+    [$moy, $classe_ok, $coef] = pv_moy_generale_comp($eid, $discs, $competences_par_mat, $ni, $nc, $nb_ins, $mats_avec_notes, $nb_mats_an, $annules);
     return [$moy, $classe_ok, $coef];
 }
 
@@ -78,14 +75,14 @@ function checkbox_ltm(FPDF $pdf, float $x, float $y, bool $checked, float $s = 3
     }
 }
 
-function cell_rang(FPDF $pdf, float $w, float $h, ?int $rang, string $suffixe, int $border, string $align, float $taille, bool $bold = true): void {
+function cell_rang(FPDF $pdf, float $w, float $h, ?int $rang, string $suffixe, int $border, string $align, float $taille, bool $bold = true, string $sans_rang = '-'): void {
     $x = $pdf->GetX(); $y = $pdf->GetY();
     $style = $bold ? 'B' : '';
     if ($border) { $pdf->Rect($x, $y, $w, $h); }
     if ($rang === null) {
         $pdf->SetFont('Arial', $style, $taille);
         $pdf->SetXY($x, $y);
-        $pdf->Cell($w, $h, '-', 0, 0, $align);
+        $pdf->Cell($w, $h, u($sans_rang), 0, 0, $align);   // « - », « Non classé » ou « Annulé »
         $pdf->SetXY($x + $w, $y);
         return;
     }
