@@ -6,13 +6,12 @@
  * arabe) — reproduction de primaire/pages/absences/index.php d'ABZ_MBE. Demande
  * explicite du 16/08/2026.
  *
- * Différence assumée avec la piste française : la piste arabe n'a PAS de
- * zéro automatique (vérifié, voir en-tête primaire/notes_apc_arabe.php — une matière
- * non composée est déjà simplement exclue du coefficient, jamais notée 0).
- * Cette page est donc ici un registre administratif (pourquoi la note d'un
- * élève est manquante pour telle matière/séquence), sans effet sur le calcul
- * de la moyenne — à la différence de la piste française où la justification
- * évite un zéro. Aucune recalculation à déclencher après enregistrement.
+ * Depuis le 14/12/2026, comme la piste française : quand au moins la moitié
+ * de la classe a composé la matière à cette séquence, un élève sans note est
+ * ABSENT et reçoit ZÉRO (« ABS » sur le bulletin) ; justifiée ici, l'absence
+ * annule la matière pour lui (« ABJ », coefficient non compté) — voir
+ * primaire/notes_apc_arabe.php::etat_absence_sequence_arabe(). Les moyennes
+ * du trimestre sont recalculées après chaque enregistrement.
  *
  * Séquence toujours l'évaluation ACTIVE (même politique que Saisie des
  * notes arabe) — un élève déjà noté ne peut pas être justifié pour cette
@@ -93,6 +92,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             );
             $n_saved++;
         }
+        // La justification change la moyenne (zéro <-> matière ignorée) : recalcul.
+        $id_trim_p = (int) db_val("SELECT id_trim FROM sequence WHERE id_seq=?", [$id_seq_p]);
+        if ($n_saved && $id_trim_p) {
+            recalculer_moyennes_trimestre_classe_arabe($id_classe_p, $id_trim_p, $val_annee);
+            foreach ($eleves_ids as $eid) calculer_moyenne_annuelle_eleve_arabe((int) $eid, $id_classe_p, $val_annee);
+        }
         flash_set('succes', "$n_saved absence(s) mise(s) à jour.");
     } else {
         flash_set('erreur', 'La séquence active a changé, veuillez réessayer.');
@@ -166,8 +171,8 @@ if (!$es_partiel) {
 
 <div class="alert alert-light border py-2 mb-3" style="font-size:.8rem">
   <i class="bi bi-info-circle me-1"></i>
-  Registre administratif : sur la piste arabe, une matière sans note est déjà exclue du calcul de la moyenne (jamais comptée zéro) —
-  cette justification garde simplement la raison de l'absence pour le dossier de l'élève.
+  Dès que la moitié de la classe a composé la matière, un élève sans note est <strong>absent : il reçoit zéro</strong> (« ABS » sur le bulletin).
+  Une absence <strong>justifiée</strong> ici annule la matière pour lui (« ABJ », sans effet sur sa moyenne).
   Un élève déjà noté ne peut pas être justifié pour cette séquence.
 </div>
 

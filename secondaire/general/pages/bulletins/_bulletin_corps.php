@@ -109,6 +109,10 @@ foreach ($disciplines as $d) {
     foreach ($competences_par_mat[$d['id_mat']] as &$c_c) $c_c['libelle'] = comp_court((string) $c_c['libelle']);
     unset($c_c);
 }
+// Absences justifiées (matière exclue au lieu du zéro) et trimestres annulés —
+// mêmes règles que le conseil de classe (pv_moy_generale_comp), 14/12/2026.
+$competences_par_mat = pv_attacher_exclus_comp($competences_par_mat, (int) $id_trim);
+$annules_b = pv_annules_trimestre((int) $insc['id_classe'], $id_annee, (int) $id_trim);
 $all_comp_ids = [];
 foreach ($competences_par_mat as $comps) { foreach ($comps as $c) { $all_comp_ids[] = (int)$c['id']; } }
 
@@ -171,13 +175,15 @@ $nb_mats_avec_notes = count($mats_avec_notes);
 // Moyennes classe (pour rang)
 $all_moys = [];
 foreach ($enrolled_ids as $eid) {
-    [$m, $ok] = moy_eleve_bull($eid, $disciplines, $competences_par_mat, $notes_idx, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes);
+    [$m, $ok] = moy_eleve_bull($eid, $disciplines, $competences_par_mat, $notes_idx, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes, $annules_b);
     if ($ok && $m !== null) $all_moys[$eid] = $m;
 }
 arsort($all_moys);
 
 // Données élève courant
-[$moy_generale, $est_classe, $total_coef_eleve] = moy_eleve_bull($id_eleve, $disciplines, $competences_par_mat, $notes_idx, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes);
+[$moy_generale, $est_classe, $total_coef_eleve] = moy_eleve_bull($id_eleve, $disciplines, $competences_par_mat, $notes_idx, $notes_count, $nb_inscrits, $mats_avec_notes, $nb_mats_avec_notes, $annules_b);
+// Texte à la place du rang : trimestre annulé, ou non classé (moins de la moitié des matières composées).
+$sans_rang = !empty($annules_b[$id_eleve]) ? bt('Annulé', 'Cancelled') : ($moy_generale !== null && !$est_classe ? bt('Non classé', 'Not ranked') : '-');
 $rang_general = null;
 if ($est_classe && $moy_generale !== null) {
     $rang_general = 1;
@@ -816,6 +822,7 @@ foreach ($disciplines as $d) {
             comp_dessiner($pdf, $comp, $cD, $h_txt_l, $taille_comp, bt('Aucune compétence définie pour ce trimestre.', 'No competence defined for this term.'));   // arabe : à droite, traduit : français + arabe
             $pdf->SetXY($x0 + $cD, $y0);
             $v = $comp ? note_eff_comp($id_eleve, $id_comp, $notes_idx, $notes_count, $nb_inscrits) : null;
+            if (isset($comp['exclus'][$id_eleve]) && !isset($notes_idx[$id_eleve][$id_comp])) $v = null;   // absence justifiée
             $pdf->SetFont('Arial', 'B', 9 * $zoom);
             if ($v !== null) { if ($v < 10) $pdf->SetTextColor(180, 0, 0); else $pdf->SetTextColor(0, 100, 0); }
             $pdf->Cell($cN, $h_row_reel, $v !== null ? fmt_note_b($v) : '', 1, 0, 'C', true);
@@ -849,6 +856,7 @@ foreach ($disciplines as $d) {
             $pdf->SetXY($x0 + $cD, $y0);
 
             $v = note_eff_comp($id_eleve, $id_comp, $notes_idx, $notes_count, $nb_inscrits);
+            if (isset($comp['exclus'][$id_eleve]) && !isset($notes_idx[$id_eleve][$id_comp])) $v = null;   // absence justifiée
             $pdf->SetFont('Arial', 'B', 7.5 * $zoom);
             if ($v !== null) { if ($v < 10) $pdf->SetTextColor(180, 0, 0); else $pdf->SetTextColor(0, 100, 0); }
             $pdf->Cell($cN, $h_row_reel, $v !== null ? fmt_note_b($v) : '', 1, 0, 'C', true);
@@ -1053,7 +1061,7 @@ $xR = $ml + $wB_left + $wB_mid;
 $y_res0 = $y_bas + $h_ligne;
 $total_general = ($moy_generale !== null && $total_coef_eleve > 0) ? $moy_generale * $total_coef_eleve : null;
 $moy_str     = $moy_generale !== null ? fmt_note_b($moy_generale) . ' / 20' : '- / 20';
-$rang_str    = $rang_general !== null ? $rang_general . 'e / ' . $nb_classes : '-';
+$rang_str    = $rang_general !== null ? $rang_general . 'e / ' . $nb_classes : $sans_rang;
 $mention_str = $moy_generale !== null ? mention_gen_b($moy_generale) : '';
 
 $res_rows2 = [
@@ -1077,7 +1085,7 @@ $pdf->SetTextColor(0, 0, 0);
 $pdf->SetX($xR);
 cell2l($pdf, $wB_right * 0.55, $h_ligne, 'RANG', 'Rank', 'L', false, $f5_fr, $f5_en);
 $taille_rang = cell2l_taille_ajustee($pdf, $rang_str, 'B', $wB_right * 0.45 - 2.4, 10 * $zoom, 6);
-cell_rang($pdf, $wB_right * 0.45, $h_ligne, $rang_general, ' / ' . $nb_classes, 1, 'C', $taille_rang);
+cell_rang($pdf, $wB_right * 0.45, $h_ligne, $rang_general, ' / ' . $nb_classes, 1, 'C', $taille_rang, true, $sans_rang);
 $pdf->Ln($h_ligne);
 $pdf->SetX($xR);
 // Appréciation APC de la MOYENNE (10/11/2026) au lieu de « Bien / Passable » :

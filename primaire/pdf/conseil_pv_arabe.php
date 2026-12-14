@@ -40,7 +40,7 @@ $classement = $type === 'trimestre'
 $moy_idx = []; $rang_idx = [];
 foreach ($classement['lignes'] as $l) {
     $moy_idx[(int) $l['id_eleve']]  = $l['moy'] !== null ? (float) $l['moy'] : null;
-    $rang_idx[(int) $l['id_eleve']] = $l['rang'] ?: '-';
+    $rang_idx[(int) $l['id_eleve']] = $l['rang'] ?: ($l['moy'] !== null ? 'N.C' : '-');
 }
 
 $eleves_raw = db_all(

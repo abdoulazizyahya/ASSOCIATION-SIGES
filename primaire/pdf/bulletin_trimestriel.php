@@ -660,6 +660,9 @@ function dessiner_bulletin_trimestriel(
     // dessiné par subWrite), puis x centré dessus.
     [$rp, $rs] = rang_prefixe_suffixe((string) ($resultat['rang'] ?? ''));
     $suffixeRang = ' / ' . $resultat['effectif'];
+    // Non classé (moins de la moitié des compétences composées, 14/12/2026) :
+    // le texte remplace le rang, sans « / effectif ».
+    if (($resultat['rang'] ?? '') === '' && $resultat['moyenne'] !== null) { $rp = pdf_u(bt('Non classé', 'Not ranked')); $rs = ''; $suffixeRang = ''; }
     $pdf->SetFont('Arial', 'B', 15);
     $wRang = $pdf->GetStringWidth($rp) + $pdf->GetStringWidth($suffixeRang);
     if ($rs !== '') {

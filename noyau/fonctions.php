@@ -7283,6 +7283,32 @@ function pv_note_effective_comp(int $eid, int $id_comp, array $notes_idx, array 
     return null;
 }
 
+// ==== pv_attacher_exclus_comp ====
+/** Secondaire général en compétences (14/12/2026) : absence JUSTIFIÉE
+ *  (table absence_justifiee, page « Absences aux évaluations », saisie par
+ *  matière et évaluation) à une évaluation du trimestre -> toutes les
+ *  compétences de la matière ce trimestre sont exclues pour l'élève
+ *  (c['exclus'][eid], lu par pv_moy_matiere_comp()) au lieu du zéro
+ *  automatique — même effet qu'au technique et au primaire.
+ *  @param array $competences_par_mat [id_mat => [{id, ...}, ...]] */
+function pv_attacher_exclus_comp(array $competences_par_mat, int $id_trim): array {
+    if (!$id_trim || !$competences_par_mat) return $competences_par_mat;
+    $par_mat = [];
+    foreach (db_all("SELECT aj.id_eleve, aj.id_matiere FROM absence_justifiee aj
+                     JOIN sequence s ON s.id = aj.id_seq AND s.id_trim = ?
+                     WHERE aj.justifie = 1", [$id_trim]) as $r) {
+        $par_mat[(int)$r['id_matiere']][(int)$r['id_eleve']] = true;
+    }
+    if (!$par_mat) return $competences_par_mat;
+    foreach ($competences_par_mat as $id_mat => &$comps) {
+        if (empty($par_mat[(int)$id_mat])) continue;
+        foreach ($comps as &$c) $c['exclus'] = ($c['exclus'] ?? []) + $par_mat[(int)$id_mat];
+        unset($c);
+    }
+    unset($comps);
+    return $competences_par_mat;
+}
+
 // ==== pv_moy_matiere_comp ====
 /** Moyenne d'un élève dans une matière (groupe de compétence), sur les
  *  compétences d'un trimestre donné — équivalent compétences de pv_moy_matiere().
@@ -7337,6 +7363,9 @@ function pv_moy_generale_comp(int $eid, array $disciplines, array $competences_p
         if (sec_hors_serie($eid, (int)$d['id_mat'])) { $nb_mats_avec_notes--; continue; }
         $comps = $competences_par_mat[$d['id_mat']] ?? [];
         $avg = pv_moy_matiere_comp($eid, $comps, $notes_idx, $notes_count, $nb_inscrits);
+        // Matière entièrement justifiée pour lui (absence justifiée) : hors
+        // du seuil de classement aussi, comme une matière d'une autre série.
+        if ($avg === null && array_filter($comps, fn($c) => isset($c['exclus'][$eid]))) { $nb_mats_avec_notes--; continue; }
         if ($avg !== null) { $tot += $avg * $d['coef']; $coef += $d['coef']; }
         // Technique (règle d'ABZ_MBE, la même que ses bulletins) : une
         // matière compte dès qu'elle a une moyenne, zéro automatique compris.
@@ -7393,6 +7422,7 @@ function pv_charger_donnees_comp(int $id_classe, int $id_trim, int $id_annee): a
             [$d['id_mat'], $code_niveau, $id_trim]
         );
     }
+    $competences_par_mat = pv_attacher_exclus_comp($competences_par_mat, $id_trim);   // absences justifiées
     $all_comp_ids = [];
     foreach ($competences_par_mat as $comps) { foreach ($comps as $c) { $all_comp_ids[] = (int)$c['id']; } }
     if (empty($all_comp_ids)) return $vide + ['competences_par_mat' => $competences_par_mat];

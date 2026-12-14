@@ -1476,6 +1476,23 @@ CREATE TABLE IF NOT EXISTS `chef_historique` (
   UNIQUE KEY `uk_chef_remplace` (`remplace_annee`,`remplace_trim`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
+-- ── reprise de migration_v73.sql (annulation d'évaluation, piste arabe) ──
+CREATE TABLE `evaluation_annulee_arabe` (
+  `id_eleve`       int unsigned NOT NULL,
+  `id_seq`         int NOT NULL,
+  `classe`         int NOT NULL,
+  `motif`          varchar(255) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `id_utilisateur` int DEFAULT NULL,
+  `annule_le`      timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id_eleve`,`id_seq`),
+  KEY `idx_evannar_classe_seq` (`classe`,`id_seq`),
+  KEY `fk_evannar_seq` (`id_seq`),
+  KEY `fk_evannar_utilisateur` (`id_utilisateur`),
+  CONSTRAINT `fk_evannar_eleve` FOREIGN KEY (`id_eleve`) REFERENCES `eleve` (`id_eleve`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_evannar_seq` FOREIGN KEY (`id_seq`) REFERENCES `sequence` (`id_seq`) ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT `fk_evannar_utilisateur` FOREIGN KEY (`id_utilisateur`) REFERENCES `user` (`id_user`) ON DELETE SET NULL ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 /*!40103 SET TIME_ZONE=@OLD_TIME_ZONE */;
 
 /*!40101 SET SQL_MODE=@OLD_SQL_MODE */;

@@ -94,7 +94,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && post('action') === 'save') {
             $nb++;
         }
     }
-    flash_set($refus ? 'erreur' : 'succes', "$nb note(s) enregistrée(s)." . ($refus ? " $refus valeur(s) refusée(s) : une note est comprise entre 0 et 20." : ''));
+    // Absences justifiées (onglet Par classe, 14/12/2026) : just_vu[eid] = case
+    // affichée, just[eid] = cochée. Une note saisie l'emporte sur la justification.
+    $mat_j = (int) post('mat');
+    $nj = 0;
+    if ($mat_j && in_array($mat_j, $mats_ok, true) && is_array($_POST['just_vu'] ?? null)) {
+        $agent = utilisateur_connecte()['id'] ?? null;
+        foreach (array_keys($_POST['just_vu']) as $eid) {
+            $eid = (int) $eid;
+            if (!isset($eleves_ok[$eid])) continue;
+            $a_note = trim((string) ($_POST['notes'][$eid][$mat_j] ?? '')) !== '';
+            if (!empty($_POST['just'][$eid]) && !$a_note) {
+                db_exec("INSERT INTO absence_justifiee_arabe (id_eleve, id_mat, id_seq, id_classe, id_utilisateur) VALUES (?,?,?,?,?)
+                         ON DUPLICATE KEY UPDATE id_utilisateur=VALUES(id_utilisateur)", [$eid, $mat_j, $id_seq, $id_classe, $agent]);
+                $nj++;
+            } else {
+                db_exec("DELETE FROM absence_justifiee_arabe WHERE id_eleve=? AND id_mat=? AND id_seq=?", [$eid, $mat_j, $id_seq]);
+            }
+        }
+    }
+    flash_set($refus ? 'erreur' : 'succes', "$nb note(s) enregistrée(s)." . ($nj ? " $nj absence(s) justifiée(s)." : '')
+        . ($refus ? " $refus valeur(s) refusée(s) : une note est comprise entre 0 et 20." : ''));
     rediriger($retour);
 }
 
@@ -118,6 +138,11 @@ if ($eleves && $id_seq) {
 }
 $seq_info = null;
 foreach ($sequences as $s) if ((int) $s['id'] === $id_seq) $seq_info = $s;
+// Absences (onglet Par classe) : justifications enregistrées et matière
+// « évaluée » (au moins la moitié de la classe notée -> les autres sont ABS).
+$justifs = ($eleves && $id_seq) ? ar_absences_justifiees($ids_eleves, [$id_seq]) : [];
+$mat_evaluee = $eleves && $id_mat
+    && count(array_filter($ids_eleves, fn($e) => isset($notes[$e][$id_mat]))) * 2 >= count($ids_eleves);
 
 // Onglet Non saisies : pour l'évaluation choisie, chaque classe × matière incomplète.
 $non_saisis = [];
@@ -236,6 +261,7 @@ $select_classe = function () use ($classes, $id_classe) {
             <th style="width:120px" class="text-center">Note /20</th>
             <th style="width:60px" class="text-center">Cote</th>
             <th style="width:110px" class="text-center">Mention</th>
+            <th style="width:95px" class="text-center" title="Élève sans note : absent = zéro, sauf absence justifiée (la matière ne compte pas pour lui)">Abs. justifiée</th>
             <th style="width:50px" class="text-center">
               <button type="button" class="btn btn-link btn-sm p-0" onclick="arViderTout()" title="Vider tout"><i class="bi bi-eraser" style="font-size:.8rem"></i></button>
             </th>
@@ -254,7 +280,16 @@ $select_classe = function () use ($classes, $id_classe) {
             <td class="text-center cote-ar" style="font-size:.78rem;font-weight:700;color:<?= $col ?>"><?= h($cote) ?></td>
             <td class="text-center mention-ar ar" style="font-size:.95rem;color:<?= $col ?>"><?= h(ar_appreciation($n)) ?: '—' ?></td>
             <td class="text-center">
-              <?= $n !== null ? '<i class="bi bi-check-circle-fill text-success" style="font-size:.8rem"></i>' : '<i class="bi bi-dash-circle text-muted" style="font-size:.8rem"></i>' ?>
+              <?php $j = isset($justifs["$eid|$id_mat|$id_seq"]); ?>
+              <input type="hidden" name="just_vu[<?= $eid ?>]" value="1">
+              <input type="checkbox" class="form-check-input" name="just[<?= $eid ?>]" value="1" <?= $j ? 'checked' : '' ?>
+                     title="Absence justifiée : la matière ne compte pas pour cet élève à cette évaluation">
+            </td>
+            <td class="text-center">
+              <?php if ($n !== null): ?><i class="bi bi-check-circle-fill text-success" style="font-size:.8rem"></i>
+              <?php elseif ($j): ?><span class="badge bg-secondary" title="Absence justifiée">ABJ</span>
+              <?php elseif ($mat_evaluee): ?><span class="badge bg-danger" title="Absent : compté zéro">ABS</span>
+              <?php else: ?><i class="bi bi-dash-circle text-muted" style="font-size:.8rem"></i><?php endif; ?>
             </td>
           </tr>
           <?php endforeach; ?>
@@ -265,7 +300,8 @@ $select_classe = function () use ($classes, $id_classe) {
         <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-save me-1"></i>Enregistrer</button>
         <input type="text" inputmode="decimal" id="valeur-quick" class="form-control form-control-sm" style="width:80px" placeholder="Valeur">
         <button type="button" class="btn btn-outline-secondary btn-sm" onclick="arRemplirTout()"><i class="bi bi-arrow-down me-1"></i>Appliquer à tous</button>
-        <span class="ms-auto text-muted" style="font-size:.75rem">Entrée / Tab pour naviguer — laisser le champ vide retire la note</span>
+        <span class="ms-auto text-muted" style="font-size:.75rem">Entrée / Tab pour naviguer — laisser le champ vide retire la note.
+          Dès que la moitié de la classe est notée, un élève sans note est <strong class="text-danger">ABS</strong> (zéro), sauf absence justifiée.</span>
       </div>
     </form>
   </div>

@@ -25,17 +25,21 @@ function resultat_annuel_donnees_classe_arabe(int $id_classe, string $val_annee)
     foreach ($trim_ids as $i => $id_trim) {
         $moys_par_trim[$i] = [];
         if (!$id_trim) continue;
-        $rows = db_all("SELECT id_eleve, moy FROM moyenne_trimestre_arabe WHERE classe=? AND id_trim=? AND val_annee=?", [$id_classe, $id_trim, $val_annee]);
-        foreach ($rows as $r) { if ($r['moy'] !== null && $r['moy'] !== '') $moys_par_trim[$i][(int) $r['id_eleve']] = (float) $r['moy']; }
+        // Moyennes calculées sur les notes (zéros d'absence compris, 14/12/2026).
+        foreach (classement_trimestre_classe_arabe($id_classe, (int) $id_trim, $val_annee)['lignes'] as $r) {
+            if ($r['moy'] !== null) $moys_par_trim[$i][(int) $r['id_eleve']] = (float) $r['moy'];
+        }
     }
 
     $abs_idx = [];
     $rows = db_all("SELECT id_eleve, SUM(nbre_jour_non_jus) AS nj FROM absence WHERE classe=? AND val_annee=? GROUP BY id_eleve", [$id_classe, $val_annee]);
     foreach ($rows as $r) $abs_idx[(int) $r['id_eleve']] = (int) $r['nj'];
 
-    $moy_an_idx = [];
-    $rows = db_all("SELECT id_eleve, moy FROM moyenne_annuelle_arabe WHERE classe=? AND val_annee=?", [$id_classe, $val_annee]);
-    foreach ($rows as $r) $moy_an_idx[(int) $r['id_eleve']] = (float) $r['moy'];
+    $moy_an_idx = []; $classe_an_idx = [];
+    foreach (classement_annuel_classe_arabe($id_classe, $val_annee)['lignes'] as $r) {
+        if ($r['moy'] !== null) $moy_an_idx[(int) $r['id_eleve']] = (float) $r['moy'];
+        $classe_an_idx[(int) $r['id_eleve']] = $r['classement'] === 'C';
+    }
 
     $donnees = [];
     foreach ($eleves as $el) {
@@ -46,6 +50,7 @@ function resultat_annuel_donnees_classe_arabe(int $id_classe, string $val_annee)
             'id_classe'    => $id_classe,
             'moy_t'        => $moy_t,
             'moy_annuelle' => $moy_an_idx[$eid] ?? null,
+            'classable'    => $classe_an_idx[$eid] ?? false,   // non classé : moins de la moitié des matières composées
             'abs_nj'       => $abs_idx[$eid] ?? 0,
         ];
     }
@@ -83,7 +88,7 @@ function resultat_annuel_lignes_classe_arabe(int $id_classe, string $val_annee, 
     $donnees = resultat_annuel_donnees_classe_arabe($id_classe, $val_annee);
 
     $moys = [];
-    foreach ($donnees as $eid => $d) if ($d['moy_annuelle'] !== null) $moys[$eid] = $d['moy_annuelle'];
+    foreach ($donnees as $eid => $d) if ($d['moy_annuelle'] !== null && $d['classable']) $moys[$eid] = $d['moy_annuelle'];
     arsort($moys);
     $rangs = []; $rg = 1;
     foreach ($moys as $eid => $m) $rangs[$eid] = $rg++;
@@ -95,7 +100,7 @@ function resultat_annuel_lignes_classe_arabe(int $id_classe, string $val_annee, 
 
     $lignes = [];
     foreach ($donnees as $eid => $d) {
-        $dec = resultat_annuel_decision_arabe($decisions_idx[$eid] ?? null, $d['moy_annuelle']);
+        $dec = resultat_annuel_decision_arabe($decisions_idx[$eid] ?? null, $d['classable'] ? $d['moy_annuelle'] : null);
         $lignes[] = array_merge($d, [
             'rang' => $rangs[$eid] ?? null, 'nb_classes' => $nb_classes_,
             'decision' => $dec['decision'], 'notes' => $dec['notes'], 'decision_auto' => $dec['auto'],
@@ -130,7 +135,7 @@ function resultat_annuel_lignes_etablissement_arabe(string $val_annee, int $limi
     }
 
     $moys = [];
-    foreach ($toutes as $k => $d) if ($d['moy_annuelle'] !== null) $moys[$k] = $d['moy_annuelle'];
+    foreach ($toutes as $k => $d) if ($d['moy_annuelle'] !== null && $d['classable']) $moys[$k] = $d['moy_annuelle'];
     arsort($moys);
     $rangs = []; $rg = 1;
     foreach ($moys as $k => $m) $rangs[$k] = $rg++;
@@ -140,7 +145,7 @@ function resultat_annuel_lignes_etablissement_arabe(string $val_annee, int $limi
     foreach ($toutes as $k => $d) {
         $eid = (int) $d['eleve']['id_eleve'];
         $dec_row = $decisions_idx[$d['id_classe']][$eid] ?? null;
-        $dec = resultat_annuel_decision_arabe($dec_row, $d['moy_annuelle']);
+        $dec = resultat_annuel_decision_arabe($dec_row, $d['classable'] ? $d['moy_annuelle'] : null);
         $lignes[] = array_merge($d, [
             'rang' => $rangs[$k] ?? null, 'nb_classes' => $nb_classes_,
             'decision' => $dec['decision'], 'notes' => $dec['notes'], 'decision_auto' => $dec['auto'],

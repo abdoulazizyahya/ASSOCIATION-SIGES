@@ -63,7 +63,7 @@ $label_periode = $annuel ? 'Bulletin annuel — النتيجة السنوية'
 $res = !$id_classe ? null : ($annuel ? ar_resultats_annee($id_classe, $id_annee) : ($id_trim ? ar_resultats_trimestre($id_classe, $id_trim, $id_annee) : null));
 $eleves = [];
 if ($res) {
-    foreach ($res['eleves'] as $eid => $e) $eleves[] = $e + ['moy' => $res['moy'][$eid] ?? null, 'rang' => $res['rang'][$eid] ?? null];
+    foreach ($res['eleves'] as $eid => $e) $eleves[] = $e + ['moy' => $res['moy'][$eid] ?? null, 'rang' => $res['rang'][$eid] ?? null, 'annule' => !empty($res['annule'][$eid])];
     if ($ordre === 'merite') usort($eleves, fn($a, $b) => [$a['rang'] ?? PHP_INT_MAX, $a['nom']] <=> [$b['rang'] ?? PHP_INT_MAX, $b['nom']]);
 }
 if ($id_eleve && (!$res || !isset($res['eleves'][$id_eleve]))) $id_eleve = 0;
@@ -300,7 +300,7 @@ function appliquerSigEl() {
           <td style="font-size:.78rem"><?= h($naiss) ?></td>
           <td><?= h($el['sexe'] ?? '—') ?></td>
           <td class="<?= $cls_moy ?>"><?= $fmt($moy) ?></td>
-          <td class="text-center fw-semibold"><?= $el['rang'] !== null ? (int) $el['rang'] : '—' ?></td>
+          <td class="text-center fw-semibold"><?= $el['rang'] !== null ? (int) $el['rang'] : (!empty($el['annule']) ? 'Annulé' : ($el['moy'] !== null ? 'N.C' : '—')) ?></td>
           <td class="text-center">
             <a href="<?= h($url_ap) ?>" class="btn btn-sm btn-abz-primary" style="font-size:.72rem;padding:3px 9px" title="Aperçu"><i class="bi bi-eye me-1"></i>Aperçu</a>
             <a href="<?= h($url_d) ?>" class="btn btn-sm btn-abz-outline" style="font-size:.72rem;padding:3px 8px" title="Télécharger"><i class="bi bi-download"></i></a>

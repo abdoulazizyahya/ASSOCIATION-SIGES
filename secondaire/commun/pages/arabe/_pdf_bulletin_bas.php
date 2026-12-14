@@ -23,9 +23,13 @@ function ar_donnees_bas(array $res, int $eid, array $seqs, array $trim, array $c
     $abs = $annuel ? eleve_absence_annuelle((string) $e['matricule'], (int) $classe['id'], (int) $trim['id_annee'])
                    : eleve_absence_trimestre((string) $e['matricule'], (int) $trim['id'], (int) $classe['id'], $val_annee);
     $abs_nj = (int) round($abs['non_jus']);
-    $fel = pv_felicitation($moy, $abs_nj) === 'Oui';
-    $enc = !$fel && pv_encouragement($moy, $abs_nj) === 'Oui';          // distinctions exclusives : la plus haute
-    $th  = !$fel && !$enc && pv_tableau_honneur($moy, $abs_nj) === 'Oui';
+    // Non classé (moins de la moitié des matières composées) ou trimestre
+    // annulé : rang remplacé par « N.C » / « Annulé », ni distinction ni décision.
+    $classe_ok = !empty($res['classable'][$eid]);
+    $rang = $res['rang'][$eid] ?? (!empty($res['annule'][$eid]) ? 'Annulé' : ($moy !== null ? 'N.C' : null));
+    $fel = $classe_ok && pv_felicitation($moy, $abs_nj) === 'Oui';
+    $enc = $classe_ok && !$fel && pv_encouragement($moy, $abs_nj) === 'Oui';          // distinctions exclusives : la plus haute
+    $th  = $classe_ok && !$fel && !$enc && pv_tableau_honneur($moy, $abs_nj) === 'Oui';
     $dist = $fel ? ['Félicitations', 'تهنئة'] : ($enc ? ['Encouragements', 'تشجيع'] : ($th ? ["Tableau d'honneur", 'لوحة الشرف'] : ['—', '—']));
     $coef_tot = array_sum(array_map(fn($m) => (int) $m['coef'], $res['matieres']));
     $ev = [];
@@ -36,7 +40,7 @@ function ar_donnees_bas(array $res, int $eid, array $seqs, array $trim, array $c
         $grp[] = ['fr' => $g['fr'], 'ar' => $g['ar'], 'eleve' => ar_groupe_eleve($res, $eid, $g['mats'])[0], 'classe' => $cl ? array_sum($cl) / count($cl) : null];
     }
     return [
-        'moy' => $moy, 'rang' => $res['rang'][$eid] ?? null, 'n' => $res['profil']['classes'],
+        'moy' => $moy, 'rang' => $rang, 'n' => $res['profil']['classes'],
         'appr_ar' => ar_appreciation($moy) ?: '—', 'appr_fr' => $moy === null ? '' : mention_appreciation($moy, false),
         'dist' => $dist, 'fel' => $fel, 'enc' => $enc, 'th' => $th,
         'abs_j' => (int) round($abs['jus']), 'abs_nj' => $abs_nj,
@@ -48,12 +52,15 @@ function ar_donnees_bas(array $res, int $eid, array $seqs, array $trim, array $c
         'ev_lib' => $annuel ? ['Moy. trim. ', 'معدل الثلاثي '] : ['Moy. éval. ', 'معدل التقويم '],
         'ev_court' => $annuel ? ['Trim. ', 'الثلاثي '] : ['Éval. ', 'التقويم '],
         'decision' => !$annuel || $moy === null ? null
+            : (!$classe_ok ? ['Non classé', 'غير مصنف']
             : (round($moy, 2) >= 10 ? [strtoupper((string) $e['sexe']) === 'F' ? 'Admise' : 'Admis', 'ناجح']
-                                    : ['Redouble', 'يعيد السنة']),
+                                    : ['Redouble', 'يعيد السنة'])),
     ];
 }
 
-function ar_rang_txt(?int $r): string { return $r ? $r . ($r === 1 ? 'er' : 'e') : '—'; }
+function ar_rang_txt(int|string|null $r): string { return is_string($r) ? $r : ($r ? $r . ($r === 1 ? 'er' : 'e') : '—'); }
+/** « 3e / 40 », ou « N.C » / « Annulé » seul (élève non classé). */
+function ar_rang_sur(array $d): string { return ar_rang_txt($d['rang']) . (is_int($d['rang']) ? ' / ' . $d['n'] : ''); }
 function ar_rouge(?float $v): ?array { return $v !== null && $v < 10 ? AR_ROUGE : null; }
 
 /** Cadres de signature (intitulé sur une ligne) ; retourne [x, y, w] du cadre du chef. */
@@ -102,7 +109,7 @@ function ar_bas_tuile(PDF_BULLETIN_AR $pdf, float $x, float $y, float $w, float 
 
 function ar_bas_tuiles4(PDF_BULLETIN_AR $pdf, array $d, float $X0, float $W, float $y, float $ht = 6.5, float $hv = 10): float {
     $t = [['MOYENNE', 'المعدل', $d['moy'] === null ? '—' : nb($d['moy']), '/ 20', 46, 20, ar_rouge($d['moy'])],
-          ['RANG', 'الترتيب', ar_rang_txt($d['rang']), $d['rang'] ? 'sur ' . $d['n'] : '', 40, 17, null],
+          ['RANG', 'الترتيب', ar_rang_txt($d['rang']), is_int($d['rang']) ? 'sur ' . $d['n'] : '', 40, 17, null],
           ['APPRÉCIATION', 'التقدير', $d['appr_ar'], $d['appr_fr'], 56, 17, null],
           ['DISTINCTION', 'التنويه', $d['dist'][1], $d['dist'][0] === '—' ? '' : $d['dist'][0], 52, 16, null]];
     $x = $X0;
@@ -138,7 +145,7 @@ function ar_bas_carte(PDF_BULLETIN_AR $pdf, array $d, float $X0, float $y, float
     $pdf->val($X0, $y + 9, $wc, 15, $d['moy'] === null ? '—' : nb($d['moy']), 'B', 30, 'C', false, false, ar_rouge($d['moy']));
     $pdf->val($X0, $y + 22, $wc, 5, 'sur 20', 'B', 9, 'C', false, false, [70, 70, 70]);
     $pdf->Line($X0 + 4, $y + 28, $X0 + $wc - 4, $y + 28);
-    $pdf->lib($X0 + 2, $y + 29, $wc - 4, 7, 'Rang : ' . ar_rang_txt($d['rang']) . ' / ' . $d['n'], 'الترتيب', false, 11, 13);
+    $pdf->lib($X0 + 2, $y + 29, $wc - 4, 7, 'Rang : ' . ar_rang_sur($d), 'الترتيب', false, 11, 13);
     $pdf->val($X0, $y + 37, $wc, 9, $d['appr_ar'], 'B', 20);
     if (!empty($d['decision'])) {          // bulletin annuel : décision automatique
         $pdf->SetFillColor(...($d['decision'][1] === 'ناجح' ? [220, 252, 231] : [254, 226, 226]));
@@ -203,7 +210,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
         $pdf->lib($X0, $y, $W, 7.5, 'RÉSULTATS ET VIE SCOLAIRE DU TRIMESTRE', 'النتائج والحياة المدرسية', true, 11, 14, 'C');
         $p = $d['profil'];
         $g = [['Moyenne', 'المعدل', ($d['moy'] === null ? '—' : nb($d['moy']) . ' / 20'), ar_rouge($d['moy'])],
-              ['Rang', 'الترتيب', ar_rang_txt($d['rang']) . ' / ' . $d['n']],
+              ['Rang', 'الترتيب', ar_rang_sur($d)],
               ['Appréciation', 'التقدير', $d['appr_ar']],
               ['Distinction', 'التنويه', $d['dist'][1]],
               ['Total points', 'مجموع النقاط', $d['points'] === null ? '—' : nb($d['points']) . ' / ' . $d['pts_max']],
@@ -262,7 +269,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
         $h = 44;
         ar_bas_tableau($pdf, $X0, $y, 66, 25, $h, "TRAVAIL DE L'ÉLÈVE", 'عمل التلميذ', [
             ['Moyenne', 'المعدل', $d['moy'] === null ? '—' : nb($d['moy']) . ' / 20', ar_rouge($d['moy'])],
-            ['Rang', 'الترتيب', ar_rang_txt($d['rang']) . ' / ' . $d['n']],
+            ['Rang', 'الترتيب', ar_rang_sur($d)],
             ['Appréciation', 'التقدير', $d['appr_ar']],
             ['Total points', 'مجموع النقاط', $d['points'] === null ? '—' : nb($d['points'])],
             ['Moy. de la classe', 'معدل القسم', nb($d['profil']['moy_classe']) ?: '—']], 12.5, AR_C_TOTAL);
@@ -325,7 +332,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
         $h = 40; $wg = 84;
         ar_bas_tableau($pdf, $X0, $y, $wg, 34, $h, "RÉSULTATS DE L'ÉLÈVE", 'نتائج التلميذ', [
             ['Moyenne', 'المعدل', $d['moy'] === null ? '—' : nb($d['moy']) . ' / 20', ar_rouge($d['moy'])],
-            ['Rang', 'الترتيب', ar_rang_txt($d['rang']) . ' / ' . $d['n']],
+            ['Rang', 'الترتيب', ar_rang_sur($d)],
             ['Appréciation', 'التقدير', $d['appr_ar']],
             ['Distinction', 'التنويه', $d['dist'][1]]], 14, AR_C_TOTAL);
         $xo = $X0 + $wg + 2; $wo = $W - $wg - 2;
@@ -350,7 +357,7 @@ function ar_bas_modele(PDF_BULLETIN_AR $pdf, int $modele, array $d, float $X0, f
     // ── 8. Grand format minimaliste ──
     case 8:
         $h = 22; $t = [['MOYENNE', 'المعدل', $d['moy'] === null ? '—' : nb($d['moy']), '/ 20', 32, ar_rouge($d['moy'])],
-                       ['RANG', 'الترتيب', ar_rang_txt($d['rang']), 'sur ' . $d['n'], 26, null],
+                       ['RANG', 'الترتيب', ar_rang_txt($d['rang']), is_int($d['rang']) ? 'sur ' . $d['n'] : '', 26, null],
                        ['APPRÉCIATION', 'التقدير', $d['appr_ar'], $d['appr_fr'], 24, null]];
         $wt = $W / 3;
         foreach ($t as $k => [$f, $a, $v, $s, $tt, $rgb]) ar_bas_tuile($pdf, $X0 + $k * $wt, $y, $wt, 7, $h - 7, $f, $a, $v, $s, $tt, $rgb);

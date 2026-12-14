@@ -124,7 +124,7 @@ foreach ($classement['lignes'] as $l) {
     $pdf->SetFont('Arial', 'B', 7);
     $pdf->Cell($w_moy, 5.5, pdf_u($l['moy'] !== null ? number_format((float) $l['moy'], 2) : '—'), 1, 0, 'C', $fill);
     $pdf->SetFont('Arial', '', 7);
-    $pdf->Cell($w_rang, 5.5, pdf_u((string) $l['rang']), 1, 0, 'C', $fill);
+    $pdf->Cell($w_rang, 5.5, pdf_u((string) ($l['rang'] !== '' ? $l['rang'] : ($l['moy'] !== null ? 'N.C' : ''))), 1, 0, 'C', $fill);
     $dec = $dec_idx[$id_eleve]['decision'] ?? '';
     $pdf->Cell($w_dec, 5.5, pdf_u($dec ?: '—'), 1, 1, 'C', $fill);
     $no++; $fill = !$fill;
