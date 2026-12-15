@@ -44,7 +44,7 @@ $qualifies = [];
 if ($tab === 'honneur' && $id_classe && $id_trim) {
     $classement = classement_trimestre_classe_arabe($id_classe, $id_trim, $val_annee);
     foreach ($classement['lignes'] as $l) {
-        if ($l['moy'] === null) continue;
+        if ($l['moy'] === null || ($l['rang'] ?? '') === '') continue;   // non classé : pas de tableau d'honneur
         $jours = jours_absence_non_justifiees_trimestre((int) $l['id_eleve'], $id_classe, $id_trim, $val_annee);
         $m = mention_travail((float) $l['moy'], $jours);
         if (!$m['tableau_honneur']) continue;
@@ -196,8 +196,18 @@ if (!$es_partiel) {
       <div class="d-flex align-items-center gap-2">
         <label class="form-label mb-0 small fw-semibold" style="color:#1a3c6b" for="thModeleAr">Modèle :</label>
         <select id="thModeleAr" class="form-select form-select-sm" style="width:auto">
-          <option value="1">1 — Classique</option>
-          <option value="2">2 — Orné (bilingue, avec QR)</option>
+          <option value="1" selected>1 — Officiel (modèle de l'école)</option>
+          <option value="2">2 — Émeraude et or</option>
+          <option value="3">3 — Nuit et or (mihrab)</option>
+          <option value="4">4 — Moderne</option>
+          <option value="5">5 — Parchemin</option>
+        </select>
+        <label class="form-label mb-0 small fw-semibold" style="color:#1a3c6b" for="thLangueAr">Langue :</label>
+        <select id="thLangueAr" class="form-select form-select-sm" style="width:auto">
+          <?php $th_en = (get_etablissement()['langue_enseignement'] ?? '') === 'anglophone'; ?>
+          <option value="fr" <?= $th_en ? '' : 'selected' ?>>Arabe / Français</option>
+          <option value="en" <?= $th_en ? 'selected' : '' ?>>Arabe / Anglais</option>
+          <option value="ar">Arabe seul</option>
         </select>
         <button type="button" class="btn btn-sm btn-abz-primary"
                 onclick="thOuvrirCertificatAr(<?= $id_classe ?>, <?= $id_trim ?>, 0)">
@@ -260,9 +270,11 @@ document.getElementById('doc-zone').addEventListener('partielCharge', () => { do
 // Tableau d'honneur (arabe) — voir primaire/pages/statistiques/documents.php pour le
 // jumeau FR (thOuvrirCertificat()), même logique.
 function thOuvrirCertificatAr(idClasse, idTrim, idEleve) {
-  const sel = document.getElementById('thModeleAr');
-  const modele = sel ? sel.value : '1';
-  let url = '<?= APP_URL ?>/primaire/pdf/certificat_tableau_honneur_arabe.php?classe=' + idClasse + '&trim=' + idTrim + '&modele=' + modele;
+  const sel = document.getElementById('thLangueAr');
+  const langue = sel ? sel.value : 'fr';
+  const selM = document.getElementById('thModeleAr');
+  const modele = selM ? selM.value : '1';
+  let url = '<?= APP_URL ?>/primaire/pdf/certificat_tableau_honneur_arabe.php?classe=' + idClasse + '&trim=' + idTrim + '&langue=' + langue + '&modele_ar=' + modele;
   if (idEleve) url += '&eleve=' + idEleve;
   const titre = idEleve ? "Tableau d'honneur" : "Tableau d'honneur — tous";
   afficherApercu(url, titre, 'tableau_honneur_arabe', 'landscape');

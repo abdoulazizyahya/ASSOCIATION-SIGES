@@ -72,6 +72,12 @@ $trim_comp_actif = get_trimestre_actif();
 $th_seq    = (int)($seq_active['id'] ?? 0);
 $th_trim   = (int)($trim_comp_actif['id'] ?? 0);
 $th_modele = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3], true) ? (int)($_GET['modele'] ?? 1) : 1;
+// Piste arabe : un seul modèle (celui de l'école, ada.pdf), au choix de la
+// langue d'accompagnement — arabe / français, arabe / anglais ou arabe seul.
+$th_langue = in_array($_GET['langue'] ?? '', ['fr', 'en', 'ar'], true) ? $_GET['langue']
+    : ($id_classe && function_exists('sec_langue_classe') && sec_langue_classe($id_classe) === 'en' ? 'en' : 'fr');
+$th_modele_ar = in_array((int)($_GET['modele_ar'] ?? 1), [1, 2, 3, 4, 5], true) ? (int)($_GET['modele_ar'] ?? 1) : 1;
+$th_modeles_ar = [1 => "1 — Officiel (modèle de l'école)", 2 => '2 — Émeraude et or', 3 => '3 — Nuit et or (mihrab)', 4 => '4 — Moderne', 5 => '5 — Parchemin'];
 
 $eleves_qualifies = [];
 if ($tab === 'honneur' && $id_classe && (($th_vue === 'seq' && $th_trim) || ($th_vue === 'trim' && $th_trim) || $th_vue === 'annee')) {
@@ -122,6 +128,8 @@ $u_releve_xl     = $ar_doc ? 'excel_releve.php'        : '../conseil_classe/exce
 $u_releve_an     = $ar_doc ? 'pdf_releve_annuel.php'   : '../conseil_classe/pdf_releve_annuel.php';
 $u_releve_an_xl  = $ar_doc ? 'excel_releve_annuel.php' : '../conseil_classe/excel_releve_annuel.php';
 $u_certificat    = $ar_doc ? 'pdf_certificat.php'      : '../tableau_honneur/pdf_certificat.php';
+$th_param = $ar_doc ? 'langue=' . $th_langue . '&modele_ar=' . $th_modele_ar : 'modele=' . $th_modele;
+$th_type  = $ar_doc ? 'tableau_honneur_arabe' : 'tableau_honneur_' . $th_modele;
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
 <style>
@@ -263,9 +271,9 @@ function docSetSignature() {
       <div class="col-auto">
         <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Période</label>
         <div class="d-flex gap-1">
-          <a href="?tab=honneur&classe=<?= $id_classe ?>&vue=trim&modele=<?= $th_modele ?>"
+          <a href="?tab=honneur&classe=<?= $id_classe ?>&vue=trim&<?= $th_param ?>"
              class="btn btn-sm <?= $th_vue==='trim'?'btn-abz-primary':'btn-abz-outline' ?>">Trimestre</a>
-          <a href="?tab=honneur&classe=<?= $id_classe ?>&vue=annee&modele=<?= $th_modele ?>"
+          <a href="?tab=honneur&classe=<?= $id_classe ?>&vue=annee&<?= $th_param ?>"
              class="btn btn-sm <?= $th_vue==='annee'?'btn-abz-primary':'btn-abz-outline' ?>">Annuel</a>
         </div>
       </div>
@@ -289,12 +297,29 @@ function docSetSignature() {
       </div>
       <?php endif; ?>
       <div class="col-md-3">
+        <?php if ($ar_doc): ?>
+        <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Langue du certificat</label>
+        <select name="langue" class="form-select form-select-sm" onchange="this.form.submit()">
+          <option value="fr" <?= $th_langue==='fr'?'selected':'' ?>>Arabe / Français</option>
+          <option value="en" <?= $th_langue==='en'?'selected':'' ?>>Arabe / Anglais</option>
+          <option value="ar" <?= $th_langue==='ar'?'selected':'' ?>>Arabe seul</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Modèle du certificat</label>
+        <select name="modele_ar" class="form-select form-select-sm" onchange="this.form.submit()">
+          <?php foreach ($th_modeles_ar as $k => $lib): ?>
+          <option value="<?= $k ?>" <?= $th_modele_ar===$k?'selected':'' ?>><?= h($lib) ?></option>
+          <?php endforeach; ?>
+        </select>
+        <?php else: ?>
         <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Modèle du certificat</label>
         <select name="modele" class="form-select form-select-sm" onchange="this.form.submit()">
           <option value="1" <?= $th_modele===1?'selected':'' ?>>Modèle 1 — Classique</option>
           <option value="2" <?= $th_modele===2?'selected':'' ?>>Modèle 2 — Sobre</option>
           <option value="3" <?= $th_modele===3?'selected':'' ?>>Modèle 3 — Diplôme</option>
         </select>
+        <?php endif; ?>
       </div>
     </form>
   </div>
@@ -306,7 +331,7 @@ function docSetSignature() {
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
       <h6 class="fw-bold mb-0" style="color:#1a3c6b"><?= count($eleves_qualifies) ?> élève(s) au tableau d'honneur</h6>
       <button type="button" class="btn btn-sm btn-abz-primary"
-              onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>', 'Tableau d\'honneur — tous', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
+              onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&<?= $th_param ?>', 'Tableau d\'honneur — tous', '<?= $th_type ?>', 'landscape')">
         <i class="bi bi-printer me-1"></i>Imprimer tous
       </button>
     </div>
@@ -326,7 +351,7 @@ function docSetSignature() {
           </td>
           <td class="text-end">
             <button type="button" class="btn btn-sm btn-abz-outline"
-                    onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&modele=<?= $th_modele ?>&eleve=<?= $eq['id'] ?>', 'Tableau d\'honneur', 'tableau_honneur_<?= $th_modele ?>', 'landscape')">
+                    onclick="afficherApercu('<?= $u_certificat ?>?classe=<?= $id_classe ?>&<?= $th_periode_qs ?>&annee=<?= $id_annee ?>&<?= $th_param ?>&eleve=<?= $eq['id'] ?>', 'Tableau d\'honneur', '<?= $th_type ?>', 'landscape')">
               <i class="bi bi-eye me-1"></i>Voir / Imprimer
             </button>
           </td>
