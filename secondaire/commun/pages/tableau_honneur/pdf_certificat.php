@@ -153,6 +153,13 @@ require_once __DIR__ . '/../../pdf/fpdf.php';
 require_once __DIR__ . '/../../pdf/header_pdf.php'; // pour pdf_filigrane()
 require_once __DIR__ . '/../../pdf/qrcode.php';
 
+// Piste arabe (enveloppe arabe/pdf_certificat.php) : toujours le modèle arabe
+// fourni par l'école (ada.pdf), jamais les modèles français ci-dessous.
+if (function_exists('sec_piste_ar_active') && sec_piste_ar_active()) {
+    require __DIR__ . '/../arabe/_pdf_certificat_arabe.php';
+    exit;
+}
+
 class PDF_TH extends FPDF {
     function RoundedRect($x, $y, $w, $h, $r, $style = '') {
         $k = $this->k; $hp = $this->h;
