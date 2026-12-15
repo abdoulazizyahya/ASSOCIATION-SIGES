@@ -1,11 +1,11 @@
 <?php
 // ── PDF : Certificat de Tableau d'honneur — piste arabe ───────────────
 // GET : classe, (trim OU vue=annee), eleve (optionnel), langue (fr|en|ar),
-// dl (0|1), signature (0|1).
+// modele_ar (1 à 5, voir TH_AR_MODELES), dl (0|1), signature (0|1).
 //
-// Un seul modèle (15/12/2026) : celui fourni par l'école (ada.pdf), dessiné
-// par bd/lib/pdf_tableau_honneur_arabe.php, commun au primaire et au
-// secondaire. Toujours en arabe ; le côté latin suit « langue » :
+// Modèle principal (15/12/2026) : celui fourni par l'école (ada.pdf), plus 4
+// autres modèles arabes ; dessin commun au primaire et au secondaire
+// (bd/lib/pdf_tableau_honneur_arabe.php). Toujours en arabe ; le côté latin suit « langue » :
 // fr = arabe / français (défaut), en = arabe / anglais, ar = arabe seul.
 // L'ancien paramètre « modele » est ignoré (anciens liens et QR toujours valides).
 require_once __DIR__ . '/../../config/config.php';
@@ -50,6 +50,7 @@ $val_annee = $annee['val_annee'] ?? '';
 $etab_brut = get_etablissement();
 $etab      = etab_pour_pdf($etab_brut);
 $langue    = th_ar_langue($_GET['langue'] ?? null, ($etab_brut['langue_enseignement'] ?? '') === 'anglophone' ? 'en' : 'fr');
+$modele_ar = th_ar_modele($_GET['modele_ar'] ?? 1);   // 1 = modèle de l'école (principal)
 
 // Rang du trimestre dans l'année (1, 2, 3) — libellés arabe et anglais.
 $ordre_trim = $trimestre
@@ -107,14 +108,14 @@ try {
     foreach ($qualifies as $q) {
         $l = $q['ligne']; $m = $q['mention'];
         $pdf->AddPage();
-        pdf_filigrane($pdf, $etab, $pw, $ph, 150);
 
         $eleve_full = db_one("SELECT * FROM eleve WHERE id_eleve=?", [(int) $l['id_eleve']]);
         $photo_tmp = $eleve_full ? photo_eleve_fichier_temp($eleve_full['Photo_elv'] ?? null, (int) $l['id_eleve']) : null;
         $avatar = __DIR__ . '/../../assets/img/avatars/' . ((stripos($eleve_full['Sexe_elv'] ?? '', 'F') === 0) ? 'fille.png' : 'garcon.png');
 
-        $pos = th_ar_dessiner($pdf, [
+        $pos = th_ar_dessiner_modele($pdf, [
             'langue' => $langue,
+            'fond' => fn($p, $l = 150, $x = null, $y = null) => pdf_filigrane($p, $etab, $pw, $ph, $l, $x, $y),
             'entete_g' => $entete_g, 'ecole_g' => $ecole_g,
             'entete_d' => $entete_d, 'ecole_d' => (string) ($etab_brut['ecole_ar'] ?? ''),
             'logo' => $logo, 'photo' => $photo_tmp ?: (is_file($avatar) ? $avatar : null),
@@ -126,7 +127,7 @@ try {
             'felicitations' => (bool) $m['felicitations'], 'encouragement' => (bool) $m['encouragement'],
             'ens_lat' => $langue === 'en' ? 'TEACHER' : 'ENSEIGNANT(E)', 'ens_ar' => 'المعلم',
             'chef_lat' => $langue === 'en' ? 'HEAD TEACHER' : 'DIRECTEUR(Directrice)', 'chef_ar' => 'المدير (ة)',
-        ]);
+        ], $modele_ar);
         if ($photo_tmp) @unlink($photo_tmp);
 
         if ($eleve_full) {

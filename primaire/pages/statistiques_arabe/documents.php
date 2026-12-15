@@ -194,6 +194,14 @@ if (!$es_partiel) {
     <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap gap-2">
       <h6 class="fw-bold mb-0" style="color:#1a3c6b"><?= count($qualifies) ?> élève(s) au tableau d'honneur</h6>
       <div class="d-flex align-items-center gap-2">
+        <label class="form-label mb-0 small fw-semibold" style="color:#1a3c6b" for="thModeleAr">Modèle :</label>
+        <select id="thModeleAr" class="form-select form-select-sm" style="width:auto">
+          <option value="1" selected>1 — Officiel (modèle de l'école)</option>
+          <option value="2">2 — Émeraude et or</option>
+          <option value="3">3 — Nuit et or (mihrab)</option>
+          <option value="4">4 — Moderne</option>
+          <option value="5">5 — Parchemin</option>
+        </select>
         <label class="form-label mb-0 small fw-semibold" style="color:#1a3c6b" for="thLangueAr">Langue :</label>
         <select id="thLangueAr" class="form-select form-select-sm" style="width:auto">
           <?php $th_en = (get_etablissement()['langue_enseignement'] ?? '') === 'anglophone'; ?>
@@ -264,7 +272,9 @@ document.getElementById('doc-zone').addEventListener('partielCharge', () => { do
 function thOuvrirCertificatAr(idClasse, idTrim, idEleve) {
   const sel = document.getElementById('thLangueAr');
   const langue = sel ? sel.value : 'fr';
-  let url = '<?= APP_URL ?>/primaire/pdf/certificat_tableau_honneur_arabe.php?classe=' + idClasse + '&trim=' + idTrim + '&langue=' + langue;
+  const selM = document.getElementById('thModeleAr');
+  const modele = selM ? selM.value : '1';
+  let url = '<?= APP_URL ?>/primaire/pdf/certificat_tableau_honneur_arabe.php?classe=' + idClasse + '&trim=' + idTrim + '&langue=' + langue + '&modele_ar=' + modele;
   if (idEleve) url += '&eleve=' + idEleve;
   const titre = idEleve ? "Tableau d'honneur" : "Tableau d'honneur — tous";
   afficherApercu(url, titre, 'tableau_honneur_arabe', 'landscape');

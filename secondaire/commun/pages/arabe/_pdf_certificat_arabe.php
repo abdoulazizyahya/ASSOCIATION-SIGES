@@ -10,12 +10,13 @@
 // période y sont déjà calculés. Variables reprises : $qualifies, $nb_classes_,
 // $classe, $etab, $val_annee, $is_annee_mode, $is_seq_mode, $seq_info, $trim,
 // $vue_verif, $id_periode_verif, $id_trim, $dl.
-// GET langue : fr (arabe / français), en (arabe / anglais), ar (arabe seul) ;
+// GET modele_ar : 1 à 5 (TH_AR_MODELES). GET langue : fr (arabe / français), en (arabe / anglais), ar (arabe seul) ;
 // défaut selon la section de la classe (anglophone : en).
 
 require_once __DIR__ . '/../../../../bd/lib/pdf_tableau_honneur_arabe.php';
 
 $langue = th_ar_langue($_GET['langue'] ?? null, function_exists('bulletin_en') && bulletin_en() ? 'en' : 'fr');
+$modele_ar = th_ar_modele($_GET['modele_ar'] ?? 1);   // 1 = modèle de l'école (principal), 2 à 5 : autres modèles
 
 // Période : libellés latin (fr/en) et arabe.
 if ($is_annee_mode) {
@@ -63,11 +64,11 @@ try {
     foreach ($qualifies as $q) {
         $el = $q['eleve'];
         $pdf->AddPage();
-        pdf_filigrane($pdf, $etab, $pw, $ph, 150);
         $eleve_full = db_one("SELECT * FROM eleve WHERE id=?", [(int) $el['id']]) ?: [];
 
-        $pos = th_ar_dessiner($pdf, [
+        $pos = th_ar_dessiner_modele($pdf, [
             'langue' => $langue,
+            'fond' => fn($p, $l = 150, $x = null, $y = null) => pdf_filigrane($p, $etab, $pw, $ph, $l, $x, $y),
             'entete_g' => $entete_g, 'ecole_g' => $ecole_g,
             'entete_d' => $entete_d, 'ecole_d' => $ecole_d,
             'logo' => $logo, 'photo' => photo_eleve_th($el),
@@ -79,7 +80,7 @@ try {
             'felicitations' => (bool) $q['felicitation'], 'encouragement' => (bool) $q['encouragement'],
             'ens_lat' => $langue === 'en' ? 'CLASS MASTER' : 'PROFESSEUR PRINCIPAL', 'ens_ar' => 'أستاذ الفصل',
             'chef_lat' => $sans_article($langue === 'en' ? $chef_en : $chef_fr), 'chef_ar' => 'المدير (ة)',
-        ]);
+        ], $modele_ar);
 
         [$qx, $qy, $qt] = $pos['qr'];
         dessiner_qr_th($pdf, $el, $vue_verif, $id_periode_verif, $qx, $qy, $qt);

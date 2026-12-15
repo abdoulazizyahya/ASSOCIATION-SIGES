@@ -76,6 +76,8 @@ $th_modele = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3], true) ? (int)($_GE
 // langue d'accompagnement — arabe / français, arabe / anglais ou arabe seul.
 $th_langue = in_array($_GET['langue'] ?? '', ['fr', 'en', 'ar'], true) ? $_GET['langue']
     : ($id_classe && function_exists('sec_langue_classe') && sec_langue_classe($id_classe) === 'en' ? 'en' : 'fr');
+$th_modele_ar = in_array((int)($_GET['modele_ar'] ?? 1), [1, 2, 3, 4, 5], true) ? (int)($_GET['modele_ar'] ?? 1) : 1;
+$th_modeles_ar = [1 => "1 — Officiel (modèle de l'école)", 2 => '2 — Émeraude et or', 3 => '3 — Nuit et or (mihrab)', 4 => '4 — Moderne', 5 => '5 — Parchemin'];
 
 $eleves_qualifies = [];
 if ($tab === 'honneur' && $id_classe && (($th_vue === 'seq' && $th_trim) || ($th_vue === 'trim' && $th_trim) || $th_vue === 'annee')) {
@@ -126,7 +128,7 @@ $u_releve_xl     = $ar_doc ? 'excel_releve.php'        : '../conseil_classe/exce
 $u_releve_an     = $ar_doc ? 'pdf_releve_annuel.php'   : '../conseil_classe/pdf_releve_annuel.php';
 $u_releve_an_xl  = $ar_doc ? 'excel_releve_annuel.php' : '../conseil_classe/excel_releve_annuel.php';
 $u_certificat    = $ar_doc ? 'pdf_certificat.php'      : '../tableau_honneur/pdf_certificat.php';
-$th_param = $ar_doc ? 'langue=' . $th_langue : 'modele=' . $th_modele;
+$th_param = $ar_doc ? 'langue=' . $th_langue . '&modele_ar=' . $th_modele_ar : 'modele=' . $th_modele;
 $th_type  = $ar_doc ? 'tableau_honneur_arabe' : 'tableau_honneur_' . $th_modele;
 require_once __DIR__ . '/../../../../noyau/layout/header.php';
 ?>
@@ -301,6 +303,14 @@ function docSetSignature() {
           <option value="fr" <?= $th_langue==='fr'?'selected':'' ?>>Arabe / Français</option>
           <option value="en" <?= $th_langue==='en'?'selected':'' ?>>Arabe / Anglais</option>
           <option value="ar" <?= $th_langue==='ar'?'selected':'' ?>>Arabe seul</option>
+        </select>
+      </div>
+      <div class="col-md-3">
+        <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Modèle du certificat</label>
+        <select name="modele_ar" class="form-select form-select-sm" onchange="this.form.submit()">
+          <?php foreach ($th_modeles_ar as $k => $lib): ?>
+          <option value="<?= $k ?>" <?= $th_modele_ar===$k?'selected':'' ?>><?= h($lib) ?></option>
+          <?php endforeach; ?>
         </select>
         <?php else: ?>
         <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Modèle du certificat</label>
