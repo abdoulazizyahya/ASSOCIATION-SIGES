@@ -2313,7 +2313,7 @@ function reinitForm() {
                 </td>
                 <td class="text-end">
                   <button type="button" class="btn btn-sm btn-light" style="padding:3px 7px"
-                          onclick="editComp(<?= $c['id'] ?>,<?= h(json_encode($c['libelle'])) ?>,<?= h(json_encode($c['libelle_en']??'')) ?>,<?= (int)$c['ordre'] ?>,<?= h(json_encode($c['mat_libelle'])) ?>,<?= h(json_encode($c['libelle_fr']??'')) ?>)">
+                          onclick="editComp(<?= $c['id'] ?>,<?= h(json_encode($c['libelle'])) ?>,<?= h(json_encode($c['libelle_en']??'')) ?>,<?= (int)$c['ordre'] ?>,<?= h(json_encode($c['mat_libelle'])) ?>,<?= h(json_encode($c['libelle_fr']??'')) ?>,<?= (int)$c['id_matiere'] ?>)">
                     <i class="bi bi-pencil" style="font-size:.72rem"></i>
                   </button>
                   <form method="post" class="d-inline" onsubmit="return confirm('Supprimer cette compétence ?\nToutes les notes déjà saisies pour elle seront perdues.\n\nPour la retirer en gardant ses notes, cliquez plutôt sur « Active » (désactiver).')">
@@ -2336,8 +2336,13 @@ function reinitForm() {
   </div>
 </div>
 
+
+<?php endif; // niveau + trim choisis ?>
+</div><!-- /#competences-trim-dynamic -->
+<!-- Hors de la zone rechargée en AJAX (changement de niveau / trimestre) :
+     un <script> inséré par innerHTML ne s'exécute pas, le crayon restait sans effet. -->
 <script>
-function editComp(id, lib, libEn, ordre, matLibelle, libFr) {
+function editComp(id, lib, libEn, ordre, matLibelle, libFr, idMatiere) {
     const champFr = document.getElementById('comp_libelle_fr');   // traduction d'un libellé arabe (v49)
     if (champFr) champFr.value = libFr || '';
     document.getElementById('comp_action').value    = 'comp_modifier';
@@ -2345,7 +2350,12 @@ function editComp(id, lib, libEn, ordre, matLibelle, libFr) {
     document.getElementById('comp_libelle').value   = lib;
     document.getElementById('comp_libelle_en').value = libEn;
     document.getElementById('comp_ordre').value      = ordre;
-    document.getElementById('comp_id_matiere').disabled = true;
+    const selMat = document.getElementById('comp_id_matiere');
+    // Matière de la compétence affichée (verrouillée : la modification ne change que le libellé et l'ordre).
+    // Absente de la liste (matière non proposée à ce niveau) : ajoutée le temps de l'affichage.
+    if (idMatiere && !selMat.querySelector('option[value="' + idMatiere + '"]')) selMat.add(new Option(matLibelle, idMatiere));
+    selMat.value = idMatiere ? String(idMatiere) : '';
+    selMat.disabled = true;
     document.getElementById('comp-form-title').textContent = 'Modifier — ' + matLibelle;
     document.getElementById('comp-btn-submit').textContent = 'Enregistrer';
     document.getElementById('comp-btn-annuler').classList.remove('d-none');
@@ -2362,9 +2372,6 @@ function reinitCompForm() {
     document.getElementById('comp-btn-annuler').classList.add('d-none');
 }
 </script>
-
-<?php endif; // niveau + trim choisis ?>
-</div><!-- /#competences-trim-dynamic -->
 
 <?php elseif ($onglet === 'enseignants'): ?>
 <div id="enseignants-dynamic">
