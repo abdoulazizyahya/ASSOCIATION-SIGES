@@ -81,10 +81,10 @@ function edt_t(string $nom): string {
 function edt_lib_affectations(): string {
     return edt_primaire() ? 'Affectation des classes' : 'module Matières';
 }
-/** Signatures du PDF (fiche) : Censeur + Proviseur / Principal au secondaire, Directeur au primaire. */
+/** Signatures du PDF (fiche) : Censeur + chef d'établissement (titre des Paramètres) au secondaire, Directeur au primaire. */
 function edt_signataires(): array {
     if (edt_primaire()) return ['', 'Le Directeur'];
-    return ['Le Censeur', (get_etablissement()['statut'] ?? 'public') === 'prive' ? 'Le Principal' : 'Le Proviseur'];
+    return [titre_censeur(), titre_chef_etablissement()];
 }
 /** Établissement pour l'en-tête du PDF (header_pdf.php attend les colonnes du secondaire). */
 function edt_etablissement_pdf(): array {

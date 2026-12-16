@@ -78,7 +78,7 @@ foreach ($eleves as $e) {
 if ($pdf->GetY() + 26 > 200) $entete(false);
 $pdf->Ln(4); $pdf->SetFont('Arial', '', 8.5);
 $y = $pdf->GetY();
-foreach (['Le professeur principal', 'Le censeur', ed_titre_chef()] as $i => $lib) {
+foreach (['Le professeur principal', titre_censeur(), ed_titre_chef()] as $i => $lib) {
     $pdf->SetXY(8 + $i * ($uw / 3), $y); $pdf->Cell($uw / 3, 5, pdf_u($lib), 0, 2, 'C');
     $pdf->SetFont('Arial', 'I', 7); $pdf->Cell($uw / 3, 4, pdf_u('(nom, date et signature)'), 0, 0, 'C'); $pdf->SetFont('Arial', '', 8.5);
 }

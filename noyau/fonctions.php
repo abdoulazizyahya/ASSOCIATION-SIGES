@@ -4640,6 +4640,40 @@ function synchroniser_bareme_niveau_arabe(string $code_niveau, ?array $ids_class
 // bug réel constaté le 26/09/2026 en corrigeant le QR du certificat de
 // scolarité : le matricule signé dans le QR était toujours '').
 /**
+ * Titre du chef d'établissement pour les documents : celui saisi dans les
+ * Paramètres de l'école (« Le Principal », « Le Directeur », « Le Proviseur »…),
+ * jamais un titre écrit en dur. Champ vide : déduit du statut et du nom
+ * (privé = Principal, CES / collège public = Directeur, sinon Proviseur).
+ * $article = false : sans « Le / La / The » (« Principal »).
+ */
+function titre_chef_etablissement(string $langue = 'fr', bool $article = true): string {
+    $etab = get_etablissement() ?: [];
+    if ($langue === 'en') {
+        $titre = trim((string) ($etab['chef_etablissement_en'] ?? '')) ?: 'The Principal';
+    } else {
+        $titre = trim((string) ($etab['chef_etablissement'] ?? ''));
+        if ($titre === '') {
+            $titre = ($etab['statut'] ?? 'public') === 'prive' ? 'Le Principal'
+                : (preg_match('/^\s*(CES|CETIC|COLL[EÈ]GE)\b/iu', (string) ($etab['nom_fr'] ?? '')) ? 'Le Directeur' : 'Le Proviseur');
+        }
+    }
+    $titre = mb_convert_case(mb_strtolower(rtrim($titre, " ,"), 'UTF-8'), MB_CASE_TITLE, 'UTF-8');
+    return $article ? $titre : preg_replace("/^(Le|La|The)\s+|^L['’]\s*/iu", '', $titre);
+}
+
+/**
+ * Titre de l'adjoint pédagogique pour les documents : « Le Censeur » n'existe
+ * que dans un lycée ; ailleurs (CES, collège, groupe scolaire, centre…) c'est
+ * « Le Responsable pédagogique » (demande du 16/12/2026). Reconnu au nom
+ * français de l'école. $article = false : sans « Le ».
+ */
+function titre_censeur(string $langue = 'fr', bool $article = true): string {
+    $lycee = preg_match('/\blyc[ée]e/iu', (string) (get_etablissement()['nom_fr'] ?? '')) === 1;
+    if ($langue === 'en') return ($article ? 'The ' : '') . ($lycee ? 'Vice Principal' : 'Head of Studies');
+    return ($article ? 'Le ' : '') . ($lycee ? 'Censeur' : 'Responsable pédagogique');
+}
+
+/**
  * Nom du chef d'établissement (directeur / principal / proviseur) tel
  * qu'enregistré dans Ressources humaines, pour les documents officiels
  * (certificat de scolarité…). Ordre de recherche :

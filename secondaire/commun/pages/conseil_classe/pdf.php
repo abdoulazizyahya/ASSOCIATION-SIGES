@@ -245,8 +245,8 @@ $pdf->Ln(6);
 
 $sigCols = [
     'Le Professeur Principal' => ['Class Teacher',   $w / 3],
-    'Le Censeur'              => ['Vice Principal',  $w / 3],
-    'Le Proviseur'            => ['Principal',       $w / 3],
+    titre_censeur()            => [titre_censeur('en', false), $w / 3],
+    titre_chef_etablissement() => [titre_chef_etablissement('en', false), $w / 3],
 ];
 $pdf->SetFont('Arial', 'B', 8.5);
 $pdf->SetX($marge);

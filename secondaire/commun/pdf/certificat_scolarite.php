@@ -213,10 +213,10 @@ $pdf->Cell($uw, 3.3, u(bt('I, the undersigned', 'Je soussigné(e)')), 0, 1, 'L')
 $pdf->Ln(3.2);
 $pdf->SetFont('Arial', 'B', 11.5);
 $pdf->SetX($ml);
-$pdf->Cell($uw, 4.6, pdf_police_ajustee($pdf, u(bulletin_en() ? 'PRINCIPAL OF THE ' . strtoupper($etab['nom_en'] ?: ($etab['nom_fr'] ?? APP_NOM)) : 'PROVISEUR DU ' . strtoupper($etab['nom_fr'] ?? APP_NOM)), 'B', 11.5, $uw), 0, 1, 'C');
+$pdf->Cell($uw, 4.6, pdf_police_ajustee($pdf, u(bulletin_en() ? mb_strtoupper(titre_chef_etablissement('en', false)) . ' OF THE ' . strtoupper($etab['nom_en'] ?: ($etab['nom_fr'] ?? APP_NOM)) : mb_strtoupper(titre_chef_etablissement('fr', false)) . ' DU ' . strtoupper($etab['nom_fr'] ?? APP_NOM)), 'B', 11.5, $uw), 0, 1, 'C');
 $pdf->SetFont('Arial', 'I', 9.5);
 $pdf->SetX($ml);
-$pdf->Cell($uw, 3.3, pdf_police_ajustee($pdf, u(bulletin_en() ? 'PROVISEUR DU ' . strtoupper($etab['nom_fr'] ?? '') : 'PRINCIPAL OF THE ' . strtoupper($etab['nom_en'] ?? '')), 'I', 9.5, $uw), 0, 1, 'C');
+$pdf->Cell($uw, 3.3, pdf_police_ajustee($pdf, u(bulletin_en() ? mb_strtoupper(titre_chef_etablissement('fr', false)) . ' DU ' . strtoupper($etab['nom_fr'] ?? '') : mb_strtoupper(titre_chef_etablissement('en', false)) . ' OF THE ' . strtoupper($etab['nom_en'] ?? '')), 'I', 9.5, $uw), 0, 1, 'C');
 
 $pdf->Ln(3);
 $champ = function (string $fr, string $val, string $en) use ($pdf, $ml, $uw): void {

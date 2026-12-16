@@ -204,7 +204,7 @@ function prive_dessiner_recu_eleve(FPDF $pdf, int $id_eleve, int $id_classe, int
     };
 
     $dessiner_copie(0, bt('COUPON PARENT', 'PARENT COPY'));
-    $dessiner_copie(98, bt('COUPON PROVISEUR', 'PRINCIPAL COPY'));
+    $dessiner_copie(98, bt('COUPON ' . mb_strtoupper(titre_chef_etablissement('fr', false)), mb_strtoupper(titre_chef_etablissement('en', false)) . ' COPY'));
     $dessiner_copie(196, bt('COUPON ARCHIVE', 'ARCHIVE COPY'));
 
     return true;

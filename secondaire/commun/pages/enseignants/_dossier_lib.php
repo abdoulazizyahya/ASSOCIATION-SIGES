@@ -280,7 +280,7 @@ function dossier_render_one(FPDF $pdf, array $e, array $etab, string $val_annee)
     $pdf->Ln(8);
     pdf_fait_a_bilingue($pdf, $ml + $uw*0.58, $uw*0.42, lieu_edition_documents(), 'C', 9, 'ud');
     $pdf->SetX($ml + $uw*0.58); $pdf->SetFont('Arial','B',9);
-    $pdf->Cell($uw*0.42, 5, ud('Le Proviseur / The Principal'), 0, 1, 'C');
+    $pdf->Cell($uw*0.42, 5, ud(titre_chef_etablissement() . ' / ' . titre_chef_etablissement('en')), 0, 1, 'C');
     // Signature numérique (uniquement si demandée à l'impression — jamais
     // automatique — et si l'admin en a configuré une dans les paramètres).
     if (($_GET['signature'] ?? '0') === '1') {
