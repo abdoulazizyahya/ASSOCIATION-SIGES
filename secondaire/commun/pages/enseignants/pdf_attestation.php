@@ -139,7 +139,7 @@ $pdf->Cell($uw,5,'*********************************',0,1,'C');
 // ── TEXTE ─────────────────────────────────────────────────────────
 $pdf->Ln(4);$pdf->SetFont('Arial','',9.5);
 $pdf->SetX($ml);
-$pdf->MultiCell($uw,6,ud("Le Proviseur du ".strtoupper($etab['nom_fr']??'').", soussigne\nThe principal of ".strtoupper($etab['nom_en']??'').", the undersigned"),0,'L');
+$pdf->MultiCell($uw,6,ud(titre_chef_etablissement()." du ".strtoupper($etab['nom_fr']??'').", soussigne\n".titre_chef_etablissement('en')." of ".strtoupper($etab['nom_en']??'').", the undersigned"),0,'L');
 
 $pdf->Ln(3);$pdf->SetX($ml);
 $pdf->MultiCell($uw,6,ud("Atteste que M./Mme/Mlle : ".str_pad(strtoupper(($e['civilite_ens']??'').' '.($e['nom_ens']??'').' '.($e['prenom_ens']??'')),60,'_')."\nTestifies that Mr./Mme/Miss"),0,'L');
@@ -210,7 +210,7 @@ $pdf->Ln(6);
 $y_sig_block = $pdf->GetY();
 pdf_fait_a_bilingue($pdf, $ml+$uw*0.6, $uw*0.35, lieu_edition_documents(), 'R', 9, 'ud');
 $pdf->SetX($ml+$uw*0.6);$pdf->SetFont('Arial','B',9);
-$pdf->Cell($uw*0.35,5,'Le Proviseur / The Principal',0,1,'C');
+$pdf->Cell($uw*0.35,5,ud(titre_chef_etablissement() . ' / ' . titre_chef_etablissement('en')),0,1,'C');
 // Signature numérique (uniquement si demandée à l'impression — jamais
 // automatique — et si l'admin en a configuré une dans les paramètres) :
 // placée dans l'espace blanc réservé à la signature manuscrite.

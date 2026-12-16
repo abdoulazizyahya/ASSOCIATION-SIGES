@@ -1291,10 +1291,10 @@ foreach ($eleves as $el) {
     $pdf->Ln(2.5);
     $pdf->SetX($ml + $wDec);
     $pdf->SetFont('Arial', 'B', 8.5);
-    $pdf->Cell($wObs, 5.5, bt('LE PROVISEUR,', 'THE PRINCIPAL,'), 0, 1, 'C');
+    $pdf->Cell($wObs, 5.5, uc(mb_strtoupper(bt(titre_chef_etablissement(), titre_chef_etablissement('en'))) . ','), 0, 1, 'C');
     $pdf->SetX($ml + $wDec);
     $pdf->SetFont('Arial', 'I', 7.5);
-    $pdf->Cell($wObs, 4.5, bt('The Principal', 'Le Proviseur'), 0, 1, 'C');
+    $pdf->Cell($wObs, 4.5, uc(bt(titre_chef_etablissement('en'), titre_chef_etablissement())), 0, 1, 'C');
 
     // Signature numérique (uniquement si demandée à l'impression — jamais
     // automatique — et si l'admin en a configuré une dans les paramètres).

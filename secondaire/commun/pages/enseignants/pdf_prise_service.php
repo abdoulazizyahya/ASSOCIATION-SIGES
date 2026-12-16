@@ -163,9 +163,9 @@ $pdf->Cell($uw,5,ud('N°_________________/CP - RS/H.52.03/'.(get_etablissement()
 // la même taille) — centré (contrairement aux autres documents du projet,
 // alignés à gauche : mesuré ainsi dans ce modèle précis). ───────────────
 $pdf->Ln(3);$pdf->SetX($ml);$pdf->SetFont('Arial','B',11);
-$pdf->Cell($uw,6,ud('Le Proviseur du '.strtoupper($etab['nom_fr']??'').', soussigné'),0,1,'C');
+$pdf->Cell($uw,6,ud(titre_chef_etablissement().' du '.strtoupper($etab['nom_fr']??'').', soussigné'),0,1,'C');
 $pdf->SetX($ml);$pdf->SetFont('Courier','',9);
-$pdf->Cell($uw,5,ud('The principal of '.strtoupper($etab['nom_en']??'').', the undersigned'),0,1,'C');
+$pdf->Cell($uw,5,ud(titre_chef_etablissement('en').' of '.strtoupper($etab['nom_en']??'').', the undersigned'),0,1,'C');
 
 // ── CORPS — Times 11 pour l'intitulé français (police du modèle :
 // TimesNewRomanPSMT 11.04) ; chaque champ occupe DEUX lignes comme dans le
@@ -292,9 +292,9 @@ $y_sig_block = $pdf->GetY();
 $pdf->SetX($ml+$uw*0.55);$pdf->SetFont('Times','',12);
 $pdf->Cell($uw*0.45,6,ud(lieu_edition_documents().', Le………………….'),0,1,'R');
 $pdf->SetX($ml+$uw*0.55);$pdf->SetFont('Times','B',18);
-$pdf->Cell($uw*0.45,9,'Le Proviseur',0,1,'C');
+$pdf->Cell($uw*0.45,9,ud(titre_chef_etablissement()),0,1,'C');
 $pdf->SetX($ml+$uw*0.55);$pdf->SetFont('Times','',14);
-$pdf->Cell($uw*0.45,7,'The principal',0,1,'C');
+$pdf->Cell($uw*0.45,7,ud(titre_chef_etablissement('en')),0,1,'C');
 // Signature numérique (uniquement si demandée à l'impression — jamais
 // automatique — et si l'admin en a configuré une dans les paramètres) :
 // placée dans l'espace blanc réservé à la signature manuscrite.

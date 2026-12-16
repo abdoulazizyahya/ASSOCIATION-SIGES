@@ -591,12 +591,12 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <div class="col-md-6">
           <label class="form-label">Chef d'établissement</label>
           <input type="text" name="chef_etablissement" class="form-control" value="<?= h($etab['chef_etablissement']??'') ?>">
-          <div class="form-text" style="font-size:.72rem">Nom affiché sous « LE PROVISEUR, » sur les bulletins, certificats, reçus… (documents en français).</div>
+          <div class="form-text" style="font-size:.72rem">Titre imprimé sur les bulletins, PV, certificats, reçus… : « Le Principal », « Le Directeur » ou « Le Proviseur ».</div>
         </div>
         <div class="col-md-6">
           <label class="form-label">Chef d'établissement (EN)</label>
           <input type="text" name="chef_etablissement_en" class="form-control" value="<?= h($etab['chef_etablissement_en']??'') ?>">
-          <div class="form-text" style="font-size:.72rem">Nom affiché sous « The Principal » sur les documents en anglais.</div>
+          <div class="form-text" style="font-size:.72rem">Titre imprimé en anglais sur les documents : « The Principal »…</div>
         </div>
         <?php if (array_key_exists('langue_enseignement', $etab)): ?>
         <div class="col-md-6">

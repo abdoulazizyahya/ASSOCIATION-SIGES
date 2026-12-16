@@ -497,7 +497,7 @@ function dessiner_carte_2(FPDF $pdf, array $el, array $etab, array $annee,
     carte_photo_box($pdf, $el, $x + 1.5, $yBody, $photoW, max(8, $photoH));
     $pdf->SetFont('Arial', 'I', max(2.8, $cW / 30));
     $pdf->SetXY($x + 1.5, $yBody + max(8, $photoH) + 0.3);
-    $pdf->MultiCell($photoW, 1.7, pdf_u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . "\n" . bt('Le Proviseur', 'The Principal')), 0, 'C');
+    $pdf->MultiCell($photoW, 1.7, pdf_u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . "\n" . bt(titre_chef_etablissement('en'), titre_chef_etablissement())), 0, 'C');
     if (($_GET['signature'] ?? (app_reglages('cartes')['signature'] ? '1' : '0')) === '1') {
         $sig_w = min(14, $photoW);
         $sig_h = 5;
@@ -765,7 +765,7 @@ function dessiner_carte_4(FPDF $pdf, array $el, array $etab, array $annee,
     $yCur += $qrSize + $cH * 0.01;
     $pdf->SetFont('Arial', 'I', max(3.2, $fs2 - 0.5));
     $pdf->SetXY($x + $pad, $yCur);
-    $pdf->Cell($cW - 2 * $pad, $cH * 0.04, pdf_u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . bt(' — The Principal', ' — Le Proviseur')), 0, 0, 'C');
+    $pdf->Cell($cW - 2 * $pad, $cH * 0.04, pdf_u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . ' — ' . bt(titre_chef_etablissement('en'), titre_chef_etablissement())), 0, 0, 'C');
 
     // Signature numérique (uniquement si demandée à l'impression — jamais
     // automatique), centrée sous la légende, dans la marge basse restante.
@@ -866,7 +866,7 @@ function dessiner_carte_5(FPDF $pdf, array $el, array $etab, array $annee,
     $pdf->Cell($cW - 2, 2.4, pdf_u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL'))), 0, 1, 'C');
     $pdf->SetFont('Arial', 'I', 3.5);
     $pdf->SetX($x + 1);
-    $pdf->Cell($cW - 2, 2, pdf_u(bl_barre('Le Proviseur / The Principal')), 0, 0, 'C');
+    $pdf->Cell($cW - 2, 2, pdf_u(bl_barre(titre_chef_etablissement() . ' / ' . titre_chef_etablissement('en'))), 0, 0, 'C');
 
     // Signature numérique (sur demande uniquement, jamais automatique) :
     // placée sous la photo, seul espace libre disponible sur ce modèle épuré.

@@ -544,7 +544,7 @@ foreach ($qualifies as $q) {
         $pdf->SetXY($ml, $y_sig);
         $pdf->Cell($w3, 6, u(bt('LE RECIPIENDAIRE,', 'THE RECIPIENT,')), 0, 0, 'L');
         $pdf->SetTextColor(20, 70, 190);
-        $pdf->Cell($w3, 6, u(bt('LE PRINCIPAL,', 'THE VICE PRINCIPAL,')), 0, 0, 'C');
+        $pdf->Cell($w3, 6, u(bt('LE PROFESSEUR PRINCIPAL,', 'THE CLASS TEACHER,')), 0, 0, 'C');
         $pdf->SetTextColor(200, 0, 0);
         $pdf->Cell($w3, 6, u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . ','), 0, 1, 'R');
         $pdf->SetTextColor(0, 0, 0);
@@ -686,7 +686,7 @@ foreach ($qualifies as $q) {
         // Signatures — traits colorés fins au lieu de texte souligné.
         $y_sig = $y_card + $h_card + 16;
         $w3 = $uw / 3;
-        foreach ([['LE RECIPIENDAIRE', $teal], ['LE PRINCIPAL', $gold], ['LE PROVISEUR', [190, 30, 30]]] as $i => [$lbl, $col]) {
+        foreach ([['LE RECIPIENDAIRE', $teal], ['LE PROFESSEUR PRINCIPAL', $gold], ['LE PROVISEUR', [190, 30, 30]]] as $i => [$lbl, $col]) {
             $x0 = $ml + $i * $w3;
             $pdf->SetDrawColor($col[0], $col[1], $col[2]); $pdf->SetLineWidth(0.7);
             $pdf->Line($x0 + 8, $y_sig, $x0 + $w3 - 8, $y_sig);
@@ -698,7 +698,7 @@ foreach ($qualifies as $q) {
             // PROVISEUR' déclenche la signature) ; seul le texte AFFICHÉ
             // devient le nom réel du chef d'établissement.
             $texte_signataire = $lbl === 'LE PROVISEUR'
-                ? strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) : bt($lbl, ['LE RECIPIENDAIRE' => 'THE RECIPIENT', 'LE PRINCIPAL' => 'THE VICE PRINCIPAL'][$lbl] ?? $lbl);
+                ? strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) : bt($lbl, ['LE RECIPIENDAIRE' => 'THE RECIPIENT', 'LE PROFESSEUR PRINCIPAL' => 'THE CLASS TEACHER'][$lbl] ?? $lbl);
             $pdf->Cell($w3, 5, u($texte_signataire), 0, 0, 'C');
             if ($lbl === 'LE PROVISEUR' && ($_GET['signature'] ?? '0') === '1') {
                 $sig_w = min(20, $w3 * 0.5);
@@ -808,7 +808,7 @@ foreach ($qualifies as $q) {
         $pdf->SetFont('Times', 'BU', 9.5);
         $pdf->SetXY($ml, $y_sig);
         $pdf->Cell($w3, 5, u(bt('LE RECIPIENDAIRE', 'THE RECIPIENT')), 0, 0, 'C');
-        $pdf->Cell($w3, 5, u(bt('LE PRINCIPAL', 'THE VICE PRINCIPAL')), 0, 0, 'C');
+        $pdf->Cell($w3, 5, u(bt('LE PROFESSEUR PRINCIPAL', 'THE CLASS TEACHER')), 0, 0, 'C');
         $pdf->Cell($w3, 5, u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL'))), 0, 1, 'C');
 
         // Signature numérique (sur demande uniquement, jamais automatique).
