@@ -258,7 +258,7 @@ function titre_multicolore(FPDF $pdf, float $cx, float $y, string $texte, float 
 function photo_eleve_th(array $el): string {
     $photo_path = !empty($el['photo']) ? photo_sec_fichier_tmp((int) $el['id']) : '';
     if ($photo_path && is_file($photo_path)) return $photo_path;
-    $avatar = (strtoupper($el['sexe'] ?? '') === 'F') ? 'fille.png' : 'garcon.png';
+    $avatar = (mb_strtoupper($el['sexe'] ?? '') === 'F') ? 'fille.png' : 'garcon.png';
     return __DIR__ . '/../../../../assets/img/avatars/' . $avatar;
 }
 
@@ -385,7 +385,7 @@ foreach ($qualifies as $q) {
 		($etab['region_fr'] ?? "VOTRE REGION ICI") . "\n" .
 		($etab['departement_fr'] ?? 'DEPARTEMENT ') . "\n" .
 		($etab['arrondissement_fr'] ?? 'ARRONDISSEMENT') . "\n" .
-		strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
+		mb_strtoupper($etab['nom_fr'] ?? 'NOM ECOLE ') . "\n" .
 		"B.P. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Tel.: " . ($etab['telephone'] ?? '') . "\n" .
 		($etab['email'] ?? 'adresse email')
 	), 0, 'C');
@@ -394,7 +394,7 @@ foreach ($qualifies as $q) {
         /*$pdf->MultiCell($col3, 3.6, u("REPUBLIQUE DU CAMEROUN\nREGION DE L'ADAMAOUA\nDEPARTEMENT DE LA VINA\nARRONDISSEMENT DE MBE"), 0, 'L');
         $pdf->SetFont('Arial', 'B', 9.5);
         $pdf->SetX($ml);
-        $pdf->Cell($col3, 5, u(strtoupper($etab['nom_fr'] ?? '')), 0, 1, 'L');
+        $pdf->Cell($col3, 5, u(mb_strtoupper($etab['nom_fr'] ?? '')), 0, 1, 'L');
         $pdf->SetFont('Arial', '', 7);
         $pdf->SetX($ml);
         $pdf->Cell($col3, 3.5, u('B.P. ' . ($etab['boite_postale'] ?? '') . '  Tel.: ' . ($etab['telephone'] ?? '')), 0, 1, 'L');
@@ -423,7 +423,7 @@ foreach ($qualifies as $q) {
 			($etab['region_en'] ?? '') . "\n" .
 			($etab['division_en'] ?? '') . "\n" .
 			($etab['subdivision_en'] ?? '') . "\n" .
-			strtoupper($etab['nom_en'] ?? '') . "\n" .
+			mb_strtoupper($etab['nom_en'] ?? '') . "\n" .
 			"P.O. BOX. " . ($etab['boite_postale'] ?? '') . " " . ($etab['ville'] ?? '') . "  Phone: " . ($etab['telephone'] ?? '') . "\n" .
 			($etab['email'] ?? '')
 		),
@@ -490,20 +490,20 @@ foreach ($qualifies as $q) {
 			// Section anglophone : espaces recalculés pour que le nom et la classe
 			// repassés par-dessus tombent exactement sur la phrase anglaise.
 			$sp_th = $pdf->GetStringWidth(' ');
-			$pdf->MultiCell(268,8,u(str_repeat(' ', (int) round($pdf->GetStringWidth("         The student  ") / $sp_th)).strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '').str_repeat(' ', (int) round($pdf->GetStringWidth("  of class ") / $sp_th)).$classe['designation'])." ",'','L',0);
+			$pdf->MultiCell(268,8,u(str_repeat(' ', (int) round($pdf->GetStringWidth("         The student  ") / $sp_th)).mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '').str_repeat(' ', (int) round($pdf->GetStringWidth("  of class ") / $sp_th)).$classe['designation'])." ",'','L',0);
 		} else {
-		$pdf->MultiCell(268,8,u("                      ".strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')."                           ".$classe['designation'])." ",'','L',0);
+		$pdf->MultiCell(268,8,u("                      ".mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')."                           ".$classe['designation'])." ",'','L',0);
 		}
 		
 		$pdf->SetXY($ml, $y_par);
-		$pdf->MultiCell(268,8, u(bt("         L'élève  ", "         The student  ").strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '').bt("  de la classe de ", "  of class ").$classe['designation'].bt("  est inscrit(e) sur décision du conseil de classe au TABLEAU D'HONNEUR ", "  is placed, by decision of the class council, on the ROLL OF HONOUR ") . bt('pour ', 'for ') . $titre_periode_full . ($is_annee_mode ? '' : (bt(" de l'année scolaire ", " of the school year ") . $val_annee)) . bt(".\n         Cette reconnaissance prestigieuse de son MERITE est aussi et surtout un appel à l'EXCELLENCE.", ".\n         This prestigious recognition of MERIT is above all a call to EXCELLENCE.")),'','L',0);
+		$pdf->MultiCell(268,8, u(bt("         L'élève  ", "         The student  ").mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '').bt("  de la classe de ", "  of class ").$classe['designation'].bt("  est inscrit(e) sur décision du conseil de classe au TABLEAU D'HONNEUR ", "  is placed, by decision of the class council, on the ROLL OF HONOUR ") . bt('pour ', 'for ') . $titre_periode_full . ($is_annee_mode ? '' : (bt(" de l'année scolaire ", " of the school year ") . $val_annee)) . bt(".\n         Cette reconnaissance prestigieuse de son MERITE est aussi et surtout un appel à l'EXCELLENCE.", ".\n         This prestigious recognition of MERIT is above all a call to EXCELLENCE.")),'','L',0);
 		
 		
 		
 		
         /*$pdf->Write(6, u("   L'élève  "));
         $pdf->SetFont('Arial', 'B', 14);
-        $pdf->Write(6, u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')));
+        $pdf->Write(6, u(mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')));
         $pdf->SetFont('Arial', '', 14);
         $pdf->Write(6, u(bt(' de la classe de ', ' of class ')));
         $pdf->SetFont('Arial', 'B', 14);
@@ -546,7 +546,7 @@ foreach ($qualifies as $q) {
         $pdf->SetTextColor(20, 70, 190);
         $pdf->Cell($w3, 6, u(bt('LE PROFESSEUR PRINCIPAL,', 'THE CLASS TEACHER,')), 0, 0, 'C');
         $pdf->SetTextColor(200, 0, 0);
-        $pdf->Cell($w3, 6, u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . ','), 0, 1, 'R');
+        $pdf->Cell($w3, 6, u(mb_strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) . ','), 0, 1, 'R');
         $pdf->SetTextColor(0, 0, 0);
 
         // Signature numérique (sur demande uniquement, jamais automatique).
@@ -596,13 +596,13 @@ foreach ($qualifies as $q) {
         $pdf->SetTextColor(255, 255, 255);
         $pdf->SetXY($ml + 28, 10);
         $pdf->SetFont('Arial', '', 7.5);
-        $pdf->Cell($uw - 56, 3.5, u(strtoupper($etab['nom_fr'] ?? '') . ' — ' . strtoupper($etab['nom_en'] ?? '')), 0, 1, 'C');
+        $pdf->Cell($uw - 56, 3.5, u(mb_strtoupper($etab['nom_fr'] ?? '') . ' — ' . mb_strtoupper($etab['nom_en'] ?? '')), 0, 1, 'C');
         $pdf->SetX($ml + 28);
         $pdf->SetFont('Arial', 'B', 20);
         $pdf->Cell($uw - 56, 12, u(bt('TABLEAU D\'HONNEUR', 'ROLL OF HONOUR')), 0, 1, 'C');
         $pdf->SetX($ml + 28);
         $pdf->SetFont('Arial', 'I', 8);
-        $pdf->Cell($uw - 56, 4, u(bt('Honor Roll — Annee scolaire ', 'Tableau d\'honneur — School year ') . $val_annee), 0, 1, 'C');
+        $pdf->Cell($uw - 56, 4, u(bt('Honor Roll — Année scolaire ', 'Tableau d\'honneur — School year ') . $val_annee), 0, 1, 'C');
         $pdf->SetTextColor(0, 0, 0);
 
         // Photo circulaire (cadre) à droite du bandeau — vrai recadrage
@@ -624,22 +624,22 @@ foreach ($qualifies as $q) {
         // Badge de mention unique (remplace les 2 cases à cocher).
         $y_badge = 34;
         $couleur_badge = $q['felicitation'] ? [190, 30, 30] : ($q['encouragement'] ? $teal : [100, 100, 110]);
-        badge_mention($pdf, $ml, $y_badge, strtoupper($mention_lib), $couleur_badge);
+        badge_mention($pdf, $ml, $y_badge, mb_strtoupper($mention_lib), $couleur_badge);
 
         // Sous-titre.
         $pdf->SetFont('Arial', 'I', 10.5);
         $pdf->SetTextColor(80, 80, 80);
         $pdf->SetXY($ml, $y_badge + 13);
-        $pdf->Cell($uw, 5, u(bt('Pour son travail tres satisfaisant et sa conduite exemplaire', 'For very satisfactory work and exemplary conduct')), 0, 1, 'L');
+        $pdf->Cell($uw, 5, u(bt('Pour son travail très satisfaisant et sa conduite exemplaire', 'For very satisfactory work and exemplary conduct')), 0, 1, 'L');
         $pdf->SetTextColor(0, 0, 0);
 
         // Paragraphe.
         $y_par = $y_badge + 22;
         $pdf->SetFont('Arial', '', 11);
         $pdf->SetXY($ml, $y_par);
-        $pdf->Write(6, u(bt("L'eleve ", "The student ")));
+        $pdf->Write(6, u(bt("L'élève ", "The student ")));
         $pdf->SetFont('Arial', 'B', 11);
-        $pdf->Write(6, u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')));
+        $pdf->Write(6, u(mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')));
         $pdf->SetFont('Arial', '', 11);
         $pdf->Write(6, u(bt(' de la classe de ', ' of class ')));
         $pdf->SetFont('Arial', 'B', 11);
@@ -647,7 +647,7 @@ foreach ($qualifies as $q) {
         $pdf->SetFont('Arial', '', 11);
         $pdf->Write(6, u(bt(" figure au tableau d'honneur", " is on the roll of honour")));
         $pdf->SetXY($ml, $y_par + 6);
-        $pdf->Cell($uw, 6, u(bt("pour ", "for ") . $titre_periode_full . ($is_annee_mode ? '' : (bt(" de l'annee scolaire ", " of the school year ") . $val_annee)) . bt(", en reconnaissance de son merite.", ", in recognition of merit.")), 0, 1, 'L');
+        $pdf->Cell($uw, 6, u(bt("pour ", "for ") . $titre_periode_full . ($is_annee_mode ? '' : (bt(" de l'année scolaire ", " of the school year ") . $val_annee)) . bt(", en reconnaissance de son mérite.", ", in recognition of merit.")), 0, 1, 'L');
 
         // Cartes statistiques arrondies (Moyenne / Rang) — remplacent les
         // cases bleues carrées du modèle 1.
@@ -686,7 +686,7 @@ foreach ($qualifies as $q) {
         // Signatures — traits colorés fins au lieu de texte souligné.
         $y_sig = $y_card + $h_card + 16;
         $w3 = $uw / 3;
-        foreach ([['LE RECIPIENDAIRE', $teal], ['LE PROFESSEUR PRINCIPAL', $gold], ['LE PROVISEUR', [190, 30, 30]]] as $i => [$lbl, $col]) {
+        foreach ([['LE RÉCIPIENDAIRE', $teal], ['LE PROFESSEUR PRINCIPAL', $gold], ['LE PROVISEUR', [190, 30, 30]]] as $i => [$lbl, $col]) {
             $x0 = $ml + $i * $w3;
             $pdf->SetDrawColor($col[0], $col[1], $col[2]); $pdf->SetLineWidth(0.7);
             $pdf->Line($x0 + 8, $y_sig, $x0 + $w3 - 8, $y_sig);
@@ -698,7 +698,7 @@ foreach ($qualifies as $q) {
             // PROVISEUR' déclenche la signature) ; seul le texte AFFICHÉ
             // devient le nom réel du chef d'établissement.
             $texte_signataire = $lbl === 'LE PROVISEUR'
-                ? strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) : bt($lbl, ['LE RECIPIENDAIRE' => 'THE RECIPIENT', 'LE PROFESSEUR PRINCIPAL' => 'THE CLASS TEACHER'][$lbl] ?? $lbl);
+                ? mb_strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL')) : bt($lbl, ['LE RÉCIPIENDAIRE' => 'THE RECIPIENT', 'LE PROFESSEUR PRINCIPAL' => 'THE CLASS TEACHER'][$lbl] ?? $lbl);
             $pdf->Cell($w3, 5, u($texte_signataire), 0, 0, 'C');
             if ($lbl === 'LE PROVISEUR' && ($_GET['signature'] ?? '0') === '1') {
                 $sig_w = min(20, $w3 * 0.5);
@@ -738,11 +738,11 @@ foreach ($qualifies as $q) {
 
         $pdf->SetY(16);
         $pdf->SetFont('Times', '', 9);
-        $pdf->Cell($uw, 4.5, u(bt("REPUBLIQUE DU CAMEROUN — Paix - Travail - Patrie", "REPUBLIC OF CAMEROON — Peace - Work - Fatherland")), 0, 1, 'C');
+        $pdf->Cell($uw, 4.5, u(bt("RÉPUBLIQUE DU CAMEROUN — Paix - Travail - Patrie", "REPUBLIC OF CAMEROON — Peace - Work - Fatherland")), 0, 1, 'C');
         $pdf->SetFont('Times', 'B', 12);
-        $pdf->Cell($uw, 6, u(strtoupper($etab['nom_fr'] ?? '')), 0, 1, 'C');
+        $pdf->Cell($uw, 6, u(mb_strtoupper($etab['nom_fr'] ?? '')), 0, 1, 'C');
         $pdf->SetFont('Times', 'I', 8.5);
-        $pdf->Cell($uw, 4.5, u(bt('Annee scolaire ', 'School year ') . $val_annee), 0, 1, 'C');
+        $pdf->Cell($uw, 4.5, u(bt('Année scolaire ', 'School year ') . $val_annee), 0, 1, 'C');
 
         $logo_w = 20; $logo_h = $logo_w;
         if ($logo_src_path && is_file($logo_src_path)) {
@@ -769,18 +769,18 @@ foreach ($qualifies as $q) {
         $pdf->Ln(8);
 
         $pdf->SetFont('Times', 'I', 11);
-        $pdf->Cell($uw, 6, u(bt('Ce certificat est decerne a', 'This certificate is awarded to')), 0, 1, 'C');
+        $pdf->Cell($uw, 6, u(bt('Ce certificat est décerné à', 'This certificate is awarded to')), 0, 1, 'C');
         $pdf->SetFont('Times', 'BU', 18);
-        $pdf->Cell($uw, 10, u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')), 0, 1, 'C');
+        $pdf->Cell($uw, 10, u(mb_strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')), 0, 1, 'C');
         $pdf->SetFont('Times', '', 11.5);
-        $pdf->Cell($uw, 6, u(bt('eleve de la classe de ', 'student of class ') . $classe['designation']), 0, 1, 'C');
+        $pdf->Cell($uw, 6, u(bt('élève de la classe de ', 'student of class ') . $classe['designation']), 0, 1, 'C');
         $pdf->SetFont('Times', 'B', 13);
         $pdf->SetTextColor($or[0], $or[1], $or[2]);
-        $pdf->Cell($uw, 8, u(strtoupper($mention_lib)), 0, 1, 'C');
+        $pdf->Cell($uw, 8, u(mb_strtoupper($mention_lib)), 0, 1, 'C');
         $pdf->SetTextColor(0, 0, 0);
         $pdf->SetFont('Times', '', 11);
         $pdf->MultiCell($uw, 5.5, u(
-            bt("pour son merite scolaire ", "for academic merit in ") . ($is_annee_mode ? (bt('de ', '') . $periode_libelle) : (bt('du ', 'the ') . $periode_libelle . bt(" de l'annee ", " of the year ") . $val_annee)) . ",\n" .
+            bt("pour son mérite scolaire ", "for academic merit in ") . ($is_annee_mode ? (bt('de ', '') . $periode_libelle) : (bt('du ', 'the ') . $periode_libelle . bt(" de l'année ", " of the year ") . $val_annee)) . ",\n" .
             bt("avec une moyenne de ", "with an average of ") . number_format($q['moy'], 2) . bt("/20 et un rang de ", "/20 and a rank of ") . $q['rang'] . rang_suffixe((int) $q['rang']) . bt(' sur ', ' out of ') . $nb_classes_ . "."
         ), 0, 'C');
 
@@ -797,19 +797,19 @@ foreach ($qualifies as $q) {
         $pdf->SetFont('Times', 'B', 7);
         $pdf->SetTextColor($marine[0], $marine[1], $marine[2]);
         $pdf->SetXY($cx_seau - 9, $y_seau - 3);
-        $pdf->Cell(18, 6, u(bt('MERITE', 'MERIT')), 0, 0, 'C');
+        $pdf->Cell(18, 6, u(bt('MÉRITE', 'MERIT')), 0, 0, 'C');
         $pdf->SetTextColor(0, 0, 0); $pdf->SetDrawColor(0, 0, 0); $pdf->SetLineWidth(0.2);
 
         $y_sig = $ph - 38;
         $pdf->SetY($y_sig - 6);
         $pdf->SetFont('Times', 'I', 9.5);
-        $pdf->Cell($uw, 5, u(bt('Fait a ', 'Done at ') . lieu_edition_documents() . bt(', le ', ', on ') . date('d/m/Y')), 0, 1, 'R');
+        $pdf->Cell($uw, 5, u(bt('Fait à ', 'Done at ') . lieu_edition_documents() . bt(', le ', ', on ') . date('d/m/Y')), 0, 1, 'R');
         $w3 = $uw / 3;
         $pdf->SetFont('Times', 'BU', 9.5);
         $pdf->SetXY($ml, $y_sig);
-        $pdf->Cell($w3, 5, u(bt('LE RECIPIENDAIRE', 'THE RECIPIENT')), 0, 0, 'C');
+        $pdf->Cell($w3, 5, u(bt('LE RÉCIPIENDAIRE', 'THE RECIPIENT')), 0, 0, 'C');
         $pdf->Cell($w3, 5, u(bt('LE PROFESSEUR PRINCIPAL', 'THE CLASS TEACHER')), 0, 0, 'C');
-        $pdf->Cell($w3, 5, u(strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL'))), 0, 1, 'C');
+        $pdf->Cell($w3, 5, u(mb_strtoupper(bt($etab['chef_etablissement'] ?? 'LE PROVISEUR', $etab['chef_etablissement_en'] ?? 'THE PRINCIPAL'))), 0, 1, 'C');
 
         // Signature numérique (sur demande uniquement, jamais automatique).
         if (($_GET['signature'] ?? '0') === '1') {
