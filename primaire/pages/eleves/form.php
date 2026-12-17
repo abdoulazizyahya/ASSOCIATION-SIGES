@@ -257,13 +257,15 @@ if (!$es_partiel) {
       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cropper.zoom(0.1)"><i class="bi bi-zoom-in"></i></button>
       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cropper.zoom(-0.1)"><i class="bi bi-zoom-out"></i></button>
       <button type="button" class="btn btn-sm btn-outline-secondary" onclick="cropper.reset()"><i class="bi bi-arrow-repeat"></i></button>
-      <button type="button" class="btn btn-sm btn-primary ms-auto" onclick="validerCrop()"><i class="bi bi-check-lg me-1"></i>Valider</button>
+      <button type="button" class="btn btn-sm btn-outline-primary ms-auto" onclick="retoucherCrop()"><i class="bi bi-magic me-1"></i>Retoucher</button>
+      <button type="button" class="btn btn-sm btn-primary" onclick="validerCrop()"><i class="bi bi-check-lg me-1"></i>Valider</button>
       <button type="button" class="btn btn-sm btn-light" onclick="fermerCrop()">Annuler</button>
     </div>
   </div>
 </div>
 
 <script src="<?= APP_URL ?>/assets/vendor/cropper/cropper.min.js"></script>
+<?php if (!$es_partiel): ?><script src="<?= APP_URL ?>/assets/js/photos-retouche.js?v=<?= (int) @filemtime(__DIR__ . '/../../../assets/js/photos-retouche.js') ?>"></script><?php endif; ?>
 <script>
 // var (pas let) : ce script est réexécuté à chaque rechargement AJAX de la
 // zone en cas d'erreur de validation (voir injecterHtmlDansZone(),
@@ -296,7 +298,13 @@ function ouvrirCrop() {
 }
 function fermerCrop() { document.getElementById('cropOverlay').classList.remove('show'); }
 function validerCrop() {
-  const dataUrl = cropper.getCroppedCanvas({width:300,height:400}).toDataURL('image/jpeg', 0.88);
+  appliquerPhoto(cropper.getCroppedCanvas({width:300,height:400}).toDataURL('image/jpeg', 0.88));
+}
+// Cadrage automatique, fond, éclairage : assets/js/photos-retouche.js.
+function retoucherCrop() {
+  PhotosRetouche.ouvrirDepuis(cropper, appliquerPhoto);
+}
+function appliquerPhoto(dataUrl) {
   document.getElementById('preview').src = dataUrl;
   document.getElementById('file_photo').value = '';
   // Photo recadrée envoyée comme vrai FICHIER (champ photo_fichier) et non
