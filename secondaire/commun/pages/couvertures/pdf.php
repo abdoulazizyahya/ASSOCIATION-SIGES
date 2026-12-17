@@ -134,7 +134,7 @@ foreach ($eleves as $e) {
     $champs = [
         ['Nom et prénom(s)', $e ? ed_nom($e) : ''],
         ['Classe', $e ? (string) $e['classe'] : ''],
-        [ed_secondaire() ? 'Matricule / NIU' : 'Matricule', $e ? ed_ident($e) : ''],
+        [ed_secondaire() ? 'Identifiant unique' : 'Matricule', $e ? ed_ident_doc($e) : ''],
         ['Né(e) le', $e && $e['date_naiss'] ? date('d/m/Y', strtotime($e['date_naiss'])) . ($e['lieu_naiss'] ? ' à ' . $e['lieu_naiss'] : '') : ''],
     ];
     $yy = $y + 5 * $k;

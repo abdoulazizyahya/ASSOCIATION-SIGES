@@ -24,6 +24,10 @@ function gab_types(): array {
         'identifiant' => 'NIU (sinon matricule)', 'matricule' => 'Matricule', 'niu' => 'NIU', 'sexe' => 'Sexe',
         'date_naiss' => 'Date de naissance', 'lieu_naiss' => 'Lieu de naissance',
     ];
+    if (ed_secondaire()) {   // jamais le matricule sur un document du secondaire (17/12/2026)
+        unset($eleve['matricule'], $eleve['niu']);
+        $eleve['identifiant'] = 'Identifiant unique';
+    }
     return [
         'carte' => ['Carte scolaire', 85.6, 54, $eleve + $ecole, ['logo' => 'Logo de l\'école', 'photo' => 'Photo de l\'élève', 'qr' => 'QR de vérification', 'fichier' => 'Image téléversée']],
         'badge' => ['Badge du personnel', 85.6, 54, ['nom_complet' => 'Nom et prénom(s)', 'nom' => 'Nom', 'prenom' => 'Prénom(s)', 'fonction' => 'Fonction', 'matricule' => 'Matricule', 'tel' => 'Téléphone'] + $ecole, ['logo' => 'Logo de l\'école', 'fichier' => 'Image téléversée']],
@@ -52,6 +56,8 @@ function gab_texte_simple(string $id, float $x, float $y, float $w, float $h, ar
 }
 function gab_run(string $t, string $c = '#000000', int $b = 0, int $i = 0, int $u = 0): array { return ['t' => $t, 'c' => $c, 'b' => $b, 'i' => $i, 'u' => $u]; }
 
+function gab_libelle_ident(): string { return ed_secondaire() ? 'Identifiant unique : ' : 'NIU : '; }
+
 function gab_depart(string $type): array {
     $M = '#1a2744'; $O = '#c8960a'; $B = '#ffffff';
     if ($type === 'bulletin') return gab_depart_bulletin();
@@ -64,7 +70,7 @@ function gab_depart(string $type): array {
             gab_texte_simple('c5', 20, 77, 170, 26, [gab_run("CARNET DE NOTES\n", $B, 1), gab_run('Report booklet', $O, 0, 1)], ['taille' => 22, 'align' => 'C', 'valign' => 'M', 'interligne' => 1.1]),
             gab_texte_simple('c6', 20, 110, 170, 8, [gab_run('Année scolaire {annee}', $O, 1)], ['taille' => 12, 'align' => 'C']),
             ['id' => 'c7', 'type' => 'image', 'x' => 85, 'y' => 128, 'w' => 40, 'h' => 50, 'source' => 'photo', 'ajust' => 'contenir', 'bord' => '#999999'],
-            gab_texte_simple('c8', 25, 186, 160, 40, [gab_run('Élève : ', $M, 1), gab_run("{nom_complet}\n", '#000000', 1), gab_run('Classe : ', $M, 1), gab_run("{classe}\n", '#c0392b', 1), gab_run('NIU : ', $M, 1), gab_run('{identifiant}')], ['taille' => 13, 'align' => 'C', 'interligne' => 1.5]),
+            gab_texte_simple('c8', 25, 186, 160, 40, [gab_run('Élève : ', $M, 1), gab_run("{nom_complet}\n", '#000000', 1), gab_run('Classe : ', $M, 1), gab_run("{classe}\n", '#c0392b', 1), gab_run(gab_libelle_ident(), $M, 1), gab_run('{identifiant}')], ['taille' => 13, 'align' => 'C', 'interligne' => 1.5]),
             ['id' => 'c9', 'type' => 'rect', 'x' => 8, 'y' => 272, 'w' => 194, 'h' => 2.5, 'fond' => $O, 'bord' => '', 'ep' => 0.3],
         ]];
     }
@@ -79,7 +85,7 @@ function gab_depart(string $type): array {
         $badge ? ['id' => 'e6', 'type' => 'rect', 'x' => 3, 'y' => 15, 'w' => 19, 'h' => 24, 'fond' => '', 'bord' => '#9ca3af', 'ep' => 0.3] : null,
         $badge
             ? gab_texte_simple('e7', 25, 15, 57, 24, [gab_run("{nom_complet}\n", $M, 1), gab_run("{fonction}\n", $O, 1), gab_run('Matricule : ', '#555555'), gab_run("{matricule}\n"), gab_run('Tél. : ', '#555555'), gab_run('{tel}')], ['taille' => 8, 'interligne' => 1.35])
-            : gab_texte_simple('e7', 25, 15, 42, 26, [gab_run('Nom : ', $M, 1), gab_run("{nom_complet}\n", '#000000', 1), gab_run('Né(e) le : ', $M, 1), gab_run("{date_naiss} à {lieu_naiss}\n"), gab_run('Classe : ', $M, 1), gab_run("{classe}\n", '#c0392b', 1), gab_run('NIU : ', $M, 1), gab_run('{identifiant}')], ['taille' => 6.5, 'interligne' => 1.35]),
+            : gab_texte_simple('e7', 25, 15, 42, 26, [gab_run('Nom : ', $M, 1), gab_run("{nom_complet}\n", '#000000', 1), gab_run('Né(e) le : ', $M, 1), gab_run("{date_naiss} à {lieu_naiss}\n"), gab_run('Classe : ', $M, 1), gab_run("{classe}\n", '#c0392b', 1), gab_run(gab_libelle_ident(), $M, 1), gab_run('{identifiant}')], ['taille' => 6.5, 'interligne' => 1.35]),
         $badge ? null : ['id' => 'e8', 'type' => 'image', 'x' => 69, 'y' => 30, 'w' => 14, 'h' => 14, 'source' => 'qr', 'ajust' => 'contenir', 'bord' => ''],
         gab_texte_simple('e9', 25, 46, 42, 4, [gab_run('{chef}', '#333333', 0, 1)], ['taille' => 5.5, 'align' => 'R']),
         ['id' => 'e10', 'type' => 'rect', 'x' => 0, 'y' => 52.4, 'w' => 85.6, 'h' => 1.6, 'fond' => $O, 'bord' => '', 'ep' => 0.3],
@@ -104,7 +110,7 @@ function gab_depart_bulletin(): array {
     // Photo + grille d'identité
     $el[] = ['id' => 'b' . (++$n), 'type' => 'image', 'x' => 0, 'y' => 37, 'w' => 20, 'h' => 19.7, 'source' => 'photo', 'ajust' => 'etirer', 'bord' => $N];
     $lignes = [
-        [['CLASSE / Class', 28], ['{classe}', 46], ['EFFECTIF / Size', 20], ['{effectif}', 12], ['NIU / ID No.', 26], ['{identifiant}', 40]],
+        [['CLASSE / Class', 28], ['{classe}', 46], ['EFFECTIF / Size', 20], ['{effectif}', 12], [ed_secondaire() ? 'IDENTIFIANT UNIQUE / ID No.' : 'NIU / ID No.', 26], ['{identifiant}', 40]],
         [['NOM ET PRÉNOMS / Name', 28], ['{nom_complet}', 106, 1], ['GENRE / Gender', 16], ['{sexe}', 22]],
         [['NÉ(E) LE / Born on', 28], ['{date_naiss} à {lieu_naiss}', 94], ['REDOUBLANT / Repeater', 26], ['{redoublant}', 24]],
         [[ed_secondaire() ? 'PROF. PRINCIPAL / Class Teacher' : 'TITULAIRE / Class Teacher', 28], ['{titulaire}', ed_secondaire() ? 60 : 144], ...(ed_secondaire() ? [['PARENTS / Parents', 24], ['{parents}', 60]] : [])],
@@ -163,9 +169,20 @@ function gab_qr_bulletin_secondaire(int $id_eleve, string $vue, int $periode, ar
 
 // ── Chargement / enregistrement ─────────────────────────────────────
 function gab_charger(string $type, bool $brouillon = false): array {
-    if ($brouillon && !empty($_SESSION['gab_brouillon'][$type])) return $_SESSION['gab_brouillon'][$type];
-    $tous = ed_reglages('gabarits', []);
-    return (is_array($tous[$type] ?? null) && !empty($tous[$type]['elements'])) ? $tous[$type] : gab_depart($type);
+    if ($brouillon && !empty($_SESSION['gab_brouillon'][$type])) $g = $_SESSION['gab_brouillon'][$type];
+    else {
+        $tous = ed_reglages('gabarits', []);
+        $g = (is_array($tous[$type] ?? null) && !empty($tous[$type]['elements'])) ? $tous[$type] : gab_depart($type);
+    }
+    // Modèles d'élève enregistrés avant le 17/12/2026 : libellé « Matricule » / « NIU » du secondaire.
+    if ($type !== 'badge' && ed_secondaire()) {
+        foreach ($g['elements'] as &$e) foreach ($e['runs'] ?? [] as $k => $r) {
+            $e['runs'][$k]['t'] = preg_replace(['/\b(N° )?MATRICULE\b/u', '/\b([Nn]° )?[Mm]atricule\b/u', '/\bNIU\b(?= *(:|$))/u'],
+                ['IDENTIFIANT UNIQUE', 'Identifiant unique', 'Identifiant unique'], preg_replace('/\{matricule\}|\{niu\}/', '{identifiant}', $r['t']));
+        }
+        unset($e);
+    }
+    return $g;
 }
 function gab_existe(string $type): bool {
     $tous = ed_reglages('gabarits', []);
@@ -255,6 +272,7 @@ function gab_vars_eleve(array $e): array {
     if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $d, $m)) $d = $m[3] . '/' . $m[2] . '/' . $m[1];
     $sexe = strtoupper(substr($g('sexe', 'Sexe_elv'), 0, 1));
     $mat = $g('matricule', 'Mat_elv'); $niu = $g('niu');
+    if (ed_secondaire()) $mat = $niu;   // un ancien modèle « {matricule} » imprime l'identifiant unique
     return ['nom_complet' => trim($nom . ' ' . $prenom), 'nom' => $nom, 'prenom' => $prenom, 'classe' => $g('classe'),
         'identifiant' => $niu !== '' ? $niu : $mat, 'matricule' => $mat, 'niu' => $niu, 'sexe' => $sexe === 'F' ? 'F' : ($sexe ? 'M' : ''),
         'date_naiss' => $d, 'lieu_naiss' => $g('lieu_naiss', 'Lieu_naiss_elv')];
@@ -336,12 +354,15 @@ function gab_remplacer(string $t, array $vars): string {
 
 /** Texte riche : mots colorés / gras / italique / souligné, retour à la ligne automatique, ajustement à la boîte. */
 function gab_texte($pdf, array $e, float $x, float $y, float $w, float $h, float $sf, array $vars): void {
-    if ($e['fond']) { $pdf->SetFillColor(...gab_rgb($e['fond'])); $pdf->Rect($x, $y, $w, $h, 'F'); }
-    if ($e['bord']) { $pdf->SetDrawColor(...gab_rgb($e['bord'])); $pdf->SetLineWidth(0.25 * $sf); $pdf->Rect($x, $y, $w, $h); }
+    if (!empty($e['fond'])) { $pdf->SetFillColor(...gab_rgb($e['fond'])); $pdf->Rect($x, $y, $w, $h, 'F'); }
+    if (!empty($e['bord'])) { $pdf->SetDrawColor(...gab_rgb($e['bord'])); $pdf->SetLineWidth(0.25 * $sf); $pdf->Rect($x, $y, $w, $h); }
     // Morceaux (mot ou espace ou saut de ligne) avec leur style.
     // Une ligne dont toutes les données sont vides (ex. « Tél. : {tel} » sans
     // téléphone) n'est pas imprimée.
     $brut = explode("\n", implode('', array_column($e['runs'], 't')));
+    // « Prénom : » seul dans sa boîte alors que l'élève n'a pas de prénom séparé : rien à imprimer.
+    if (array_key_exists('prenom', $vars) && !empty($vars['nom']) && !prenom_separe($vars['prenom'])
+        && preg_match('/^\s*(pr[ée]noms?(\(s\))?|(first|given) names?)(\s*\/\s*[a-z ]+)?\s*:?\s*$/iu', implode(' ', $brut))) return;
     $masquer = [];
     foreach ($brut as $n => $l) {
         if (preg_match_all('/\{([a-z_]+)\}/', $l, $mm) && !array_filter($mm[1], fn($k) => trim((string) ($vars[$k] ?? '')) !== '')) $masquer[$n] = true;

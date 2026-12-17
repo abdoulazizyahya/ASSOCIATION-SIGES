@@ -1371,5 +1371,5 @@ $pdf->Cell($uw, 4, u(siges_copyright()), 0, 1, 'C');
 
 // ── Sortie ────────────────────────────────────────────────────────
 $mode     = ($_GET['dl'] ?? '') === '1' ? 'D' : 'I';
-$filename = 'bulletin_' . ($eleve['matricule'] ?? $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
+$filename = 'bulletin_' . (niu_eleve($eleve) ?: $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
 $pdf->Output($mode, $filename);

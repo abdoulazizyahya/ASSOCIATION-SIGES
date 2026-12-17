@@ -211,5 +211,5 @@ foreach ($ids_bulletins as $id_eleve_bulletin) {
 $mode     = ($_GET['dl'] ?? '') === '1' ? 'D' : 'I';
 $filename = $mode_classe
     ? 'bulletins_' . preg_replace('/\W+/', '_', ($insc['classe'] ?? 'classe') . '_' . $titre_bull) . '.pdf'
-    : 'bulletin_' . ($eleve['matricule'] ?? $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
+    : 'bulletin_' . (niu_eleve($eleve) ?: $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
 $pdf->Output($mode, $filename);

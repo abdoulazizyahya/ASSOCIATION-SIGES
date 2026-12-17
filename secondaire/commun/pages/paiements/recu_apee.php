@@ -15,7 +15,7 @@ $id_annee = (int)($_GET['annee'] ?? 0);
 $dl       = ($_GET['dl'] ?? '0') === '1';
 
 $paiement = ($id_eleve && $id_annee) ? db_one(
-    "SELECT p.*, e.nom, e.prenom, e.matricule, e.telephone, c.designation AS classe
+    "SELECT p.*, e.nom, e.prenom, e.niu, e.telephone, c.designation AS classe
      FROM paiement_frais p
      JOIN eleve e ON e.id = p.id_eleve
      JOIN classe c ON c.id = p.id_classe
@@ -159,4 +159,4 @@ foreach ($frames as [$x0, $y0]) {
     }
 }
 
-$pdf->Output($dl ? 'D' : 'I', 'recu_apee_' . $paiement['matricule'] . '.pdf');
+$pdf->Output($dl ? 'D' : 'I', 'recu_apee_' . (niu_eleve($paiement) ?: $id_eleve) . '.pdf');

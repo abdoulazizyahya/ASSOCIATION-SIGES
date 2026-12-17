@@ -2,7 +2,7 @@
 // ── PDF : Certificat de Tableau d'honneur — piste française ──────────
 // GET : classe, (trim OU vue=annee), eleve (optionnel — sans lui, imprime
 // tous les élèves qualifiés de la classe/période, une page chacun),
-// modele (1|2, défaut 1), dl (0|1).
+// modele (1|2|4 à 8, défaut 1), dl (0|1).
 //
 // Modèle 1 « Classique » : cadre double bleu/or, texte en paragraphe, sans
 // QR — port simplifié du modèle ABZ_MBE d'origine (voir historique).
@@ -12,6 +12,9 @@
 // même style que les bulletins) — inspiré des modèles fournis
 // (TH_fr_trim.pdf/TH_fr_ann.pdf). Seul modèle avec vérification publique par
 // QR (voir verif/honneur.php) — le Modèle 1 n'en a pas.
+// Modèles 4 à 8 (16/12/2026) : les designs de la piste arabe (Officiel,
+// Émeraude et or, Nuit et or, Moderne, Parchemin), en français ou en anglais —
+// _certificat_tableau_honneur_latin.php, avec QR.
 // Qualification et mention via mention_travail() (primaire/notes_apc.php).
 require_once __DIR__ . '/../../config/config.php';
 require_once __DIR__ . '/../../noyau/connexion.php';
@@ -39,7 +42,7 @@ if (!$acces_public) exiger_acces_classe($id_classe, get_annee_active()['val_anne
 $vue             = (($_GET['vue'] ?? '') === 'annee') ? 'annee' : 'trim';
 $id_trim         = (int) ($_GET['trim'] ?? 0);
 $id_eleve_filtre = (int) ($_GET['eleve'] ?? 0);
-$modele          = in_array((int) ($_GET['modele'] ?? 1), [1, 2], true) ? (int) ($_GET['modele'] ?? 1) : 1;
+$modele          = in_array((int) ($_GET['modele'] ?? 1), [1, 2, 4, 5, 6, 7, 8], true) ? (int) ($_GET['modele'] ?? 1) : 1;
 $dl              = ($_GET['dl'] ?? '0') === '1';
 if (!$id_classe) die('Paramètre classe manquant.');
 if ($vue === 'trim' && !$id_trim) die('Paramètre trim manquant.');
@@ -89,6 +92,10 @@ if (empty($qualifies)) die("Aucun élève au tableau d'honneur pour cette classe
 // Enveloppé dans un try/catch : accessible publiquement via le QR du
 // certificat — voir fonctions.php::pdf_erreur_generation().
 try {
+if ($modele >= 4) {
+    require __DIR__ . '/_certificat_tableau_honneur_latin.php';
+    exit;
+}
 $pdf = new FPDF('L', 'mm', 'A4');
 $pdf->SetAutoPageBreak(false);
 $pw = 297; $ph = 210;

@@ -268,7 +268,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
                 <?php endforeach; ?>
               </select>
               <label class="form-label mb-0" style="font-size:.75rem">Nouveau mot de passe <span class="text-muted">(vide = inchangé)</span></label>
-              <input type="password" name="mot_de_passe" class="form-control form-control-sm mb-1" autocomplete="new-password" minlength="4">
+              <input type="password" name="mot_de_passe" class="form-control form-control-sm mb-1" autocomplete="new-password">
               <div class="form-check mb-2">
                 <input class="form-check-input" type="checkbox" name="actif" value="1" id="cptActif" <?= $cpt['actif'] ? 'checked' : '' ?> <?= $cpt_soi ? 'disabled' : '' ?>>
                 <label class="form-check-label" for="cptActif">Compte actif</label>

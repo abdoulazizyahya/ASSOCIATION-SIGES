@@ -56,7 +56,7 @@ function recu_fiche_dessiner_bloc(
 
     $ligne_fiche($cy, "NOM DE L'ETABLISSEMENT : " . strtoupper($etab['nom_fr'] ?? ''), 'Name of the School');
     $cy += 7.2;
-    $ligne_fiche($cy, 'MATRICULE : ' . ($eleve['matricule'] ?? ''), 'Registration No');
+    $ligne_fiche($cy, 'IDENTIFIANT UNIQUE : ' . niu_eleve($eleve), 'Unique ID');
     $cy += 7.2;
     $ligne_fiche($cy, 'NOM ET PRENOMS DE L\'ELEVE : ' . strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? ''), "Student's Names");
     $cy += 7.2;

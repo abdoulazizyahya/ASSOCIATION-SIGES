@@ -101,7 +101,7 @@ $sheet->getStyle('A6')->getFont()->setBold(true)->setSize(11);
 $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $row = 8;
-$headers = ['Matricule', 'Nom et prénom', 'Classe', 'Dû', 'Payé', 'Solde'];
+$headers = ['Identifiant unique', 'Nom et prénom', 'Classe', 'Dû', 'Payé', 'Solde'];
 foreach ($headers as $i => $hh) $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . $row, $hh);
 $sheet->getStyle("A{$row}:F{$row}")->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
 $sheet->getStyle("A{$row}:F{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('1A3C6B');
@@ -110,7 +110,7 @@ $hdr_row = $row - 1;
 
 foreach ($impayes as $i) {
     $nom = $i['nom'] . ' ' . ($i['prenom'] ?? '');
-    $sheet->setCellValue("A{$row}", xl_safe($i['matricule']));
+    $sheet->setCellValue("A{$row}", xl_safe(niu_eleve($i) ?: '—'));
     $sheet->setCellValue("B{$row}", xl_safe($nom));
     $sheet->setCellValue("C{$row}", xl_safe($i['designation']));
     $sheet->setCellValue("D{$row}", (float) $i['du']);

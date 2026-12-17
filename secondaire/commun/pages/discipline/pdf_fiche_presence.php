@@ -105,7 +105,7 @@ function dessiner_entete_tableau_fiche(FPDF $pdf, float $ml, array $jours, float
     $pdf->SetDrawColor(0, 0, 0);
 
     $x = $ml;
-    foreach ([['N°', $w_no], ['NIU', FICHE_W_NIU], ['NOMS ET PRENOMS', $w_nom], ['NE(E) LE', FICHE_W_DATE], ['LIEU', FICHE_W_LIEU]] as [$lbl, $w]) {
+    foreach ([['N°', $w_no], ['ID. UNIQUE', FICHE_W_NIU], ['NOMS ET PRENOMS', $w_nom], ['NE(E) LE', FICHE_W_DATE], ['LIEU', FICHE_W_LIEU]] as [$lbl, $w]) {
         $pdf->SetXY($x, $y_hdr);
         $pdf->SetFont('Arial', 'B', $w < 20 ? 6.5 : 8);
         $pdf->Cell($w, $h_hdr, pdf_u($lbl), 1, 0, 'C', true);

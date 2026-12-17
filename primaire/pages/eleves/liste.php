@@ -33,12 +33,16 @@ $peut_importer = $asso_ecriture || in_array(role_connecte(), ['DIRECTEUR','SECRE
 // « photos » = onglet Photos par classe (_eleves_photos.php) — rôles qui
 // peuvent modifier une fiche élève ($peut_gerer).
 // « incompletes » = onglet Fiches incomplètes (_eleves_incompletes.php).
+// « documents » = onglet Cartes & certificats (_eleves_documents.php), pas
+// pour l'agent financier.
 // « matricules » = onglet Matricules (_eleves_matricules.php) : élèves sans
 // matricule + doublons — mêmes rôles que la configuration des matricules.
-$statut = in_array($_GET['statut'] ?? '', ['actif','desactive','outils','photos','incompletes','matricules'], true) ? $_GET['statut'] : 'actif';
+$statut = in_array($_GET['statut'] ?? '', ['actif','desactive','outils','photos','incompletes','documents','matricules'], true) ? $_GET['statut'] : 'actif';
 if (in_array($statut, ['outils', 'matricules'], true) && !$peut_importer) $statut = 'actif';
+$peut_documents = $peut_gerer && role_connecte() !== 'COMPTABLE';
 if (in_array($statut, ['photos', 'incompletes'], true) && !$peut_gerer) $statut = 'actif';
-$vue_outils = in_array($statut, ['outils', 'photos', 'incompletes', 'matricules'], true);   // pas de liste paginée
+if ($statut === 'documents' && !$peut_documents) $statut = 'actif';
+$vue_outils = in_array($statut, ['outils', 'photos', 'incompletes', 'documents', 'matricules'], true);   // pas de liste paginée
 $tri       = in_array($_GET['tri'] ?? '', ['nom','mat','sexe','classe']) ? $_GET['tri'] : 'nom';
 $ordre     = ($_GET['ordre'] ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
 $page      = max(1, (int)($_GET['page'] ?? 1));
@@ -169,7 +173,7 @@ require_once __DIR__ . '/../../../noyau/layout/header.php';
      champ de recherche ne perde jamais le focus pendant la frappe. Les
      selects Classe/Par page sont réduits au minimum pour laisser la place
      aux boutons d'export à droite. -->
-<div class="card mb-2">
+<div class="card mb-2" id="barreFiltresEleves">
   <div class="card-body py-2">
     <div class="row g-2 align-items-end">
       <div class="col-12 col-md-4 col-lg-5">
@@ -344,6 +348,7 @@ require_once __DIR__ . '/../../../noyau/layout/header.php';
 </div>
 
 <?php if ($peut_gerer) require __DIR__ . '/../../../noyau/partage/eleves/_photos_outils.php'; ?>
+<?php if ($peut_documents) require __DIR__ . '/../../../noyau/partage/eleves/_documents_outils.php'; ?>
 
 <script>
 // ═══ Recherche instantanée façon Google : aucun rechargement de page, aucun

@@ -68,7 +68,9 @@ $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10);
 $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 // ── En-tête colonnes ──────────────────────────────────────────
-$colonnes = ['N°', 'Matricule', 'NIU', 'Nom', 'Prénom(s)', 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Classe', 'Série/LV2', 'Statut'];
+// Colonne « Prénom(s) » seulement si tous les prénoms sont saisis à part ; sinon nom complet.
+$avec_prenom = $eleves && !array_filter($eleves, fn($e) => !prenom_separe($e['prenom']));
+$colonnes = ['N°', 'Identifiant unique', ...($avec_prenom ? ['Nom', 'Prénom(s)'] : ['Nom et prénom(s)']), 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Classe', 'Série/LV2', 'Statut'];
 $ligne_entete = 4;
 foreach ($colonnes as $i => $lbl) {
     $sheet->setCellValue([$i + 1, $ligne_entete], $lbl);
@@ -82,17 +84,11 @@ $sheet->getStyle($plage_entete)->getAlignment()->setHorizontal(Alignment::HORIZO
 $r  = $ligne_entete + 1;
 $no = 1;
 foreach ($eleves as $e) {
-    $sheet->setCellValue([1, $r], $no++);
-    $sheet->setCellValue([2, $r], $e['matricule']);
-    $sheet->setCellValue([3, $r], $e['niu'] ?: '—');
-    $sheet->setCellValue([4, $r], mb_strtoupper($e['nom']));
-    $sheet->setCellValue([5, $r], $e['prenom'] ?: '');
-    $sheet->setCellValue([6, $r], $e['sexe']);
-    $sheet->setCellValue([7, $r], $e['date_naiss'] ? date('d/m/Y', strtotime($e['date_naiss'])) : '—');
-    $sheet->setCellValue([8, $r], $e['lieu_naiss'] ?: '—');
-    $sheet->setCellValue([9, $r], $e['classe'] ?: '—');
-    $sheet->setCellValue([10, $r], $e['serie'] ?: '—');
-    $sheet->setCellValue([11, $r], libelle_statut_insc($e['statut']));   // « Oui » ou « Redoublant » = redoublant
+    $vals = [$no++, niu_eleve($e) ?: '—',
+        ...($avec_prenom ? [mb_strtoupper($e['nom']), $e['prenom']] : [trim(mb_strtoupper($e['nom']) . ' ' . $e['prenom'])]),
+        $e['sexe'], $e['date_naiss'] ? date('d/m/Y', strtotime($e['date_naiss'])) : '—', $e['lieu_naiss'] ?: '—',
+        $e['classe'] ?: '—', $e['serie'] ?: '—', libelle_statut_insc($e['statut'])];   // « Oui » ou « Redoublant » = redoublant
+    foreach ($vals as $i => $v) $sheet->setCellValue([$i + 1, $r], $i ? xl_safe((string) $v) : $v);
     $r++;
 }
 

@@ -99,7 +99,7 @@ $sheet->getStyle('A6')->getFont()->setBold(true)->setSize(11);
 $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $row = 8;
-$headers = ['Matricule', 'Nom et prénom', 'Classe', 'Réduction', 'Montant normal', 'Dû', 'Payé', 'Solde'];
+$headers = ['Identifiant unique', 'Nom et prénom', 'Classe', 'Réduction', 'Montant normal', 'Dû', 'Payé', 'Solde'];
 foreach ($headers as $i => $hh) $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . $row, $hh);
 $sheet->getStyle("A{$row}:H{$row}")->getFont()->setBold(true)->setColor(new \PhpOffice\PhpSpreadsheet\Style\Color('FFFFFFFF'));
 $sheet->getStyle("A{$row}:H{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('1A3C6B');
@@ -107,7 +107,7 @@ $row++;
 $hdr_row = $row - 1;
 
 foreach ($cas_sociaux as $l) {
-    $sheet->setCellValue("A{$row}", xl_safe($l['matricule']));
+    $sheet->setCellValue("A{$row}", xl_safe(niu_eleve($l) ?: '—'));
     $sheet->setCellValue("B{$row}", xl_safe($l['nom'] . ' ' . ($l['prenom'] ?? '')));
     $sheet->setCellValue("C{$row}", xl_safe($l['designation']));
     $sheet->setCellValue("D{$row}", '-' . rtrim(rtrim(number_format($l['pourcentage'], 2, '.', ''), '0'), '.') . '%');

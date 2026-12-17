@@ -30,7 +30,7 @@ try {
         die('Aucun versement enregistré pour cet élève.');
     }
     $numero_recu = finances_numero_recu_eleve($id_eleve, $val_annee);
-    $nom_fichier = 'recu_prive_' . str_replace('/', '-', $numero_recu) . '_' . $eleve['matricule'];
+    $nom_fichier = 'recu_prive_' . str_replace('/', '-', $numero_recu) . '_' . (niu_eleve($eleve) ?: $id_eleve);
     $pdf->Output($dl ? 'D' : 'I', $nom_fichier . '.pdf');
 } catch (Throwable $e) {
     pdf_erreur_generation($e);

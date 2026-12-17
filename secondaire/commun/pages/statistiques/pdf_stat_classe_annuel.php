@@ -399,7 +399,7 @@ if (($_GET['signature'] ?? '0') === '1') {
     $sy = $y_sig + 6;
 
     $sig_pp = signature_chemin_pp_classe($id_classe, $val_annee);
-    pdf_signature_image_directe($pdf, $sig_pp, $ml + ($uw / 2 - $sig_w) / 2, $sy, $sig_w);
+    pdf_signature_pp($pdf, 'stat_classe_annuel', $sig_pp, $ml + ($uw / 2 - $sig_w) / 2, $sy, $sig_w);
 
     $sx = $ml + $uw / 2 + ($uw / 2 - $sig_w) / 2;
     pdf_signature_appliquer($pdf, 'stat_classe_annuel', 'chef_etablissement', 0, 0, $pw, $ph, [

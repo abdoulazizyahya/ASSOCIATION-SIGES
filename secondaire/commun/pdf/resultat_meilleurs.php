@@ -29,7 +29,7 @@ bulletin_fixer_langue(0);   // toutes classes : en anglais pour une école anglo
 $rows = array_slice(calc_resultat_annuel_comp($id_annee, 0), 0, $n);
 
 $short_labels = [
-    'no' => 'N°', 'niu' => 'NIU', 'nom' => bt('Nom et Prénoms', 'Names'), 'date' => bt('Date naiss.', 'Date of birth'),
+    'no' => 'N°', 'niu' => bt('Identifiant unique', 'Unique ID'), 'nom' => bt('Nom et Prénoms', 'Names'), 'date' => bt('Date naiss.', 'Date of birth'),
     'lieu' => bt('Lieu naiss.', 'Place of birth'), 'sexe' => bt('Sexe', 'Sex'), 'classe' => bt('Classe', 'Class'),
     't1' => 'T1', 't2' => 'T2', 't3' => 'T3', 'abs' => bt('Abs.NJ(h)', 'Unj.Abs(h)'), 'moy_an' => bt('Moy.Ann.', 'Ann.Avg'),
     'rang' => bt('Rang', 'Rank'), 'decision' => bt('Décision', 'Decision'), 'classe_suiv' => bt('Cl. suivante', 'Next class'), 'obs' => bt('Notes', 'Remarks'),

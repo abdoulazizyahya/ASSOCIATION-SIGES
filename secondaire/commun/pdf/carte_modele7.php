@@ -3,7 +3,7 @@
 // MODÈLE 7 — « Lycée bilingue illustré » (07/12/2026), d'après le modèle
 // de carte du Lycée Bilingue de Lam (SCHOOL DOC/RAWDA, images 1 et 2) :
 //   • RECTO  (image 1) : année en vert, photo à coins arrondis, champs
-//     bilingues Nom/Né(e) le/À/Matricule, QR + « Classe » en écriture
+//     bilingues Nom/Né(e) le/À/Identifiant unique, QR + « Classe » en écriture
 //     cursive, signature du proviseur, vague cyan en haut à droite ;
 //   • VERSO  (image 2) : en-tête République FR/EN + logo, bandeau blanc
 //     incurvé encadré de deux drapeaux portant le nom de l'établissement,
@@ -334,7 +334,7 @@ function dessiner_carte_7(FPDF $pdf, array $el, array $etab, array $annee,
         [0.225, 'Nom :', 'Name', trim(mb_strtoupper((string) $el['nom']) . ' ' . ($el['prenom'] ?? '')), 0.895],
         [0.335, 'Né(e) le :', 'Born on', $date_naiss, 0.965],
         [0.445, 'À :', 'At', (string) ($el['lieu_naiss'] ?: '—'), 0.965],
-        [0.555, 'Matricule :', 'Registration No.', (string) ($el['matricule'] ?: '—'), 0.965],
+        [0.555, 'Identifiant unique :', 'Unique ID', niu_eleve($el) ?: '—', 0.965],
     ];
     foreach ($lignes as [$fy, $fr, $en, $valeur, $droite]) {
         [$principal, $legende] = bulletin_en() ? [$en . ' :', rtrim($fr, ' :')] : [$fr, $en];

@@ -71,7 +71,7 @@ $th_vue    = in_array($_GET['vue'] ?? '', ['seq', 'trim', 'annee'], true) ? $_GE
 $trim_comp_actif = get_trimestre_actif();
 $th_seq    = (int)($seq_active['id'] ?? 0);
 $th_trim   = (int)($trim_comp_actif['id'] ?? 0);
-$th_modele = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3], true) ? (int)($_GET['modele'] ?? 1) : 1;
+$th_modele = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3, 4, 5, 6, 7, 8], true) ? (int)($_GET['modele'] ?? 1) : 1;
 // Piste arabe : un seul modèle (celui de l'école, ada.pdf), au choix de la
 // langue d'accompagnement — arabe / français, arabe / anglais ou arabe seul.
 $th_langue = in_array($_GET['langue'] ?? '', ['fr', 'en', 'ar'], true) ? $_GET['langue']
@@ -200,7 +200,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <label><input type="radio" name="docOrdre" value="alpha" checked onchange="docSetOrdre('alpha')"> Alphabétique</label>
       <label><input type="radio" name="docOrdre" value="merite" onchange="docSetOrdre('merite')"> Mérite</label>
       <?php if (signature_configuree('chef_etablissement')): ?>
-      <div class="chk-signature form-check form-check-inline mb-0 ms-2" style="user-select:none">
+      <div class="chk-signature <?= signature_case_classe('releve') ?> form-check form-check-inline mb-0 ms-2" style="user-select:none">
         <input class="form-check-input" type="checkbox" id="chkSigDocExcel" onchange="docSetSignature()">
         <label class="form-check-label small" for="chkSigDocExcel">Signature numérique (Excel)</label>
       </div>
@@ -318,6 +318,9 @@ function docSetSignature() {
           <option value="1" <?= $th_modele===1?'selected':'' ?>>Modèle 1 — Classique</option>
           <option value="2" <?= $th_modele===2?'selected':'' ?>>Modèle 2 — Sobre</option>
           <option value="3" <?= $th_modele===3?'selected':'' ?>>Modèle 3 — Diplôme</option>
+          <?php foreach ([4 => 'Officiel', 5 => 'Émeraude et or', 6 => 'Nuit et or', 7 => 'Moderne', 8 => 'Parchemin'] as $k => $lib):   // mêmes designs que la piste arabe ?>
+          <option value="<?= $k ?>" <?= $th_modele===$k?'selected':'' ?>>Modèle <?= $k ?> — <?= h($lib) ?></option>
+          <?php endforeach; ?>
         </select>
         <?php endif; ?>
       </div>

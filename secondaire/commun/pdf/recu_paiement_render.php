@@ -74,7 +74,7 @@ function recu_paiement_dessiner_copie(
     };
     $ligne($cy, bt('Année scolaire: ', 'School Year: ') . $annee_libelle, bt('School Year', 'Année scolaire'));
     $cy += $lh;
-    $ligne($cy, bt('Nom et Prénoms: ', 'Surname and given names: ') . strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '') . bt('   —   Matricule : ', '   —   Registration No: ') . ($eleve['matricule'] ?? ''), bt('Surname and given Names — Registration No', 'Nom et prénoms — Matricule'));
+    $ligne($cy, bt('Nom et Prénoms: ', 'Surname and given names: ') . strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '') . bt('   —   Identifiant unique : ', '   —   Unique ID: ') . niu_eleve($eleve), bt('Surname and given Names — Unique ID', 'Nom et prénoms — Identifiant unique'));
     $cy += $lh;
     $ligne($cy, bt('Date et lieu de naissance: ', 'Date and place of birth: ') . $date_naiss . bt(' A ', ' at ') . strtoupper((string)($eleve['lieu_naiss'] ?? '')), bt('Date and place of birth', 'Date et lieu de naissance'));
     $cy += $lh;

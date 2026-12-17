@@ -120,6 +120,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($mdp === '' || $mdp !== $conf) {
             $erreur = "Les mots de passe ne correspondent pas.";
             $etape  = 'nouveau';
+        } elseif ($refus = mdp_refus($mdp, $login_cible = (string) db_val($secondaire ? "SELECT login FROM utilisateur WHERE id=?" : "SELECT login_user FROM user WHERE id_user=?", [$uid]),
+                                     isset(comptes_proprietaires()[$login_cible]))) {
+            $erreur = $refus;
+            $etape  = 'nouveau';
         } else {
             if ($secondaire) {
                 db_exec("UPDATE utilisateur SET mot_de_passe = ? WHERE id = ?", [password_hash($mdp, PASSWORD_DEFAULT), $uid]);

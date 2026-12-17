@@ -192,7 +192,7 @@ $pdf->Ln(1);
 
 // ── Colonnes du tableau ──────────────────────────────────────────
 $cols = [
-    ['N°/No', 8, 'C'], ['NIU', 22, 'C'], ['Nom et Prénom/Name', 58, 'L'],
+    ['N°/No', 8, 'C'], [bt('Identifiant unique', 'Unique ID'), 27, 'C'], ['Nom et Prénom/Name', 53, 'L'],
     ['Moy./Avg.', 14, 'C'], ['Rang/Rk', 12, 'C'], ['Abs.J', 13, 'C'], ['Abs.NJ', 13, 'C'], ['Excl.', 12, 'C'],
 ];
 if ($type === 'annee') {
@@ -265,7 +265,7 @@ if (($_GET['signature'] ?? '0') === '1') {
     $sy = $pdf->GetY() + 1;
 
     $sig_pp = signature_chemin_pp_classe($id_classe, $val_annee);
-    pdf_signature_image_directe($pdf, $sig_pp, $marge + ($w / 3 - $sig_w) / 2, $sy, $sig_w);
+    pdf_signature_pp($pdf, 'pv_conseil', $sig_pp, $marge + ($w / 3 - $sig_w) / 2, $sy, $sig_w);
 
     $x_censeur = $marge + ($w / 3);
     $sx_censeur = $x_censeur + ($w / 3 - $sig_w) / 2;

@@ -106,7 +106,7 @@ if (!$reg['actif'] || (!$sms_ok && !$code_ok)): ?>
       <?php endif; ?>
     <?php elseif ($code_ok): ?>
       <form method="post"><?= csrf_champ() ?><input type="hidden" name="op" value="code">
-        <label class="form-label small">Matricule (ou NIU) de l'élève</label>
+        <label class="form-label small">Identifiant unique (ou matricule) de l'élève</label>
         <input type="text" name="matricule" class="form-control mb-2" autocapitalize="characters" required value="<?= h((string) post('matricule')) ?>">
         <label class="form-label small">Code parent (remis par l'école)</label>
         <input type="text" name="code" class="form-control mb-3 text-uppercase" placeholder="ABCD-EFGH" autocomplete="off" autocapitalize="characters" required>

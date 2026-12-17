@@ -90,7 +90,6 @@ if ($id_classe && $periode_choisie) {
 
 $fmt = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
 $chemin_sig = signature_etablissement_chemin();
-$peut_configurer_sig = signature_politique()['bulletin'];   // signature décidée par le propriétaire ; la personne qui imprime ajuste la position (24/10/2026)
 
 function pdf_url_bull_arabe(int $id_eleve, string $vue, int $id_trim, bool $dl = false, bool $chiffres_ar = false): string {
     $base = $vue === 'annee'
@@ -240,16 +239,14 @@ if (!$es_partiel) {
     </span>
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <?php if ($chemin_sig): ?>
-      <div class="chk-signature form-check form-check-inline mb-0" style="user-select:none">
+      <div class="chk-signature <?= signature_case_classe('bulletin') ?> form-check form-check-inline mb-0" style="user-select:none">
         <input class="form-check-input" type="checkbox" id="chkSigCl" onchange="appliquerSigCl()">
         <label class="form-check-label small" for="chkSigCl">Signature numérique</label>
       </div>
-      <?php if ($peut_configurer_sig): ?>
       <button type="button" class="btn btn-sm btn-abz-outline" title="Configurer la position de la signature"
               onclick="ouvrirPositionSignatureLocale(<?= json_encode($url_cl) ?>, <?= json_encode($vue === 'annee' ? 'bulletin_annuel_arabe' : 'bulletin_trimestriel_arabe') ?>, 'portrait', appliquerSigCl)">
         <i class="bi bi-gear"></i>
       </button>
-      <?php endif; ?>
       <?php endif; ?>
       <a href="?vue=<?= $vue ?>&classe=<?= $id_classe ?>&trim=<?= $id_trim ?>&ordre=<?= $ordre ?><?= $qs_chiffres ?>" data-ajax-nav
          class="btn btn-sm btn-abz-outline"><i class="bi bi-list me-1"></i>Retour liste</a>
@@ -293,16 +290,14 @@ $back_url  = '?vue=' . $vue . '&classe=' . $id_classe . '&trim=' . $id_trim . '&
     </span>
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <?php if ($chemin_sig): ?>
-      <div class="chk-signature form-check form-check-inline mb-0" style="user-select:none">
+      <div class="chk-signature <?= signature_case_classe('bulletin') ?> form-check form-check-inline mb-0" style="user-select:none">
         <input class="form-check-input" type="checkbox" id="chkSigEl" onchange="appliquerSigEl()">
         <label class="form-check-label small" for="chkSigEl">Signature numérique</label>
       </div>
-      <?php if ($peut_configurer_sig): ?>
       <button type="button" class="btn btn-sm btn-abz-outline" title="Configurer la position de la signature"
               onclick="ouvrirPositionSignatureLocale(<?= json_encode($url_pdf) ?>, <?= json_encode($vue === 'annee' ? 'bulletin_annuel_arabe' : 'bulletin_trimestriel_arabe') ?>, 'portrait', appliquerSigEl)">
         <i class="bi bi-gear"></i>
       </button>
-      <?php endif; ?>
       <?php endif; ?>
       <a href="<?= h($back_url) ?>" data-ajax-nav class="btn btn-sm btn-abz-outline"><i class="bi bi-arrow-left me-1"></i>Retour</a>
       <a id="lienDlEl" href="<?= h($url_dl) ?>" class="btn btn-sm btn-abz-primary"><i class="bi bi-download me-1"></i>Télécharger</a>

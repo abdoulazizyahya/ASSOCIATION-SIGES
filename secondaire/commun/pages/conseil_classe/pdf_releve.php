@@ -68,7 +68,7 @@ $etab = get_etablissement();
 
 // ── Élèves + disciplines de la classe ───────────────────────────────────
 $eleves = db_all(
-    "SELECT e.id, e.matricule, e.nom, e.prenom FROM eleve e
+    "SELECT e.id, e.matricule, e.niu, e.nom, e.prenom FROM eleve e
      JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=?
      WHERE e.statut='actif'",
     [$id_classe, $id_annee]
@@ -260,7 +260,7 @@ $dessiner_entete = function (float $y) use ($pdf, $ml, $w_no, $w_mat_id, $w_nom,
     $pdf->SetDrawColor(0, 0, 0);
     // Colonnes fixes (texte horizontal, centré sur toute la hauteur d'en-tête)
     $x = $ml;
-    foreach ([['N°', $w_no], [bt('MATRICULE', 'REG. NO'), $w_mat_id], [bt('NOM ET PRENOMS', 'NAMES'), $w_nom]] as [$lbl, $w]) {
+    foreach ([['N°', $w_no], [bt('IDENTIFIANT UNIQUE', 'UNIQUE ID'), $w_mat_id], [bt('NOM ET PRENOMS', 'NAMES'), $w_nom]] as [$lbl, $w]) {
         $pdf->SetXY($x, $y);
         $pdf->SetFont('Arial', 'B', releve_taille_ajustee($pdf, u($lbl), 'B', $w - 1, 7.5, 5));
         $pdf->Cell($w, $h_hdr, u($lbl), 1, 0, 'C', true);
@@ -302,7 +302,7 @@ foreach ($eleves as $el) {
     $pdf->SetX($ml);
     $pdf->SetFont('Arial', '', 7);
     $pdf->Cell($w_no, $h_row, (string)$n, 1, 0, 'C', $fill);
-    $pdf->Cell($w_mat_id, $h_row, u($el['matricule'] ?? ''), 1, 0, 'C', $fill);
+    $pdf->Cell($w_mat_id, $h_row, u(niu_eleve($el) ?: '—'), 1, 0, 'C', $fill);
     $nom_el = u(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? ''));
     $pdf->SetFont('Arial', '', releve_taille_ajustee($pdf, $nom_el, '', $w_nom - 1.5, 7, 5));
     $pdf->Cell($w_nom, $h_row, $nom_el, 1, 0, 'L', $fill);

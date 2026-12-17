@@ -43,7 +43,7 @@ if (!$classe) die('Classe introuvable.');
 $etab = get_etablissement();
 
 $eleves = db_all(
-    "SELECT e.id, e.matricule, e.nom, e.prenom FROM eleve e
+    "SELECT e.id, e.matricule, e.niu, e.nom, e.prenom FROM eleve e
      JOIN inscription i ON i.id_eleve=e.id AND i.id_classe=? AND i.id_annee=?
      WHERE e.statut='actif'",
     [$id_classe, $id_annee]

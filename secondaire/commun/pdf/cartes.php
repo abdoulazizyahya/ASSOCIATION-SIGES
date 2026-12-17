@@ -31,6 +31,14 @@ require_once __DIR__ . '/fpdf.php';
 require_once __DIR__ . '/header_pdf.php'; // pour pdf_u() (encodage UTF-8 -> Windows-1252 attendu par FPDF)
 require_once __DIR__ . '/qrcode.php';
 require_once __DIR__ . '/carte_modele7.php';   // modèle 7 (recto + verso dédiés)
+// Sélection de l'onglet « Cartes & certificats » (sel=1) : plusieurs classes, niveaux…
+$selection = null;
+if (!$acces_public && isset($_GET['sel'])) {
+    require_once __DIR__ . '/../../../noyau/partage/eleves/_documents_lib.php';
+    $selection = documents_selection();
+    $id_annee  = (int) (get_annee_active()['id'] ?? 0);
+    $id_classe = $id_eleve = 0;
+}
 // Sens de retournement physique de la pile de feuilles pour l'impression du
 // verso : 'long' = retournement bord long (gauche/droite, comme un livre) →
 // on inverse les colonnes ; 'short' = bord court (haut/bas, comme un bloc-
@@ -45,6 +53,7 @@ $where = ["e.statut='actif'"];
 $params = [];
 if ($id_eleve)  { $where[] = "e.id=?";       $params[] = $id_eleve; }
 if ($id_classe) { $where[] = "i.id_classe=?"; $params[] = $id_classe; }
+if ($selection !== null) $where[] = 'e.id IN (' . (implode(',', $selection) ?: '0') . ')';
 $sql_where = 'WHERE ' . implode(' AND ', $where);
 
 $eleves = db_all(
@@ -55,6 +64,7 @@ $eleves = db_all(
      $sql_where ORDER BY e.nom, e.prenom", $params);
 
 if (empty($eleves)) die('Aucun élève trouvé.');
+if ($selection !== null) $eleves = documents_ordonner($eleves, $selection, 'id');
 
 $etab  = get_etablissement();
 $annee = db_one("SELECT * FROM annee_scolaire WHERE id=?", [$id_annee]) ?? ['libelle' => '—'];
@@ -98,7 +108,11 @@ $pdf->SetAutoPageBreak(false);
 $fn_recto = 'dessiner_carte_' . $id_modele;
 require_once __DIR__ . '/../../../noyau/partage/gabarits.php';
 
-$lots = array_chunk($eleves, $per_pag);
+// saut=1 : chaque classe commence sur une nouvelle feuille.
+$groupes = [];
+foreach ($eleves as $el) $groupes[($_GET['saut'] ?? '') === '1' ? (int) $el['id_classe_insc'] : 0][] = $el;
+$lots = [];
+foreach ($groupes as $g) array_push($lots, ...array_chunk($g, $per_pag));
 foreach ($lots as $lot) {
     // ── Recto ──────────────────────────────────────────────────
     $pdf->AddPage();
@@ -154,11 +168,7 @@ function dessiner_carte_1(FPDF $pdf, array $el, array $etab, array $annee,
     $hLettre = $cH * 0.25;
     $flagW = $cW * 0.15;
     $flag_tmp = carte_flag_triangle_tmp(200, (int) round(200 * $hLettre / max(0.01, $flagW)));
-    try {
-        $pdf->Image($flag_tmp, $x, $y, $flagW, $hLettre, 'PNG');
-    } finally {
-        if (is_file($flag_tmp)) unlink($flag_tmp);
-    }
+    $pdf->Image($flag_tmp, $x, $y, $flagW, $hLettre, 'PNG');
 
     $logoW = $cW * 0.15;
     $colW  = ($cW - $flagW - $logoW) / 2;
@@ -366,9 +376,12 @@ function carte_filigrane(FPDF $pdf, array $etab, float $x, float $y, float $cW, 
 // carte.pdf). FPDF n'a pas de primitive polygone remplie : généré comme un
 // petit PNG via GD (même principe que qr_incruster_photo()/
 // photo_circulaire_th() déjà dans le projet), fond transparent, fichier
-// temporaire à supprimer par l'appelant.
+// temporaire supprimé en fin de requête.
 function carte_flag_triangle_tmp(int $w_px = 200, int $h_px = 200): string {
+    // Une seule image par impression : identique sur toutes les cartes.
+    static $cache = [];
     $w_px = max(20, $w_px); $h_px = max(20, $h_px);
+    if (isset($cache["$w_px|$h_px"])) return $cache["$w_px|$h_px"];
     $img = imagecreatetruecolor($w_px, $h_px);
     imagesavealpha($img, true);
     $transparent = imagecolorallocatealpha($img, 0, 0, 0, 127);
@@ -398,7 +411,8 @@ function carte_flag_triangle_tmp(int $w_px = 200, int $h_px = 200): string {
 
     $tmp = tempnam(sys_get_temp_dir(), 'abzflag_') . '.png';
     imagepng($img, $tmp);
-    return $tmp;
+    register_shutdown_function(fn() => @unlink($tmp));
+    return $cache["$w_px|$h_px"] = $tmp;
 }
 
 // Cercle approximé par segments de droite (FPDF standard n'a pas de
@@ -434,11 +448,7 @@ function dessiner_carte_2(FPDF $pdf, array $el, array $etab, array $annee,
     $hHead = $cH * 0.20;
     $flagW = $cW * 0.15;
     $flag_tmp = carte_flag_triangle_tmp(200, (int) round(200 * $hHead / max(0.01, $flagW)));
-    try {
-        $pdf->Image($flag_tmp, $x, $y, $flagW, $hHead, 'PNG');
-    } finally {
-        if (is_file($flag_tmp)) unlink($flag_tmp);
-    }
+    $pdf->Image($flag_tmp, $x, $y, $flagW, $hHead, 'PNG');
 
     $colW = ($cW - $flagW - 2) / 2;
     $xFr = $x + $flagW; $xEn = $xFr + $colW + 2;
@@ -523,8 +533,10 @@ function dessiner_carte_2(FPDF $pdf, array $el, array $etab, array $annee,
     };
     $pdf->SetXY($xi, $yBody);
     $ligne(bt('Nom :', 'Surname:'), strtoupper($el['nom']));
-    $pdf->SetX($xi);
-    $ligne(bt('Prénom :', 'First name:'), $el['prenom'] ?? '—');
+    if (prenom_separe($el['prenom'] ?? null)) {   // nom complet saisi dans « nom » : pas de ligne vide
+        $pdf->SetX($xi);
+        $ligne(bt('Prénom :', 'First name:'), (string) $el['prenom']);
+    }
 
     $pdf->SetX($xi);
     $pdf->SetFont('Arial', 'B', $fs2); $pdf->SetTextColor(30, 79, 216);
@@ -541,7 +553,7 @@ function dessiner_carte_2(FPDF $pdf, array $el, array $etab, array $annee,
     $pdf->SetX($xi);
     $ligne(bt('Classe :', 'Class:'), mb_strimwidth($el['classe'] ?? '—', 0, 16, '…'));
     $pdf->SetX($xi);
-    $ligne('NIU :', niu_eleve($el));
+    $ligne(bt('Identifiant unique :', 'Unique ID:'), niu_eleve($el), 0.48);
 
     // QR de vérification (absent de l'original, ajouté pour l'authenticité).
     $qrSize = max(6, min(9, $cH * 0.13));
@@ -641,7 +653,7 @@ function dessiner_carte_3(FPDF $pdf, array $el, array $etab, array $annee,
     $pdf->SetXY($x + 1.5, $yr + 0.5);
     $pdf->Cell($mainW - 3, 3, pdf_u(bt('Classe : ', 'Class: ') . mb_strimwidth($el['classe'] ?? '—', 0, 18, '…')), 0, 1, 'L');
     $pdf->SetX($x + 1.5);
-    $pdf->Cell($mainW - 3, 3, pdf_u('NIU : ' . niu_eleve($el)), 0, 1, 'L');
+    $pdf->Cell($mainW - 3, 3, pdf_u(bt('Identifiant unique : ', 'Unique ID: ') . niu_eleve($el)), 0, 1, 'L');
     $pdf->SetTextColor(0);
 
     // ── QR (bas-gauche, comme dans le gabarit d'origine) ───────────────
@@ -743,7 +755,7 @@ function dessiner_carte_4(FPDF $pdf, array $el, array $etab, array $annee,
     $infos4 = [
         'Classe/Class' => mb_strimwidth($el['classe'] ?? '—', 0, 16, '…'),
         'Né(e)/Born'   => $el['date_naiss'] ? date('d/m/Y', strtotime($el['date_naiss'])) : '—',
-        'NIU'          => niu_eleve($el),
+        'Identifiant unique/Unique ID' => niu_eleve($el),
         'Sexe/Sex'     => $el['sexe'] === 'M' ? 'M / Masc.' : 'F / Fém.',
     ];
     $pdf->SetFont('Arial', '', $fs2);
@@ -769,10 +781,12 @@ function dessiner_carte_4(FPDF $pdf, array $el, array $etab, array $annee,
 
     // Signature numérique (uniquement si demandée à l'impression — jamais
     // automatique), centrée sous la légende, dans la marge basse restante.
-    if (($_GET['signature'] ?? '0') === '1' && $y + $cH - ($yCur + $cH * 0.04) > 6) {
+    if (($_GET['signature'] ?? '0') === '1') {
         $sig_w = min(16, $cW * 0.18);
-        $sx = $x + ($cW - $sig_w) / 2;
-        $sy = $yCur + $cH * 0.04 + 0.5;
+        // Pas assez de place sous la légende : à droite du QR code, sans le couvrir.
+        $dessous = $y + $cH - ($yCur + $cH * 0.04) > 6;
+        $sx = $dessous ? $x + ($cW - $sig_w) / 2 : $x + $cW - $sig_w - 2;
+        $sy = $dessous ? $yCur + $cH * 0.04 + 0.5 : $y + $cH - 11.5;
         pdf_signature_appliquer($pdf, 'carte_4', 'chef_etablissement', $x, $y, $cW, $cH, [
             'x_pct' => ($sx - $x) / $cW * 100, 'y_pct' => ($sy - $y) / $cH * 100,
             'w_pct' => $sig_w / $cW * 100, 'h_pct' => null,
@@ -831,13 +845,13 @@ function dessiner_carte_5(FPDF $pdf, array $el, array $etab, array $annee,
 
     $pdf->SetFont('Arial', 'B', $fs2);
     $pdf->SetXY($xi, $yBody);
-    $pdf->MultiCell($wi, 3.5, pdf_u(strtoupper($el['nom']) . "\n" . ($el['prenom'] ?? '')), 0, 'L');
+    $pdf->MultiCell($wi, 3.5, pdf_u(rtrim(strtoupper($el['nom']) . "\n" . ($el['prenom'] ?? ''))), 0, 'L');
 
     $infos5 = [
         'Cl./Class'  => mb_strimwidth($el['classe'] ?? '—', 0, 16, '…'),
         'Né/Born'    => $el['date_naiss'] ? date('d/m/Y', strtotime($el['date_naiss'])) : '—',
         'À/At'       => mb_strimwidth($el['lieu_naiss'] ?? '—', 0, 13, '…'),
-        'NIU'        => niu_eleve($el),
+        bt('Id. unique', 'Unique ID') => niu_eleve($el),
         'Sexe/Sex'   => $el['sexe'] === 'M' ? 'M / Masc.' : 'F / Fém.',
     ];
     foreach ($infos5 as $lbl => $val) {

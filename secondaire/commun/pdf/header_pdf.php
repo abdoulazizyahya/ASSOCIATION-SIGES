@@ -183,25 +183,18 @@ function pdf_filigrane(FPDF $pdf, array $etab, float $page_w, float $page_h, flo
 function pdf_signature_appliquer(FPDF $pdf, string $type_document, string $code,
                                   float $frameX, float $frameY, float $frameW, float $frameH,
                                   array $defaut): void {
-    if (!signature_configuree($code)) return;
-    $chemin = signature_chemin($code);
-    $pos = get_signature_position($type_document, $code, $defaut);
-    $x = $frameX + $frameW * $pos['x_pct'] / 100;
-    $y = $frameY + $frameH * $pos['y_pct'] / 100;
-    $w = $frameW * $pos['w_pct'] / 100;
-    $h = $pos['h_pct'] !== null ? $frameH * $pos['h_pct'] / 100 : 0;
-    $pdf->Image($chemin, $x, $y, $w, $h);
+    signature_poser($pdf, signature_chemin($code), $type_document, $code, $frameX, $frameY, $frameW, $frameH, $defaut);
 }
 
 // Signature d'un enseignant précis (Professeur Principal d'une classe) —
 // chemin direct plutôt qu'un code du catalogue signature_titulaire, car il
-// y a un enseignant par signature, pas un rôle fixe unique. Position fixe
-// (pas de fenêtre de glisser-déposer pour ce cas — un enseignant par classe
-// parmi des dizaines, une configuration interactive par enseignant serait
-// disproportionnée pour cette première version).
-function pdf_signature_image_directe(FPDF $pdf, ?string $chemin, float $x, float $y, float $w, float $h = 0): void {
-    if (!$chemin) return;
-    $pdf->Image($chemin, $x, $y, $w, $h);
+// y a un enseignant par signature, pas un rôle fixe unique. ($x, $y, $w) en mm :
+// emplacement par défaut ; réglable par type de document, le même pour toutes
+// les classes (code « professeur_principal »).
+function pdf_signature_pp(FPDF $pdf, string $type_document, ?string $chemin, float $x, float $y, float $w): void {
+    $pw = $pdf->GetPageWidth(); $ph = $pdf->GetPageHeight();
+    signature_poser($pdf, $chemin, $type_document, 'professeur_principal', 0, 0, $pw, $ph,
+        ['x_pct' => $x / $pw * 100, 'y_pct' => $y / $ph * 100, 'w_pct' => $w / $pw * 100, 'h_pct' => null]);
 }
 
 // $y : position verticale de départ, seulement si différente de $marge —

@@ -34,7 +34,7 @@ if ($mode_paiement && !isset(finances_modes_paiement()[$mode_paiement])) $mode_p
 
 $params = [$id_annee, $date_debut, $date_fin];
 $sql = "SELECT p.id, p.date_paiement, p.montant_paiement, p.mode_paiement,
-               e.matricule, e.nom, e.prenom, c.designation,
+               e.niu, e.nom, e.prenom, c.designation,
                o.nom_obligation, u.nom AS agent_nom, u.prenom AS agent_prenom
         FROM paiement_prive p
         JOIN eleve e ON e.id = p.id_eleve
@@ -113,7 +113,7 @@ $total = 0.0;
 foreach ($lignes as $l) {
     $sheet->setCellValue("A{$row}", date_fr($l['date_paiement']));
     $sheet->setCellValue("B{$row}", finances_numero_recu((int) $l['id']));
-    $sheet->setCellValue("C{$row}", xl_safe($l['nom'] . ' ' . ($l['prenom'] ?? '') . ' (' . $l['matricule'] . ')'));
+    $sheet->setCellValue("C{$row}", xl_safe($l['nom'] . ' ' . ($l['prenom'] ?? '') . (niu_eleve($l) !== '' ? ' (' . niu_eleve($l) . ')' : '')));
     $sheet->setCellValue("D{$row}", xl_safe($l['designation']));
     $sheet->setCellValue("E{$row}", xl_safe($l['nom_obligation'] ?: '—'));
     $sheet->setCellValue("F{$row}", finances_mode_paiement_libelle($l['mode_paiement'] ?? null));

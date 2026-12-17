@@ -12,7 +12,7 @@ require_once __DIR__ . '/pdf/verif_honneur_lib.php';
 $id_eleve   = (int) ($_GET['e'] ?? 0);
 $vue        = in_array($_GET['v'] ?? '', ['trim', 'seq', 'annee'], true) ? $_GET['v'] : '';
 $id_periode = (int) ($_GET['p'] ?? 0);
-$modele     = in_array((int) ($_GET['m'] ?? 1), [1, 2, 3], true) ? (int) ($_GET['m'] ?? 1) : 1;
+$modele     = in_array((int) ($_GET['m'] ?? 1), [1, 2, 3, 4, 5, 6, 7, 8], true) ? (int) ($_GET['m'] ?? 1) : 1;
 $h_recu     = (string) ($_GET['h'] ?? '');
 
 try { $eleve = honneur_sec_verif_valider($id_eleve, $vue, $id_periode, $h_recu); } catch (\Throwable $e) { $eleve = null; }

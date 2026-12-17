@@ -361,9 +361,9 @@ $pdf->Cell($wL1[2], 5, 'EFFECTIF :', 1, 0, 'L', true);
 $pdf->SetFont('Arial', '', 7);
 $pdf->Cell($wL1[3], 5, (string)$nb_inscrits, 1, 0, 'C');
 $pdf->SetFont('Arial', 'B', 7);
-$pdf->Cell($wL1[4], 5, 'MATRICULE :', 1, 0, 'L', true);
+$pdf->Cell($wL1[4], 5, 'ID. UNIQUE :', 1, 0, 'L', true);
 $pdf->SetFont('Arial', '', 7);
-$pdf->Cell($wL1[5], 5, $eleve['matricule'] ?? '', 1, 1, 'L');
+$pdf->Cell($wL1[5], 5, niu_eleve($eleve), 1, 1, 'L');
 
 $pdf->SetX($ml);
 $pdf->SetFont('Arial', 'B', 7);
@@ -695,5 +695,5 @@ $pdf->Cell($uw * 0.35, 0, '', 'T', 1, 'C');
 
 // ── Sortie ────────────────────────────────────────────────────────
 $mode     = ($_GET['dl'] ?? '') === '1' ? 'D' : 'I';
-$filename = 'bulletin_' . ($eleve['matricule'] ?? $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
+$filename = 'bulletin_' . (niu_eleve($eleve) ?: $id_eleve) . '_' . preg_replace('/\W+/', '_', $titre_bull) . '.pdf';
 $pdf->Output($mode, $filename);

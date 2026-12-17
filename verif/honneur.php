@@ -56,7 +56,7 @@ if ($authentique) {
         // verif_ajout_ec() : en multi-établissement, propage &ec=CODE — sinon
         // le générateur (accès public par « vh ») reste pointé sur l'annuaire.
         $pdf_url = verif_ajout_ec(APP_URL . '/primaire/pdf/' . $fichier . '.php?classe=' . (int) $insc['IDClasses']
-                 . '&eleve=' . $id_eleve . '&modele=2'
+                 . '&eleve=' . $id_eleve . '&modele=' . (in_array((int) ($_GET['m'] ?? 0), [4, 5, 6, 7, 8], true) ? (int) $_GET['m'] : 2)
                  . ($vue === 'trim' ? '&trim=' . $id_periode : '&vue=annee')
                  . '&vh=' . urlencode($h_recu));
     } else {

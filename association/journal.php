@@ -75,9 +75,8 @@ asso_haut('Journal d\'audit');
     <div class="col-6 col-md-2">
       <label class="form-label small">Évènement</label>
       <select name="evenement" class="form-select form-select-sm">
-        <option value="">— tous —</option>
-        <?php foreach (['connexion', 'connexion_echec', 'deconnexion', 'action'] as $e): ?>
-          <option value="<?= $e ?>" <?= $f['evenement'] === $e ? 'selected' : '' ?>><?= h(audit_vue_evenement($e)) ?></option>
+        <?php foreach (audit_vue_filtres_evenement() as $e => $e_lib): ?>
+          <option value="<?= $e ?>" <?= (string) $f['evenement'] === $e ? 'selected' : '' ?>><?= h($e_lib) ?></option>
         <?php endforeach; ?>
       </select>
     </div>

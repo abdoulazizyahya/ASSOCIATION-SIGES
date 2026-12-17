@@ -64,7 +64,7 @@ $pdf->SetFont('Arial', 'B', 8);
 $pdf->SetX($ml);
 $pdf->Cell($col_w[0], 6, pdf_u('N°'), 1, 0, 'C', true);
 $pdf->Cell($col_w[1], 6, pdf_u('Nom et prénom'), 1, 0, 'L', true);
-$pdf->Cell($col_w[2], 6, pdf_u('Matricule'), 1, 0, 'C', true);
+$pdf->Cell($col_w[2], 6, pdf_u('Identifiant unique'), 1, 0, 'C', true);
 $pdf->Cell($col_w[3], 6, pdf_u('Solde dû'), 1, 1, 'R', true);
 $pdf->SetTextColor(0);
 
@@ -75,7 +75,7 @@ foreach ($insolvables as $e) {
     $pdf->SetX($ml);
     $pdf->Cell($col_w[0], 5.5, (string)$no, 'B', 0, 'C', $fill);
     $pdf->Cell($col_w[1], 5.5, pdf_u($e['nom'] . ' ' . ($e['prenom'] ?? '')), 'B', 0, 'L', $fill);
-    $pdf->Cell($col_w[2], 5.5, pdf_u($e['matricule']), 'B', 0, 'C', $fill);
+    $pdf->Cell($col_w[2], 5.5, pdf_u(niu_eleve($e) ?: '—'), 'B', 0, 'C', $fill);
     $pdf->Cell($col_w[3], 5.5, number_format($e['dette'], 0, ',', ' '), 'B', 0, 'R', $fill);
     $pdf->Ln();
     $total += $e['dette'];

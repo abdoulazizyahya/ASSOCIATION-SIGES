@@ -44,7 +44,7 @@ $url_cpt = APP_URL . '/primaire/pages/enseignants/compte.php';
           <label class="form-label mb-0" style="font-size:.75rem">Identifiant</label>
           <input type="text" name="login" class="form-control form-control-sm mb-1" value="<?= h($cpt['login_user']) ?>" required pattern="[a-z0-9._@\-]{3,50}">
           <label class="form-label mb-0" style="font-size:.75rem">Nouveau mot de passe <span class="text-muted">(vide = inchangé)</span></label>
-          <input type="password" name="mot_de_passe" class="form-control form-control-sm mb-1" autocomplete="new-password" minlength="4">
+          <input type="password" name="mot_de_passe" class="form-control form-control-sm mb-1" autocomplete="new-password">
           <div class="form-check mb-2">
             <input class="form-check-input" type="checkbox" name="actif" value="1" id="cptActif" <?= $cpt['actif'] ? 'checked' : '' ?> <?= $cpt_soi ? 'disabled' : '' ?>>
             <label class="form-check-label" for="cptActif">Compte actif</label>

@@ -57,7 +57,7 @@ function fiches_eleves(string $niveau = '', int $id_classe = 0): array {
         if ($id_classe)     { $w[] = 'c.id=?';          $p[] = $id_classe; }
         $rows = db_all(
             "SELECT e.id, e.matricule AS mat, e.nom, e.prenom, e.niu, e.photo, e.date_naiss, e.lieu_naiss,
-                    c.designation AS classe, COALESCE(NULLIF(n.libelle_niv,''), c.code_niveau) AS niveau
+                    c.id AS id_classe, c.designation AS classe, COALESCE(NULLIF(n.libelle_niv,''), c.code_niveau) AS niveau
              FROM eleve e JOIN inscription i ON i.id_eleve=e.id AND i.id_annee=?
              JOIN classe c ON c.id=i.id_classe LEFT JOIN niveau n ON n.code_niveau=c.code_niveau
              WHERE " . implode(' AND ', $w) . "
@@ -70,7 +70,7 @@ function fiches_eleves(string $niveau = '', int $id_classe = 0): array {
         $rows = db_all(
             "SELECT e.id_eleve AS id, e.Mat_elv AS mat, e.Nom_elv AS nom, e.Prenom_elv AS prenom, e.niu,
                     (e.Photo_elv IS NOT NULL) AS a_photo, e.Date_naiss_elv AS date_naiss, e.Lieu_naiss_elv AS lieu_naiss,
-                    e.Nom_arabe_elv AS nom_arabe, c.DesignationClasses AS classe, c.Niveau AS niveau
+                    e.Nom_arabe_elv AS nom_arabe, c.IDClasses AS id_classe, c.DesignationClasses AS classe, c.Niveau AS niveau
              FROM eleve e JOIN inscrire i ON i.id_eleve=e.id_eleve AND i.val_annee=?
              JOIN classe c ON c.IDClasses=i.IDClasses LEFT JOIN niveau n ON n.LibelleNiveau=c.Niveau
              WHERE " . implode(' AND ', $w) . "
@@ -88,6 +88,7 @@ function fiches_eleves(string $niveau = '', int $id_classe = 0): array {
         }
         $out[] = [
             'id' => (int) $r['id'], 'mat' => (string) ($r['mat'] ?? ''),
+            'niu' => trim((string) ($r['niu'] ?? '')), 'id_classe' => (int) $r['id_classe'],
             'nom' => trim(mb_strtoupper((string) $r['nom']) . ' ' . ($r['prenom'] ?? '')),
             'classe' => (string) ($r['classe'] ?? ''), 'niveau' => (string) ($r['niveau'] ?? ''),
             'manque' => $manque,

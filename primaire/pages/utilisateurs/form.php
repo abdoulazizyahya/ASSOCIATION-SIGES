@@ -29,8 +29,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif (!$id && !fiche_gerable($matricule_ens)) {
         // Pas de compte créé par le directeur pour le fondateur / un autre directeur.
         $erreur = refus_compte_non_gerable((string) db_val("SELECT id_fonction FROM enseignant WHERE matricule_ens=?", [$matricule_ens]));
-    } elseif (strlen($mdp) < 4) {
-        $erreur = 'Le mot de passe doit contenir au moins 4 caractères.';
+    } elseif ($refus = mdp_refus($mdp, $login, $u && isset(comptes_proprietaires()[$u['login_user'] ?? '']), true)) {
+        $erreur = $refus;
     } else {
         $hash = password_hash($mdp, PASSWORD_DEFAULT);
         if ($id) {
@@ -107,7 +107,7 @@ if (!$es_partiel) {
       </div>
       <div class="mb-3">
         <label class="form-label">Mot de passe <?= $id ? '(nouveau)' : '' ?></label>
-        <input type="text" name="mdp" class="form-control" required placeholder="Au moins 4 caractères">
+        <input type="text" name="mdp" class="form-control" required placeholder="Au moins 6 caractères">
       </div>
       <div class="d-flex gap-2">
         <button class="btn btn-primary btn-sm"><i class="bi bi-check-lg me-1"></i>Enregistrer</button>

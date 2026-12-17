@@ -88,6 +88,15 @@ function ed_ident(array $e): string {
     return trim((string) ($e['niu'] ?? '')) !== '' ? (string) $e['niu'] : (string) ($e['matricule'] ?? '');
 }
 
+/** Identifiant IMPRIMÉ d'un élève : au secondaire l'identifiant unique (NIU)
+ *  seul, jamais le matricule (17/12/2026) ; au primaire comme ed_ident(). */
+function ed_ident_doc(array $e): string {
+    return ed_secondaire() ? niu_eleve($e) : ed_ident($e);
+}
+function ed_ident_libelle(): string {
+    return ed_secondaire() ? 'Identifiant unique' : 'Matricule / NIU';
+}
+
 /** Chef d'établissement (titre) pour les signatures : « Le Proviseur », « Le Directeur »… */
 function ed_titre_chef(): string {
     $etab = etab_pour_pdf(get_etablissement());

@@ -292,6 +292,12 @@ function appareil_device_id(): string
 function audit_log(string $evenement, array $ctx = []): void
 {
     if (!function_exists('audit_dispo') || !audit_dispo()) return;
+    // La page écrit sa propre ligne : pas de ligne automatique en double (audit_auto.php),
+    // sauf actions annexes d'un enregistrement plus large.
+    if ($evenement === 'action' && empty($ctx['auto'])
+        && !in_array($ctx['action'] ?? '', ['matricule_attribue', 'niu_creation', 'niu_frappe', 'comptes_personnel_crees', 'sauvegarde_auto', 'licence_anomalie'], true)) {
+        $GLOBALS['_audit_manuel'] = true;
+    }
     if (function_exists('ecole_session_demarrer')) ecole_session_demarrer();
 
     // ── Acteur ──

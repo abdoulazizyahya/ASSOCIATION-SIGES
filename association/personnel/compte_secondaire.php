@@ -48,8 +48,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = 'Nom et identifiant sont obligatoires.';
     } elseif (!preg_match('/^[A-Za-z0-9._-]{3,50}$/', $login)) {
         $err = 'Identifiant : 3–50 caractères (lettres, chiffres, . _ -).';
-    } elseif (strlen($pwd) < 4) {
-        $err = 'Mot de passe : 4 caractères minimum.';
+    } elseif ($refus = mdp_refus($pwd, $login, false, true)) {
+        $err = $refus;
     } else {
         try {
             $existe = avec_ecole($id_cible, fn($l) => ecole_one($l, "SELECT id FROM utilisateur WHERE login=?", [$login]));

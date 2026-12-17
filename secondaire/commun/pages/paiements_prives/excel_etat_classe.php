@@ -89,7 +89,7 @@ $sheet->getStyle('A6')->getFont()->setBold(true)->setSize(11);
 $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 $row = 8;
-$headers = ['Matricule', 'Nom et prénom', 'Dû', 'Payé', 'Solde', 'Statut'];
+$headers = ['Identifiant unique', 'Nom et prénom', 'Dû', 'Payé', 'Solde', 'Statut'];
 foreach ($headers as $i => $hh) $sheet->setCellValue(Coordinate::stringFromColumnIndex($i + 1) . $row, $hh);
 $sheet->getStyle("A{$row}:F{$row}")->getFont()->setBold(true)->getColor()->setRGB('FFFFFF');
 $sheet->getStyle("A{$row}:F{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB('1A3C6B');
@@ -104,7 +104,7 @@ foreach ($eleves as $e) {
     $total_du   += $e['du'];
     $statut = $solde <= 0 ? 'Soldé' : ($paye > 0 ? 'Partiel' : 'Impayé');
     $nom = $e['nom'] . ' ' . ($e['prenom'] ?? '') . (!empty($e['cas_social']) ? ' (Cas social -' . rtrim(rtrim(number_format($e['pourcentage'], 2, '.', ''), '0'), '.') . '%)' : '');
-    $sheet->setCellValue("A{$row}", xl_safe($e['matricule']));
+    $sheet->setCellValue("A{$row}", xl_safe(niu_eleve($e) ?: '—'));
     $sheet->setCellValue("B{$row}", xl_safe($nom));
     $sheet->setCellValue("C{$row}", (float) $e['du']);
     $sheet->setCellValue("D{$row}", (float) $paye);

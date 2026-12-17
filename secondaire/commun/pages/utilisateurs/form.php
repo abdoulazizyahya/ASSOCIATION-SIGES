@@ -26,7 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $role   = post('role');
     $actif  = (int)(bool)post('actif');
     $mdp    = post('mot_de_passe');
-    $mdp_hash = $mdp ? password_hash($mdp, PASSWORD_DEFAULT) : null;
+    $mdp_hash = $mdp !== '' ? password_hash($mdp, PASSWORD_DEFAULT) : null;
 
     if (!in_array($role, $roles_possibles, true)) {
         flash_set('erreur', 'Rôle non autorisé pour votre profil.');
@@ -34,6 +34,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     if (!$nom || !$login || !$role) {
         flash_set('erreur', 'Nom, identifiant et rôle sont obligatoires.');
+        rediriger('secondaire/commun/pages/utilisateurs/form.php' . ($id ? "?id=$id" : ''));
+    }
+
+    $proprio_cible = $id && isset(comptes_proprietaires()[(string) db_val("SELECT login FROM utilisateur WHERE id=?", [$id])]);
+    if ($mdp !== '' && ($refus = mdp_refus($mdp, $login, $proprio_cible, true))) {
+        flash_set('erreur', $refus);
         rediriger('secondaire/commun/pages/utilisateurs/form.php' . ($id ? "?id=$id" : ''));
     }
 
@@ -46,14 +52,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($id) {
         $sql = "UPDATE utilisateur SET nom=?,prenom=?,login=?,email=?,role=?,actif=? WHERE id=?";
         $p   = [$nom,$prenom,$login,$email,$role,$actif,$id];
-        if ($mdp) {
+        if ($mdp !== '') {
             $sql = "UPDATE utilisateur SET nom=?,prenom=?,login=?,email=?,role=?,actif=?,mot_de_passe=? WHERE id=?";
             $p   = [$nom,$prenom,$login,$email,$role,$actif,$mdp_hash,$id];
         }
         db_exec($sql, $p);
         flash_set('succes', 'Utilisateur mis à jour.');
     } else {
-        if (!$mdp) { flash_set('erreur', 'Le mot de passe est obligatoire.'); rediriger('secondaire/commun/pages/utilisateurs/form.php'); }
+        if ($mdp === '') { flash_set('erreur', 'Le mot de passe est obligatoire.'); rediriger('secondaire/commun/pages/utilisateurs/form.php'); }
         db_exec("INSERT INTO utilisateur (nom,prenom,login,email,role,actif,mot_de_passe) VALUES (?,?,?,?,?,?,?)",
                 [$nom,$prenom,$login,$email,$role,$actif,$mdp_hash]);
         flash_set('succes', 'Utilisateur créé.');

@@ -14,6 +14,14 @@ function audit_vue_evenement(string $e): string
     ][$e] ?? $e;
 }
 
+/** Choix du filtre « Évènement » (audit_journal() : vide = actions seulement). */
+function audit_vue_filtres_evenement(): array
+{
+    return ['' => 'Toutes les actions', 'ecritures' => 'Ajouts, modifications, suppressions',
+            'documents' => 'Documents et téléchargements', 'connexion' => 'Connexions', 'connexion_echec' => 'Échecs de connexion',
+            'deconnexion' => 'Déconnexions', 'visites' => 'Entrées dans une école'];
+}
+
 function audit_vue_role(string $r): string
 {
     if ($r === '') return '—';
@@ -31,7 +39,15 @@ function audit_vue_role(string $r): string
 function audit_vue_action(string $a): string
 {
     static $L = [
+        'bd_ajout'               => 'Ajout',
+        'bd_modif'               => 'Modification',
+        'bd_suppr'               => 'Suppression',
+        'telechargement'         => 'Téléchargement',
+        'document_ouvert'        => 'Document affiché / imprimé',
+        'export_comptes_pdf'     => 'Téléchargement des comptes (PDF)',
+        'export_comptes_xlsx'    => 'Téléchargement des comptes (Excel)',
         'visite_ecole'           => 'Entrée dans une école',
+        'visite_ecole_ecriture'  => 'Entrée dans une école',
         'sortie_ecole'           => 'Sortie d\'une école',
         'etablissement_creation' => 'Création d\'établissement',
         'etablissement_modifie'  => 'Modification d\'établissement',
@@ -76,11 +92,9 @@ function audit_vue_action(string $a): string
 
 /**
  * Badge « Évènement » (+ action si evenement='action', + cible en dessous).
- * Connexion / déconnexion RÉUSSIES, et simple visite d'école (visite_ecole /
- * visite_ecole_ecriture, association/entrer_ecole.php) : silencieuses ici
- * (demande explicite du 15/09/2026 — pure navigation/consultation, aucune
- * information utile en plus de la date/l'acteur/l'appareil déjà dans les
- * autres colonnes). Échec de connexion reste affiché AVEC sa raison sur la
+ * Connexions, déconnexions et visites ne sont plus listées par défaut
+ * (audit_journal(), 17/12/2026) : libellé simple si le filtre les demande.
+ * Échec de connexion affiché AVEC sa raison sur la
  * même ligne (« Échec de connexion – mot de passe incorrect ») : signal de
  * sécurité, pas du bruit — voir compte/login.php / association/login.php qui
  * distinguent désormais identifiant/mot de passe incorrect dans `cible`
@@ -92,12 +106,11 @@ function audit_vue_evenement_badge(array $l): string
 {
     $e = $l['evenement'] ?? '';
     if ($e === 'action') {
-        if (in_array($l['action'] ?? '', ['visite_ecole', 'visite_ecole_ecriture'], true)) {
-            return '<span class="text-muted2">—</span>';
-        }
-        $out = '<span class="badge badge-soft">' . h(audit_vue_action((string) ($l['action'] ?? ''))) . '</span>';
+        $ico = ['bd_ajout' => 'bi-plus-circle text-success', 'bd_modif' => 'bi-pencil-square text-primary', 'bd_suppr' => 'bi-trash3 text-danger',
+                'telechargement' => 'bi-download', 'document_ouvert' => 'bi-file-earmark-text'][$l['action'] ?? ''] ?? '';
+        $out = '<span class="badge badge-soft" style="color:inherit;background:rgba(128,128,128,.16);font-weight:600">' . ($ico ? '<i class="bi ' . $ico . ' me-1"></i>' : '') . h(audit_vue_action((string) ($l['action'] ?? ''))) . '</span>';
     } elseif ($e === 'connexion' || $e === 'deconnexion') {
-        return '<span class="text-muted2">—</span>';
+        return '<span class="text-muted2">' . h(audit_vue_evenement($e)) . '</span>';   // seulement si demandé par le filtre
     } elseif ($e === 'connexion_echec') {
         $out = '<span class="text-danger">' . h(audit_vue_evenement($e))
              . (!empty($l['cible']) ? ' – ' . h($l['cible']) : '') . '</span>';

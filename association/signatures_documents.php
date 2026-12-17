@@ -1,9 +1,9 @@
 <?php
 // association/signatures_documents.php — le PROPRIÉTAIRE décide quels
 // documents portent la signature numérique du chef d'établissement, pour
-// toutes les écoles (24/10/2026). La personne qui imprime ne choisit plus :
-// voir SIGNATURE_CATEGORIES / signature_politique() dans noyau/fonctions.php.
-// Elle peut seulement ajuster la position de la signature.
+// toutes les écoles (24/10/2026) : coché = automatique ; non coché = au choix
+// de la personne qui imprime, jamais automatique (16/12/2026). Voir
+// SIGNATURE_CATEGORIES / signature_politique() dans noyau/fonctions.php.
 require_once __DIR__ . '/../config/config.php';
 require_once __DIR__ . '/../noyau/connexion.php';
 require_once __DIR__ . '/../noyau/fonctions.php';
@@ -17,7 +17,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach (array_keys(SIGNATURE_CATEGORIES) as $cat) $choix[$cat] = isset($_POST['sig'][$cat]) ? 1 : 0;
     $m = membre_connecte();
     assoc_param_set('signature_documents', json_encode($choix), $m['login'] ?? null);
-    journaliser_action('signature_documents', null, implode(', ', array_keys(array_filter($choix))) ?: 'aucun document');
+    journaliser_action('signature_documents', null, implode(', ', array_keys(array_filter($choix))) ?: 'aucun document automatique');
     $msg = 'Choix enregistré : il s\'applique immédiatement à toutes les écoles.';
 }
 $politique = json_decode((string) assoc_param('signature_documents', ''), true);
@@ -29,11 +29,12 @@ asso_haut('Signature sur les documents');
 <?php if ($msg): ?><div class="alert alert-success py-2 small"><?= h($msg) ?></div><?php endif; ?>
 
 <div class="asso-card" style="max-width:720px">
-  <h6 class="mb-1"><i class="bi bi-vector-pen me-1"></i>Documents signés numériquement</h6>
+  <h6 class="mb-1"><i class="bi bi-vector-pen me-1"></i>Documents signés automatiquement</h6>
   <p class="small text-muted2 mb-3">
-    Cochez les documents qui portent la <strong>signature numérique du chef d'établissement</strong> (Directeur, Proviseur ou Principal),
-    dans toutes les écoles. La personne qui imprime ne peut plus l'ajouter ni la retirer : elle peut seulement
-    <strong>ajuster sa position</strong>. Une école sans signature enregistrée imprime sans signature.
+    Dans toutes les écoles, pour la <strong>signature numérique du chef d'établissement</strong> (Directeur, Proviseur ou Principal) :
+    <strong>coché</strong>, elle est apposée automatiquement ; <strong>non coché</strong>, le document sort sans signature,
+    sauf si la personne qui imprime coche « Signature numérique » dans l'aperçu. Sa position et sa taille se règlent
+    dans les deux cas. Une école sans signature enregistrée imprime sans signature.
     <?php if (!$enregistre): ?><br><em>Aucun choix enregistré pour l'instant : valeurs par défaut affichées.</em><?php endif; ?>
   </p>
   <form method="post">

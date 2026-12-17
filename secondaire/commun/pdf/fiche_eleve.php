@@ -55,7 +55,7 @@ $pdf->SetFont('Arial', 'B', 11);
 $pdf->Cell($wi, 7, pdf_u(strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')), 0, 1, 'L');
 
 $champs = [
-    'NIU'               => niu_eleve($eleve),
+    'Identifiant unique' => niu_eleve($eleve),
     'Sexe'              => $eleve['sexe'] === 'M' ? 'Masculin' : 'Féminin',
     'Date de naissance' => $eleve['date_naiss'] ? date('d/m/Y', strtotime($eleve['date_naiss'])) : '—',
     'Lieu de naissance' => $eleve['lieu_naiss'] ?? '—',
@@ -126,4 +126,4 @@ if (($_GET['signature'] ?? '0') === '1') {
     ]);
 }
 
-$pdf->Output($dl ? 'D' : 'I', 'fiche_' . $eleve['matricule'] . '.pdf');
+$pdf->Output($dl ? 'D' : 'I', 'fiche_' . (niu_eleve($eleve) ?: $id) . '.pdf');

@@ -122,12 +122,12 @@ $login_val = h($_POST['login'] ?? '');
         <input type="hidden" name="op" value="nouveau">
         <div class="mb-3">
           <label class="form-label small">Nouveau mot de passe</label>
-          <input type="password" name="pwd" class="form-control form-control-sm" required minlength="8" autofocus>
-          <div class="form-text small text-muted2">8 caractères minimum</div>
+          <input type="password" name="pwd" class="form-control form-control-sm" required minlength="<?= mdp_minimum($membre['login'], !empty($membre['proprietaire'])) ?>" autofocus>
+          <div class="form-text small text-muted2"><?= mdp_minimum($membre['login'], !empty($membre['proprietaire'])) ?> caractères minimum</div>
         </div>
         <div class="mb-4">
           <label class="form-label small">Confirmer</label>
-          <input type="password" name="pwd2" class="form-control form-control-sm" required minlength="8">
+          <input type="password" name="pwd2" class="form-control form-control-sm" required minlength="<?= mdp_minimum($membre['login'], !empty($membre['proprietaire'])) ?>">
         </div>
         <button class="btn btn-primary btn-sm w-100 fw-bold">Enregistrer</button>
       </form>

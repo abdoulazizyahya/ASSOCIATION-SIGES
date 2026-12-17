@@ -12,7 +12,9 @@ $id_annee  = (int)($_GET['annee']  ?? 0) ?: (int) (get_annee_active()['id'] ?? 0
 $id_classe = (int)($_GET['classe'] ?? 0);
 $id_serie  = (int)($_GET['serie']  ?? 0);
 exiger_acces_classe_secondaire($id_classe);   // enseignant / SG : seulement leurs classes
-$cols      = explode(',', $_GET['cols'] ?? 'no,nom,date,lieu,sexe,matricule');
+$cols      = explode(',', $_GET['cols'] ?? 'no,nom,date,lieu,sexe,niu');
+// Le matricule interne ne s'imprime plus (17/12/2026) : ancien lien → identifiant unique.
+$cols      = array_map(fn($k) => $k === 'matricule' ? 'niu' : $k, $cols);
 $aligns    = explode(',', $_GET['align'] ?? ''); // même ordre/longueur que $cols ; 'L'/'C'/'R' par colonne
 $dl        = ($_GET['dl'] ?? '0') === '1';
 
@@ -20,7 +22,6 @@ $dl        = ($_GET['dl'] ?? '0') === '1';
 $o    = ($_GET['ordre'] ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
 $TRIS = [
     'nom'       => "e.nom $o, e.prenom $o",
-    'matricule' => "e.matricule $o, e.nom, e.prenom",
     'classe'    => "c.ordre $o, c.designation $o, e.nom, e.prenom",
     'sexe'      => "e.sexe $o, e.nom, e.prenom",
     'date'      => "e.date_naiss $o, e.nom, e.prenom",
@@ -65,8 +66,7 @@ $def_cols = [
     'date'      => ['Date naiss./DOB',       24, 'date_naiss'],
     'lieu'      => ['Lieu naiss./Birthplace',34, 'lieu_naiss'],
     'sexe'      => ['Sexe/Sex',              12, 'sexe'],
-    'matricule' => ['Matricule/ID No.',      25, 'matricule'],
-    'niu'       => ['NIU',                   25, 'niu'],
+    'niu'       => [bt('Identifiant unique', 'Unique ID'), 27, 'niu'],
     'classe'    => ['Classe/Class',          26, 'classe'],
     'serie'     => ['Série-LV2/Series',      22, 'serie'],
     'statut'    => ['Statut/Status',         18, 'redoublant'],
@@ -75,7 +75,7 @@ $def_cols = [
 // $sel[$k] = [libellé, largeur, champ, alignement 'L'/'C'/'R']
 $sel = [];
 foreach ($cols as $i => $k) {
-    if (!isset($def_cols[$k])) continue;
+    if (!isset($def_cols[$k]) || isset($sel[$k])) continue;
     $al = in_array($aligns[$i] ?? '', ['L', 'C', 'R'], true) ? $aligns[$i] : 'L';
     $sel[$k] = [...$def_cols[$k], $al];
 }

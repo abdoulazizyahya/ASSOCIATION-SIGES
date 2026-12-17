@@ -35,24 +35,24 @@
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <?php if (signature_etablissement_chemin()): ?>
+      <?php if (signature_disponible()): ?>
       <div id="bandeauSignatureApercu" class="d-none px-3 py-2 d-flex align-items-center gap-2 flex-wrap"
            style="background:#fff8e6;border-bottom:1px solid #f0dca0">
-        <?php // Documents soumis à la décision du propriétaire (SIGNATURE_CATEGORIES, fonctions.php) :
-              // état affiché, pas de case. Les autres (documents du personnel) gardent la case. ?>
+        <?php // Signature automatique (décision du propriétaire, SIGNATURE_CATEGORIES) : état affiché.
+              // Tous les autres documents : case à cocher à chaque impression. ?>
         <span id="etatSigPolitique" class="d-none fw-semibold" style="font-size:.85rem;color:#7a5b00"></span>
         <div id="choixSigLibre" class="d-flex align-items-center gap-2">
           <div class="form-check form-switch mb-0">
             <input class="form-check-input" type="checkbox" role="switch" id="chkSignatureApercu" style="width:2.4em;height:1.3em">
             <label class="form-check-label fw-semibold" for="chkSignatureApercu" style="font-size:.85rem;color:#7a5b00">
-              <i class="bi bi-vector-pen me-1"></i>Signature numérique du Directeur
+              <i class="bi bi-vector-pen me-1"></i>Signature numérique
             </label>
           </div>
           <span class="text-muted" style="font-size:.72rem">— jamais appliquée sans cocher cette case</span>
         </div>
         <?php // Ajuster la position : ouvert à la personne qui imprime (24/10/2026). ?>
         <button type="button" id="btnPositionApercu" class="btn btn-sm btn-abz-outline ms-auto d-none" onclick="ouvrirPositionSignature()">
-          <i class="bi bi-gear me-1"></i>Ajuster la position
+          <i class="bi bi-arrows-move me-1"></i>Régler la signature
         </button>
       </div>
       <?php endif; ?>
@@ -63,34 +63,54 @@
   </div>
 </div>
 
-<!-- ═══ Modale de positionnement de la signature (glisser-déposer sur un
-     rendu réel du document via PDF.js, ou un cadre simplifié pour les
-     cartes) — DIRECTEUR uniquement. ═══ -->
+<!-- ═══ Modale de réglage des signatures : déplacer, agrandir, réduire, sur le
+     rendu réel du document (PDF.js). Enregistré par type de document et par
+     signataire, repris à chaque impression (16/12/2026). ═══ -->
 <div class="modal fade" id="modalPositionSignature" tabindex="-1">
-  <div class="modal-dialog modal-dialog-centered" style="max-width:760px">
+  <div class="modal-dialog modal-dialog-centered" style="max-width:min(980px,96vw)">
     <div class="modal-content">
       <div class="modal-header py-2">
         <h6 class="modal-title fw-semibold mb-0" style="font-size:.9rem">
-          <i class="bi bi-arrows-move me-1"></i>Position de la signature
+          <i class="bi bi-arrows-move me-1"></i>Régler la signature
         </h6>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
-      <div class="modal-body">
-        <p class="text-muted small mb-2">Glissez la signature à l'endroit voulu et redimensionnez-la (poignée en bas à droite), puis validez. L'aperçu ci-dessous montre le contenu réel du document, à l'échelle.</p>
-        <div id="posChargement" class="text-center text-muted py-4" style="font-size:.85rem">
-          <div class="spinner-border spinner-border-sm me-2"></div>Chargement de l'aperçu…
-        </div>
-        <div id="posFrame" style="position:relative;background:#eef1f6;border:1px solid #b8c4d9;margin:0 auto;max-width:100%;overflow:auto;display:none">
-          <canvas id="posCanvas" style="display:block"></canvas>
-          <img id="posSigImg" src="<?= signature_etablissement_chemin() ? APP_URL . '/assets/uploads/' . h(get_etablissement()['signature']) : '' ?>"
-               draggable="false" style="position:absolute;cursor:move">
-          <div id="posResizeHandle" style="position:absolute;width:14px;height:14px;background:#1a2744;border-radius:3px;cursor:nwse-resize"></div>
+      <div class="modal-body py-2">
+        <div id="posChargement" class="text-center text-muted py-4" style="font-size:.85rem"></div>
+        <div id="posZone" style="display:none">
+          <div class="d-flex align-items-center gap-2 flex-wrap mb-2" style="font-size:.82rem">
+            <select id="posChoix" class="form-select form-select-sm" style="width:auto;max-width:270px" aria-label="Signature à régler"></select>
+            <div class="d-flex align-items-center gap-1">
+              <span class="text-muted">Taille</span>
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-pos-taille="-1" title="Réduire" aria-label="Réduire"><i class="bi bi-dash-lg"></i></button>
+              <input type="range" id="posTaille" class="form-range" style="width:130px" min="5" max="120" step="0.5" aria-label="Largeur de la signature">
+              <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" data-pos-taille="1" title="Agrandir" aria-label="Agrandir"><i class="bi bi-plus-lg"></i></button>
+              <span id="posTailleMm" class="text-muted" style="min-width:52px"></span>
+            </div>
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-outline-secondary py-0" data-pos-dep="-1,0" aria-label="Vers la gauche"><i class="bi bi-arrow-left"></i></button>
+              <button type="button" class="btn btn-outline-secondary py-0" data-pos-dep="0,-1" aria-label="Vers le haut"><i class="bi bi-arrow-up"></i></button>
+              <button type="button" class="btn btn-outline-secondary py-0" data-pos-dep="0,1" aria-label="Vers le bas"><i class="bi bi-arrow-down"></i></button>
+              <button type="button" class="btn btn-outline-secondary py-0" data-pos-dep="1,0" aria-label="Vers la droite"><i class="bi bi-arrow-right"></i></button>
+            </div>
+          </div>
+          <div style="max-height:62vh;overflow:auto;background:#eef1f6;border:1px solid #b8c4d9">
+            <div id="posFrame" style="position:relative;margin:0 auto">
+              <canvas id="posCanvas" style="display:block"></canvas>
+              <div id="posCadre" style="position:absolute;border:1px dashed #1a3c6b;pointer-events:none"></div>
+            </div>
+          </div>
+          <p class="text-muted small mb-0 mt-2">Glissez la signature, tirez sa poignée ou utilisez les boutons. Le réglage vaut pour tous les documents de ce type.</p>
         </div>
       </div>
       <div class="modal-footer py-2">
+        <span id="posErreur" class="text-danger small me-auto" role="alert"></span>
+        <button type="button" id="posReinit" class="btn btn-sm btn-outline-secondary" onclick="reinitialiserPositionSignature()" title="Revenir à l'emplacement d'origine de ce document">
+          <i class="bi bi-arrow-counterclockwise me-1"></i>Position d'origine
+        </button>
         <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-dismiss="modal">Annuler</button>
-        <button type="button" class="btn btn-sm btn-abz-primary" onclick="validerPositionSignature()">
-          <i class="bi bi-check-lg me-1"></i>Valider
+        <button type="button" id="posValider" class="btn btn-sm btn-abz-primary" onclick="validerPositionSignature()">
+          <i class="bi bi-check-lg me-1"></i>Enregistrer
         </button>
       </div>
     </div>
@@ -164,9 +184,9 @@
 // Point d'entrée commun pour afficher un PDF généré par l'appli dans la
 // modale d'aperçu partagée. $url doit déjà contenir tous les paramètres de
 // filtre (classe, colonnes...) — seul &signature=1 est ajouté/retiré
-// dynamiquement selon la case à cocher. $typeDocument identifie le document
-// pour le positionnement de signature (ex. 'liste_eleves', 'carte_3') —
-// requis seulement si ce document porte une signature.
+// dynamiquement selon la case à cocher. $typeDocument non nul : ce document
+// porte une signature (chaîne, ou liste des signataires pour les reçus). La
+// position, elle, est annoncée par le document lui-même (signature_poser()).
 // Signature numérique décidée par le propriétaire, par catégorie de document
 // (noyau/fonctions.php : SIGNATURE_CATEGORIES, signature_politique()).
 const SIG_CATEGORIES = <?= json_encode(array_map(fn($c) => $c[2], SIGNATURE_CATEGORIES)) ?>;
@@ -197,35 +217,38 @@ function afficherApercu(url, titre, typeDocument = null, orientation = 'portrait
   const bandeau = document.getElementById('bandeauSignatureApercu');
   const btnPos = document.getElementById('btnPositionApercu');
   if (chk) chk.checked = false;
-  // Décision du propriétaire pour ce type de document (null = choix libre, ex. personnel)
+  // Signature automatique (décision du propriétaire) ; sinon au choix, case décochée.
   const cat = sigCategorie(url);
   const etat = document.getElementById('etatSigPolitique');
   const libre = document.getElementById('choixSigLibre');
+  const auto = cat !== null && SIG_POLITIQUE[cat];
   if (etat && libre) {
-    etat.classList.toggle('d-none', cat === null);
-    libre.classList.toggle('d-none', cat !== null);
-    if (cat !== null) etat.innerHTML = '<i class="bi bi-vector-pen me-1"></i>' + (SIG_POLITIQUE[cat]
-      ? 'Signature numérique apposée sur ce document (décision du propriétaire)'
-      : 'Pas de signature numérique sur ce document (décision du propriétaire)');
+    etat.classList.toggle('d-none', !auto);
+    libre.classList.toggle('d-none', auto);
+    etat.innerHTML = '<i class="bi bi-vector-pen me-1"></i>Signature numérique apposée sur ce document (décision du propriétaire)';
   }
-  if (bandeau) bandeau.classList.toggle('d-none', !typeDocument);
-  if (btnPos) btnPos.classList.toggle('d-none', !typeDocument || (cat !== null && !SIG_POLITIQUE[cat]));
+  // Documents d'une catégorie réglée par le propriétaire, ou déclarés signables par la page.
+  const signable = !!typeDocument || cat !== null;
+  if (bandeau) bandeau.classList.toggle('d-none', !signable);
+  if (btnPos) btnPos.classList.toggle('d-none', !signable);
   appliquerApercu();
   document.getElementById('titreApercu').innerHTML = '<i class="bi bi-eye me-1"></i>' + (titre || 'Aperçu');
   const dialog = document.getElementById('dialogApercu');
   dialog.style.width = '80vw'; dialog.style.height = '80vh';
-  dialog.style.left = '50%'; dialog.style.top = '50%'; dialog.style.transform = 'translate(-50%, -50%)';
+  // Centrée par calcul : mesurer la modale ici la donnait encore masquée (0 × 0), d'où
+  // une fenêtre collée dans un coin. Sans transform, le redimensionnement reste naturel.
+  dialog.style.transform = 'none';
+  dialog.style.left = Math.max(0, (window.innerWidth - Math.max(420, window.innerWidth * .8)) / 2) + 'px';
+  dialog.style.top = Math.max(0, (window.innerHeight - Math.max(320, window.innerHeight * .8)) / 2) + 'px';
   bootstrap.Modal.getOrCreateInstance(document.getElementById('modalApercu')).show();
-  requestAnimationFrame(() => {
-    const r = dialog.getBoundingClientRect();
-    dialog.style.transform = 'none'; dialog.style.left = r.left + 'px'; dialog.style.top = r.top + 'px';
-  });
 }
 function appliquerApercu() {
   if (!apercuBaseUrl) return;
   const sep = apercuBaseUrl.includes('?') ? '&' : '?';
   const chk = document.getElementById('chkSignatureApercu');
-  const sig = (chk && chk.checked) ? 'signature=1' : '';
+  // Reçus : typeDocument est la liste des signataires, un paramètre sig_<code> chacun.
+  const codes = Array.isArray(apercuTypeDocument) ? [...new Set(apercuTypeDocument.map(t => 'sig_' + t.code + '=1'))] : [];
+  const sig = (chk && chk.checked) ? ['signature=1', ...codes].join('&') : '';
   document.getElementById('iframeApercu').src = apercuBaseUrl + (sig ? sep + sig : '');
   document.getElementById('lienApercuDl').href = apercuBaseUrl + sep + 'dl=1' + (sig ? '&' + sig : '');
 }
@@ -235,31 +258,25 @@ document.getElementById('modalApercu').addEventListener('hidden.bs.modal', () =>
 });
 </script>
 <script>
-// ═══ Positionnement/redimensionnement de la signature (glisser-déposer) ═══
-// Le cadre affiché montre le CONTENU RÉEL du document (rendu via PDF.js dans
-// un <canvas>, à l'échelle) pour les documents pleine page — la position est
-// enregistrée en pourcentage de ce cadre, appliquée telle quelle par
-// pdf_signature_appliquer_jn() sur les dimensions RÉELLES de la page au
-// moment de la génération. Pour les cartes scolaires (plusieurs cartes
-// possibles sur une même page physique), la position est relative à UNE
-// SEULE carte : cadre simplifié au bon ratio largeur/hauteur (CR80),
-// sans rendu réel.
-const FRAME_DIMS_MM = { portrait: [210, 297], landscape: [297, 210], card: [85.6, 54] };
-let posCtx = null;
+// ═══ Réglage des signatures (déplacer, agrandir, réduire) ═══
+// Le document est demandé avec signature_pos=1 : il se dessine SANS signature
+// et annonce ses emplacements dans l'en-tête X-Signatures (signature_poser(),
+// noyau/fonctions.php) : type, signataire, page, cadre et position en mm. La
+// fenêtre n'a donc rien à connaître du document — pleine page, carte parmi dix
+// ou copie de reçu. Enregistré en % du cadre, par type et par signataire.
+let posSigs = [], posPdf = null, posActif = 0, posEchelle = 1, posJeton = 0;
+const posEl = id => document.getElementById(id);
 
-function urlSansSignature(url) {
-  try {
-    const u = new URL(url, window.location.href);
-    u.searchParams.delete('signature');
-    u.searchParams.set('signature_pos', '1');   // document sans signature, pour la placer (fonctions.php)
-    return u.toString();
-  } catch (e) { return url; }
+function urlReglageSignature(url) {
+  const u = new URL(url, window.location.href);
+  u.searchParams.delete('signature');
+  u.searchParams.delete('dl');
+  u.searchParams.set('signature_pos', '1');
+  return u.toString();
 }
 
-// À utiliser depuis un flux hors modale d'aperçu partagée (ex. iframe inline
-// de primaire/pages/bulletins/index.php, aperçu individuel OU classe complète) — même
-// fenêtre de glisser-déposer, mais rafraîchit $refreshFn (une fonction locale
-// à la page appelante) plutôt que la modale, à la validation.
+// Depuis un aperçu intégré à la page (bulletins, documents du personnel) :
+// refreshFn recharge cet aperçu après l'enregistrement.
 function ouvrirPositionSignatureLocale(baseUrl, typeDocument, orientation, refreshFn) {
   apercuBaseUrl = baseUrl;
   apercuTypeDocument = typeDocument;
@@ -268,126 +285,176 @@ function ouvrirPositionSignatureLocale(baseUrl, typeDocument, orientation, refre
   ouvrirPositionSignature();
 }
 
-function ouvrirPositionSignature() {
-  if (!apercuTypeDocument) return;
-  posCtx = { typeDocument: apercuTypeDocument };
-  document.getElementById('posFrame').style.display = 'none';
-  document.getElementById('posChargement').style.display = '';
-  fetch('<?= APP_URL ?>/noyau/ajax/signature_position_get.php?type=' + encodeURIComponent(apercuTypeDocument))
-    .then(r => r.json())
-    .then(pos => {
-      bootstrap.Modal.getOrCreateInstance(document.getElementById('modalPositionSignature')).show();
-      if (apercuOrientation === 'card') { initPosFrameSimple(pos); }
-      else { initPosFramePdf(pos); }
-    });
+function posMessage(html) {
+  posEl('posChargement').innerHTML = html;
+  posEl('posChargement').style.display = '';
+  posEl('posZone').style.display = 'none';
+  posEl('posValider').disabled = posEl('posReinit').disabled = true;
 }
 
-function initPosFramePdf(pos) {
-  const canvas = document.getElementById('posCanvas');
-  canvas.style.display = 'block';
-  const url = urlSansSignature(apercuBaseUrl);
-  pdfjsLib.getDocument(url).promise
-    .then(pdf => pdf.getPage(1))
-    .then(page => {
-      const maxW = Math.min(680, window.innerWidth - 120);
-      const unscaled = page.getViewport({ scale: 1 });
-      const scale = maxW / unscaled.width;
-      const viewport = page.getViewport({ scale });
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      return page.render({ canvasContext: canvas.getContext('2d'), viewport }).promise
-        .then(() => placerSignatureSurCadre(viewport.width, viewport.height, pos));
-    })
-    .catch(() => { initPosFrameSimple(pos); });
-}
-function initPosFrameSimple(pos) {
-  document.getElementById('posCanvas').style.display = 'none';
-  const [wmm, hmm] = FRAME_DIMS_MM[apercuOrientation] || FRAME_DIMS_MM.portrait;
-  const maxW = 420;
-  const scale = maxW / wmm;
-  placerSignatureSurCadre(wmm * scale, hmm * scale, pos);
-}
-function placerSignatureSurCadre(fw, fh, pos) {
-  const frame = document.getElementById('posFrame');
-  frame.style.width = fw + 'px';
-  frame.style.height = fh + 'px';
-  document.getElementById('posChargement').style.display = 'none';
-  frame.style.display = '';
-  const img = document.getElementById('posSigImg');
-  img.onload = () => {
-    const wPct = pos.w_pct ?? 15;
-    const w = fw * wPct / 100;
-    img.style.width = w + 'px';
-    img.style.left = (fw * (pos.x_pct ?? 65) / 100) + 'px';
-    img.style.top  = (fh * (pos.y_pct ?? 80) / 100) + 'px';
-    positionResizeHandle();
-  };
-  if (img.complete) img.onload();
-}
-function positionResizeHandle() {
-  const img = document.getElementById('posSigImg');
-  const handle = document.getElementById('posResizeHandle');
-  handle.style.left = (img.offsetLeft + img.offsetWidth - 7) + 'px';
-  handle.style.top  = (img.offsetTop + img.offsetHeight - 7) + 'px';
-}
-(function() {
-  const frame  = document.getElementById('posFrame');
-  const img    = document.getElementById('posSigImg');
-  const handle = document.getElementById('posResizeHandle');
-  if (!frame || !img || !handle) return;
-  let dragging = false, resizing = false, decalX = 0, decalY = 0, startW = 0, startX = 0;
-  img.addEventListener('mousedown', (e) => {
-    dragging = true;
-    decalX = e.clientX - img.offsetLeft;
-    decalY = e.clientY - img.offsetTop;
-    e.preventDefault();
-  });
-  handle.addEventListener('mousedown', (e) => {
-    resizing = true;
-    startW = img.offsetWidth;
-    startX = e.clientX;
-    e.preventDefault();
-    e.stopPropagation();
-  });
-  document.addEventListener('mousemove', (e) => {
-    if (dragging) {
-      let left = e.clientX - decalX;
-      let top  = e.clientY - decalY;
-      left = Math.max(0, Math.min(left, frame.clientWidth - img.offsetWidth));
-      top  = Math.max(0, Math.min(top, frame.clientHeight - img.offsetHeight));
-      img.style.left = left + 'px';
-      img.style.top  = top + 'px';
-      positionResizeHandle();
-    } else if (resizing) {
-      let w = Math.max(15, startW + (e.clientX - startX));
-      w = Math.min(w, frame.clientWidth - img.offsetLeft);
-      img.style.width = w + 'px';
-      positionResizeHandle();
+async function ouvrirPositionSignature() {
+  if (!apercuBaseUrl) return;
+  const jeton = ++posJeton;
+  posEl('posErreur').textContent = '';
+  posMessage('<div class="spinner-border spinner-border-sm me-2"></div>Chargement du document…');
+  bootstrap.Modal.getOrCreateInstance(posEl('modalPositionSignature')).show();
+  try {
+    const r = await fetch(urlReglageSignature(apercuBaseUrl), { cache: 'no-store' });
+    const entete = r.headers.get('X-Signatures');
+    const octets = await r.arrayBuffer();
+    if (jeton !== posJeton) return;
+    if (!entete) {
+      posMessage('<i class="bi bi-info-circle me-1"></i>Ce document ne comporte pas de signature numérique à régler, ou la signature de son signataire n\'est pas encore enregistrée.');
+      return;
     }
+    const sigs = JSON.parse(decodeURIComponent(escape(atob(entete))));
+    const pdf = await pdfjsLib.getDocument({ data: octets }).promise;
+    if (jeton !== posJeton) return;
+    posPdf = pdf;
+    posSigs = sigs.map(s => ({ ...s, modifie: false }));
+    const multi = new Set(posSigs.map(s => s.type)).size > 1;
+    posEl('posChoix').replaceChildren(...posSigs.map((s, i) => new Option(s.libelle + (multi ? ' — ' + s.type.replace(/_/g, ' ') : ''), i)));
+    posEl('posChargement').style.display = 'none';
+    posEl('posZone').style.display = '';
+    posEl('posValider').disabled = posEl('posReinit').disabled = false;
+    await posChoisir(0, true);
+  } catch (e) {
+    if (jeton === posJeton) posMessage('<i class="bi bi-exclamation-triangle me-1"></i>Le document n\'a pas pu être affiché.');
+  }
+}
+
+async function posChoisir(i, forcer = false) {
+  const pageAvant = posSigs[posActif] ? posSigs[posActif].page : 0;
+  posActif = i;
+  posEl('posChoix').value = i;
+  if (forcer || posSigs[i].page !== pageAvant) await posAfficherPage(posSigs[i].page);
+  posDessiner();
+  posSigs[i].div.scrollIntoView({ block: 'center', inline: 'center' });
+}
+
+async function posAfficherPage(n) {
+  const frame = posEl('posFrame'), canvas = posEl('posCanvas');
+  const page = await posPdf.getPage(n);
+  const brut = page.getViewport({ scale: 1 });
+  const large = Math.max(300, Math.min(920, window.innerWidth * 0.96 - 60));
+  const vp = page.getViewport({ scale: large / brut.width });
+  canvas.width = vp.width; canvas.height = vp.height;
+  frame.style.width = vp.width + 'px'; frame.style.height = vp.height + 'px';
+  frame.querySelectorAll('.pos-sig').forEach(d => d.remove());
+  await page.render({ canvasContext: canvas.getContext('2d'), viewport: vp }).promise;
+  posSigs.forEach((s, i) => {
+    if (s.page !== n) return;
+    posEchelle = vp.width / s.pw;   // px par mm
+    s.div = document.createElement('div');
+    s.div.className = 'pos-sig';
+    s.div.style.cssText = 'position:absolute;cursor:move;touch-action:none';
+    const img = new Image();
+    img.draggable = false;
+    img.style.cssText = 'display:block;width:100%;pointer-events:none';
+    img.onload = () => { s.ratio = img.naturalHeight / img.naturalWidth; posDessiner(); };
+    img.src = '<?= APP_URL ?>/assets/uploads/' + s.image;
+    s.ratio = s.ratio || 0.5;
+    const coin = document.createElement('div');
+    coin.className = 'pos-coin';
+    coin.style.cssText = 'position:absolute;right:-8px;bottom:-8px;width:16px;height:16px;background:#1a2744;border:2px solid #fff;border-radius:4px;cursor:nwse-resize;touch-action:none';
+    s.div.append(img, coin);
+    s.div.addEventListener('pointerdown', e => posSaisir(e, i, e.target === coin));
+    frame.append(s.div);
   });
-  document.addEventListener('mouseup', () => { dragging = false; resizing = false; });
-})();
-function validerPositionSignature() {
-  if (!posCtx) return;
-  const frame = document.getElementById('posFrame');
-  const img   = document.getElementById('posSigImg');
-  const body  = new URLSearchParams({
-    csrf: <?= json_encode(csrf_generer()) ?>,
-    type_document: posCtx.typeDocument,
-    x_pct: img.offsetLeft / frame.clientWidth * 100,
-    y_pct: img.offsetTop / frame.clientHeight * 100,
-    w_pct: img.offsetWidth / frame.clientWidth * 100,
+}
+
+// Garde la signature dans la page (et dans ce que la base peut mémoriser, ±990 % du cadre).
+function posBorner(s) {
+  const [cx, cy, cw, ch] = s.cadre;
+  s.w = Math.max(5, Math.min(s.w, s.pw, cw * 9.9));
+  s.x = Math.max(0, cx - cw * 9.9, Math.min(s.x, s.pw - s.w, cx + cw * 9.9));
+  s.y = Math.max(0, cy - ch * 9.9, Math.min(s.y, s.ph - s.w * s.ratio, cy + ch * 9.9));
+}
+
+function posDessiner() {
+  const act = posSigs[posActif];
+  posSigs.forEach((s, i) => {
+    if (!s.div || s.page !== act.page) return;
+    s.div.style.left = s.x * posEchelle + 'px';
+    s.div.style.top = s.y * posEchelle + 'px';
+    s.div.style.width = s.w * posEchelle + 'px';
+    s.div.style.outline = i === posActif ? '2px solid #2563eb' : '1px dashed #94a3b8';
+    s.div.style.zIndex = i === posActif ? 2 : 1;
+    s.div.querySelector('.pos-coin').style.display = i === posActif ? '' : 'none';
   });
-  fetch('<?= APP_URL ?>/noyau/ajax/signature_position_save.php', { method: 'POST', body })
-    .then(r => r.json())
-    .then(res => {
-      if (res.ok) {
-        bootstrap.Modal.getInstance(document.getElementById('modalPositionSignature')).hide();
-        apercuRefreshFn();
-      } else {
-        alert(res.error || "Erreur lors de l'enregistrement.");
-      }
-    });
+  const c = posEl('posCadre'), [cx, cy, cw, ch] = act.cadre;
+  c.style.display = cw < act.pw - 1 ? '' : 'none';   // pleine page : cadre inutile
+  c.style.left = cx * posEchelle + 'px'; c.style.top = cy * posEchelle + 'px';
+  c.style.width = cw * posEchelle + 'px'; c.style.height = ch * posEchelle + 'px';
+  posEl('posTaille').max = Math.round(Math.min(act.pw, 120));
+  posEl('posTaille').value = act.w;
+  posEl('posTailleMm').textContent = act.w.toFixed(1).replace('.', ',') + ' mm';
+}
+
+function posModifier(fn) {
+  const s = posSigs[posActif];
+  if (!s) return;
+  fn(s); posBorner(s); s.modifie = true; posDessiner();
+}
+
+function posSaisir(e, i, redim) {
+  e.preventDefault();
+  if (i !== posActif) { posActif = i; posEl('posChoix').value = i; posDessiner(); }
+  const s = posSigs[i], div = s.div, x0 = e.clientX, y0 = e.clientY, d = { x: s.x, y: s.y, w: s.w };
+  div.setPointerCapture(e.pointerId);
+  const bouger = ev => posModifier(t => {
+    const dx = (ev.clientX - x0) / posEchelle, dy = (ev.clientY - y0) / posEchelle;
+    if (redim) t.w = Math.min(d.w + dx, t.pw - t.x);
+    else { t.x = d.x + dx; t.y = d.y + dy; }
+  });
+  const lacher = () => { div.removeEventListener('pointermove', bouger); div.removeEventListener('pointerup', lacher); div.removeEventListener('pointercancel', lacher); };
+  div.addEventListener('pointermove', bouger);
+  div.addEventListener('pointerup', lacher);
+  div.addEventListener('pointercancel', lacher);
+}
+
+posEl('posChoix').addEventListener('change', e => posChoisir(+e.target.value));
+posEl('posTaille').addEventListener('input', e => posModifier(s => { s.w = +e.target.value; }));
+document.querySelectorAll('[data-pos-taille]').forEach(b => b.addEventListener('click', () => posModifier(s => { s.w += +b.dataset.posTaille; })));
+document.querySelectorAll('[data-pos-dep]').forEach(b => b.addEventListener('click', () => {
+  const [dx, dy] = b.dataset.posDep.split(',').map(Number);
+  posModifier(s => { s.x += dx * 0.5; s.y += dy * 0.5; });
+}));
+
+async function posEnvoyer(champs) {
+  posEl('posErreur').textContent = '';
+  const body = new URLSearchParams({ csrf: <?= json_encode(csrf_generer()) ?>, ...champs });
+  let res;
+  try { res = await (await fetch('<?= APP_URL ?>/noyau/ajax/signature_position_save.php', { method: 'POST', body })).json(); }
+  catch (e) { res = { ok: false }; }
+  if (!res.ok) posEl('posErreur').textContent = res.error || "Le réglage n'a pas pu être enregistré.";
+  return !!res.ok;
+}
+
+async function validerPositionSignature() {
+  const btn = posEl('posValider');
+  btn.disabled = true;
+  let ok = true;
+  for (const s of posSigs.filter(s => s.modifie)) {
+    const [cx, cy, cw, ch] = s.cadre;
+    ok = await posEnvoyer({ type_document: s.type, code: s.code,
+      x_pct: (s.x - cx) / cw * 100, y_pct: (s.y - cy) / ch * 100, w_pct: s.w / cw * 100 });
+    if (!ok) break;
+    s.modifie = false;
+  }
+  btn.disabled = false;
+  if (!ok) return;
+  bootstrap.Modal.getInstance(posEl('modalPositionSignature')).hide();
+  // Signature au choix : la case se coche, pour voir le document avec le réglage enregistré.
+  document.querySelectorAll(posEl('modalApercu').classList.contains('show') ? '#chkSignatureApercu' : '.chk-signature.sig-libre input').forEach(c => { c.checked = true; });
+  apercuRefreshFn();
+}
+
+async function reinitialiserPositionSignature() {
+  const s = posSigs[posActif];
+  if (!s || !await posEnvoyer({ type_document: s.type, code: s.code, reinitialiser: 1 })) return;
+  await ouvrirPositionSignature();
+  apercuRefreshFn();
 }
 </script>
 <script>
