@@ -19,6 +19,8 @@ function _asso_nav_entrees(): array {
     return [
         'Vue d\'ensemble' => [
             ['Tableau de bord', 'speedometer2',  'dashboard.php',       ['dashboard.php'],                           true,  false],   // association/dashboard.php (pas noyau/ : 404)
+            ['Copie de sauvegarde', 'usb-drive',  'sauvegarde_locale.php', ['sauvegarde_locale.php'],                 true,  false],   // sur l'ordinateur / clé USB (17/12/2026)
+            ['Importer des sauvegardes', 'cloud-upload', 'restauration_locale.php', ['restauration_locale.php'],        true,  true],    // plusieurs écoles à la fois (17/12/2026)
             ['Établissements',  'buildings',     'index.php',           ['index.php', 'etablissement', 'ecole_bd_'], false, false],
         ],
         'Gestion des écoles' => [

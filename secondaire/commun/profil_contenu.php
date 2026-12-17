@@ -26,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($mdp !== '') {
         if ($mdp !== $conf) { flash_set('erreur', 'Les mots de passe ne correspondent pas.'); rediriger('compte/profil.php'); }
+        if ($refus = mdp_refus($mdp, $login, est_proprietaire_ecole())) { flash_set('erreur', $refus); rediriger('compte/profil.php'); }
         db_exec("UPDATE utilisateur SET login=?, mot_de_passe=? WHERE id=?",
                 [$login, password_hash($mdp, PASSWORD_DEFAULT), $user_id]);
         if (function_exists('journaliser_action')) journaliser_action('mot_de_passe_change');

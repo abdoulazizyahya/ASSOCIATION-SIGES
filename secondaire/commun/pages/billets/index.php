@@ -66,7 +66,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     foreach ($cibles as $c) {
         $tels = [];
         if ($T['pour'] === 'eleve') {
-            $id_eleve = (int) $c['id']; $id_pers = null; $nom = ed_nom($c); $classe = (string) $c['classe']; $ident = ed_ident($c);
+            $id_eleve = (int) $c['id']; $id_pers = null; $nom = ed_nom($c); $classe = (string) $c['classe']; $ident = ed_ident_doc($c);
             $tels = array_column(contacts_parents_eleve($id_eleve), 'tel');
         } else {
             $id_eleve = null; $id_pers = (int) $c['id']; $nom = ed_nom($c); $classe = (string) ($c['fonction'] ?? ''); $ident = (string) ($c['matricule'] ?? '');

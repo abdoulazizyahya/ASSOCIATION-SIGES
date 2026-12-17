@@ -614,6 +614,34 @@ function comptes_proprietaires(): array {
     return $out;
 }
 
+/**
+ * RÈGLE UNIQUE des mots de passe choisis (17/12/2026, décision du propriétaire) :
+ *  - 6 caractères au moins, différent de l'identifiant, pas trop évident ;
+ *  - compte PROPRIÉTAIRE dont l'identifiant a 1, 2 ou 3 caractères : autant de
+ *    caractères que l'identifiant, qui peut être repris tel quel.
+ * $proprietaire vient toujours du compte enregistré, jamais de la saisie.
+ */
+function mdp_minimum(string $login, bool $proprietaire = false): int {
+    $n = mb_strlen(trim($login));
+    return $proprietaire && $n >= 1 && $n <= 3 ? $n : 6;
+}
+
+/** Raison du refus, ou null si accepté. $defaut : l'administration peut remettre
+ *  l'identifiant comme mot de passe provisoire (changement demandé ensuite). */
+function mdp_refus(string $mdp, string $login, bool $proprietaire = false, bool $defaut = false): ?string {
+    $min = mdp_minimum($login, $proprietaire);
+    $bas = mb_strtolower($mdp);
+    $egal = $login !== '' && $bas === mb_strtolower(trim($login));
+    if ($defaut && $egal) return null;
+    if (mb_strlen($mdp) < $min) return "Le mot de passe doit contenir au moins $min caractère" . ($min > 1 ? 's.' : '.');
+    if ($min < 6) return null;
+    if ($egal) return "Le mot de passe doit être différent de l'identifiant.";
+    if (preg_match('/^(.)\1*$/u', $mdp) || in_array($bas, ['123456', '1234567', '12345678', '123456789', '1234567890', '654321', 'azerty', 'azertyui', 'azertyuiop', 'qwerty', 'qwertyui', 'password', 'motdepasse'], true)) {
+        return 'Ce mot de passe est trop facile à deviner. Choisissez-en un autre.';
+    }
+    return null;
+}
+
 function creer_comptes_defaut_ecole(mysqli $l, string $type, ?string $directeur_login = null, string $statut = 'public'): array {
     $resultats = [];
     foreach (comptes_defaut_definitions($type, $statut, $directeur_login) as $c) {
@@ -1434,7 +1462,7 @@ function assoc_membre_creer(array $in): array {
         return ['ok' => false, 'message' => "Login invalide : 3 à 50 caractères (a-z, 0-9, . _ -)."];
     }
     if ($nom === '')            return ['ok' => false, 'message' => "Le nom est obligatoire."];
-    if (strlen($pwd) < 8)       return ['ok' => false, 'message' => "Mot de passe : 8 caractères minimum."];
+    if ($refus = mdp_refus($pwd, $login)) return ['ok' => false, 'message' => $refus];
     if (assoc_val("SELECT COUNT(*) FROM membre WHERE login=?", [$login])) {
         return ['ok' => false, 'message' => "Le login « $login » est déjà pris."];
     }
@@ -1495,10 +1523,9 @@ function assoc_membre_maj(int $id, array $in): array {
 
 /** Redéfinit le mot de passe d'un membre. */
 function assoc_membre_mot_de_passe(int $id, string $pwd): array {
-    if (!assoc_val("SELECT COUNT(*) FROM membre WHERE id=?", [$id])) {
-        return ['ok' => false, 'message' => "Membre introuvable."];
-    }
-    if (strlen($pwd) < 8) return ['ok' => false, 'message' => "Mot de passe : 8 caractères minimum."];
+    $m = assoc_one("SELECT * FROM membre WHERE id=?", [$id]);
+    if (!$m) return ['ok' => false, 'message' => "Membre introuvable."];
+    if ($refus = mdp_refus($pwd, (string) $m['login'], !empty($m['proprietaire']))) return ['ok' => false, 'message' => $refus];
     assoc_exec("UPDATE membre SET pwd_hash=? WHERE id=?", [password_hash($pwd, PASSWORD_DEFAULT), $id]);
     return ['ok' => true, 'message' => "Mot de passe réinitialisé."];
 }
@@ -1680,7 +1707,14 @@ function audit_journal(array $f, int $page = 1, int $par_page = 50, ?int $id_eta
     }   // compte propriétaire masqué aux écoles
     if (!empty($f['type']))      { $w[] = "j.acteur_type = ?"; $p[] = $f['type']; }
     if (!empty($f['role']))      { $w[] = "j.role = ?";        $p[] = $f['role']; }
-    if (!empty($f['evenement'])) { $w[] = "j.evenement = ?";   $p[] = $f['evenement']; }
+    // Par défaut : seulement les actions (17/12/2026). Connexions, déconnexions, échecs
+    // et visites restent enregistrés, visibles en choisissant l'évènement.
+    $ev = (string) ($f['evenement'] ?? '');
+    if ($ev === '')              $w[] = "j.evenement = 'action' AND COALESCE(j.action, '') NOT IN ('visite_ecole', 'visite_ecole_ecriture', 'sortie_ecole')";
+    elseif ($ev === 'ecritures') $w[] = "j.evenement = 'action' AND j.action IN ('bd_ajout', 'bd_modif', 'bd_suppr')";
+    elseif ($ev === 'documents') $w[] = "j.evenement = 'action' AND (j.action IN ('telechargement', 'document_ouvert') OR j.action LIKE 'export%' OR j.action LIKE 'telechargement%')";
+    elseif ($ev === 'visites')   $w[] = "j.evenement = 'action' AND j.action IN ('visite_ecole', 'visite_ecole_ecriture', 'sortie_ecole')";
+    else { $w[] = "j.evenement = ?"; $p[] = $ev; }
     if (!empty($f['action']))    { $w[] = "j.action = ?";      $p[] = $f['action']; }
     if (!empty($f['appareil']))  { $w[] = "j.ua_appareil = ?"; $p[] = $f['appareil']; }
     if (!empty($f['pays']))      { $w[] = "j.geo_pays = ?";    $p[] = $f['pays']; }
@@ -2631,7 +2665,9 @@ function assoc_recuperation_verifier(string $login, string $email, string $tel, 
 
 /** Définit un nouveau mot de passe pour un membre (après récupération vérifiée). */
 function assoc_recuperation_appliquer(int $id, string $pwd, ?string $login, ?string $ip): array {
-    if (strlen($pwd) < 8) return ['ok' => false, 'message' => "Mot de passe : 8 caractères minimum."];
+    $m = assoc_one("SELECT * FROM membre WHERE id=?", [$id]);
+    if (!$m) return ['ok' => false, 'message' => "Membre introuvable."];
+    if ($refus = mdp_refus($pwd, (string) $m['login'], !empty($m['proprietaire']))) return ['ok' => false, 'message' => $refus];
     assoc_exec("UPDATE membre SET pwd_hash=? WHERE id=?", [password_hash($pwd, PASSWORD_DEFAULT), $id]);
     assoc_login_echec_reset($login, $ip);
     return ['ok' => true, 'message' => "Mot de passe réinitialisé — vous pouvez vous connecter."];
@@ -3252,7 +3288,7 @@ function assoc_compte_ecole_action(int $id_etab, int $id_user, string $op, array
 
             if ($op === 'reset_mdp') {
                 $pwd = (string) ($p['pwd'] ?? '');
-                if (strlen($pwd) < 4) return ['ok' => false, 'message' => "Mot de passe : 4 caractères minimum."];
+                if ($refus = mdp_refus($pwd, (string) $u['login_user'], isset(comptes_proprietaires()[$u['login_user']]), true)) return ['ok' => false, 'message' => $refus];
                 ecole_exec($l, "UPDATE user SET pwd_user = ? WHERE id_user = ?",
                     [password_hash($pwd, PASSWORD_DEFAULT), $id_user]);
                 return ['ok' => true, 'message' => "Mot de passe réinitialisé pour $qui."];
@@ -3307,7 +3343,7 @@ function assoc_compte_ecole_creer(int $id_etab, string $login, string $pwd, int 
     if (!preg_match('/^[A-Za-z0-9._-]{3,50}$/', $login)) {
         return ['ok' => false, 'message' => "Identifiant : 3–50 caractères (lettres, chiffres, . _ -)."];
     }
-    if (strlen($pwd) < 4) return ['ok' => false, 'message' => "Mot de passe : 4 caractères minimum."];
+    if ($refus = mdp_refus($pwd, $login, false, true)) return ['ok' => false, 'message' => $refus];
     if (!$matricule_ens)  return ['ok' => false, 'message' => "Choisissez un membre du personnel."];
 
     try {

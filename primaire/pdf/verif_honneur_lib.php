@@ -23,9 +23,11 @@ function honneur_verif_hash(int $id_eleve, string $vue, int $id_periode, string 
     return substr(hash_hmac('sha256', $payload, $secret ?? verif_secret(HONNEUR_VERIF_SECRET)), 0, 20);
 }
 
-function honneur_verif_url(int $id_eleve, string $vue, int $id_periode, string $matricule, string $piste = 'fr'): string {
+function honneur_verif_url(int $id_eleve, string $vue, int $id_periode, string $matricule, string $piste = 'fr', int $modele = 0): string {
     $h = honneur_verif_hash($id_eleve, $vue, $id_periode, $matricule, $piste);
-    return verif_ajout_ec(bulletin_verif_base_url() . '/verif/honneur.php?e=' . $id_eleve . '&v=' . $vue . '&p=' . $id_periode . '&t=' . $piste . '&h=' . $h);
+    return verif_ajout_ec(bulletin_verif_base_url() . '/verif/honneur.php?e=' . $id_eleve . '&v=' . $vue . '&p=' . $id_periode . '&t=' . $piste
+        . ($modele > 0 ? '&m=' . $modele : '')   // présentation, non signé : rouvre le même modèle
+        . '&h=' . $h);
 }
 
 /**
@@ -48,7 +50,7 @@ function honneur_verif_valider(int $id_eleve, string $vue, int $id_periode, stri
  * tableau d'honneur — même mécanisme que bulletin_qr_fichier_temp() (voir
  * primaire/pdf/verif_lib.php), cache et clé de vérification séparés.
  */
-function honneur_qr_fichier_temp(array $eleve, string $vue, int $id_periode, string $piste = 'fr'): ?string {
+function honneur_qr_fichier_temp(array $eleve, string $vue, int $id_periode, string $piste = 'fr', int $modele = 0): ?string {
     require_once __DIR__ . '/qrcode.php';
     $id_eleve = (int) ($eleve['id_eleve'] ?? 0);
     if (!$id_eleve) return null;
@@ -60,7 +62,8 @@ function honneur_qr_fichier_temp(array $eleve, string $vue, int $id_periode, str
         . '_' . hash('crc32b', bulletin_verif_base_url() . '/verif/honneur.php')
         // + chemin de la page de vérification (31/10/2026) : les QR mis en cache avant
         // la réorganisation du 12/10 encodaient /verif_X.php — régénérés d'office.
-        . '_' . ($photo_path !== '' && is_file($photo_path) ? hash_file('crc32b', $photo_path) : 'none');
+        . '_' . ($photo_path !== '' && is_file($photo_path) ? hash_file('crc32b', $photo_path) : 'none')
+        . ($modele > 0 ? '_m' . $modele : '');
     $dossier_cache = __DIR__ . '/../../assets/uploads/qr_honneur';
     if (!is_dir($dossier_cache)) @mkdir($dossier_cache, 0755, true);
     $chemin_cache = $dossier_cache . '/' . $cle_cache . '.png';
@@ -70,7 +73,7 @@ function honneur_qr_fichier_temp(array $eleve, string $vue, int $id_periode, str
         return $chemin_cache;
     }
 
-    $verif_url = honneur_verif_url($id_eleve, $vue, $id_periode, (string) ($eleve['Mat_elv'] ?? ''), $piste);
+    $verif_url = honneur_verif_url($id_eleve, $vue, $id_periode, (string) ($eleve['Mat_elv'] ?? ''), $piste, $modele);
     $qr_gen = new QRCode($verif_url, ['s' => 'qr-h']);
     $qr_img = $qr_gen->render_image();
     qr_incruster_photo($qr_img, $photo_path);

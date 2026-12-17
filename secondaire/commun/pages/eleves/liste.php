@@ -26,13 +26,15 @@ $peut_importer = in_array(role_connecte(), ['ADMIN', 'PROVISEUR', 'FONDATEUR', '
 // Désactiver / réactiver / supprimer : Admin, Proviseur/Principal, fondateur, propriétaire.
 $peut_supprimer = sec_peut_supprimer() && !(function_exists('est_lecture_seule') && est_lecture_seule());
 // « incompletes » = onglet Fiches incomplètes (noyau/partage/eleves/_eleves_incompletes.php).
+// « documents » = onglet Cartes & certificats (noyau/partage/eleves/_eleves_documents.php).
 // « outils » = onglet Import & matricules (_eleves_outils.php).
-$statut    = in_array($_GET['statut'] ?? '', ['desactive', 'photos', 'incompletes', 'outils'], true) ? $_GET['statut'] : 'actif';
-if (in_array($statut, ['photos', 'incompletes'], true) && !$peut_gerer) $statut = 'actif';
+$statut    = in_array($_GET['statut'] ?? '', ['desactive', 'photos', 'incompletes', 'documents', 'outils'], true) ? $_GET['statut'] : 'actif';
+if (in_array($statut, ['photos', 'incompletes', 'documents'], true) && !$peut_gerer) $statut = 'actif';
 if ($statut === 'outils' && !$peut_importer) $statut = 'actif';
 $vue_outils = $statut === 'outils';
 $vue_incompletes = $statut === 'incompletes';
-$vue_photos = $statut === 'photos' || $vue_incompletes || $vue_outils;   // pas de liste paginée
+$vue_documents = $statut === 'documents';
+$vue_photos = $statut === 'photos' || $vue_incompletes || $vue_documents || $vue_outils;   // pas de liste paginée
 $tri       = in_array($_GET['tri'] ?? '', ['nom', 'niu', 'mat', 'sexe', 'classe', 'date'], true) ? $_GET['tri'] : 'nom';
 $ordre     = ($_GET['ordre'] ?? 'asc') === 'desc' ? 'DESC' : 'ASC';
 $order_sql = [
@@ -128,7 +130,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 <div class="page-titre d-flex justify-content-between align-items-center">
   <div>
     <h4><i class="bi bi-people me-1 text-primary"></i>Élèves</h4>
-    <div class="sub"><?= $total ?> élève(s) <?= $statut === 'actif' ? 'actif(s)' : 'désactivé(s)' ?></div>
+    <div class="sub"><?= $total ?> élève(s) <?= $statut === 'desactive' ? 'désactivé(s)' : 'actif(s)' ?></div>
   </div>
   <div class="d-flex gap-2">
     <?php /* « Importer » : déplacé dans l'onglet « Import & matricules » (comme au primaire). */ ?>
@@ -176,10 +178,15 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <i class="bi bi-clipboard-x me-1"></i>Fiches incomplètes
     </a>
   </li>
+  <li class="nav-item">
+    <a class="nav-link <?= $vue_documents ? 'active' : '' ?>" href="?statut=documents<?= $id_classe ? '&amp;classes=' . $id_classe : '' ?>">
+      <i class="bi bi-credit-card me-1"></i>Cartes &amp; certificats
+    </a>
+  </li>
   <?php endif; ?>
 </ul>
 
-<div class="card mb-2">
+<div class="card mb-2" id="barreFiltresEleves">
   <div class="card-body py-2">
     <form method="get" class="row g-2 align-items-end">
       <div class="col-12 col-md-3">
@@ -254,6 +261,8 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
   <?php require __DIR__ . '/_eleves_outils.php'; ?>
 <?php elseif ($vue_incompletes): ?>
   <?php require __DIR__ . '/../../../../noyau/partage/eleves/_eleves_incompletes.php'; ?>
+<?php elseif ($vue_documents): ?>
+  <?php require __DIR__ . '/../../../../noyau/partage/eleves/_eleves_documents.php'; ?>
 <?php elseif ($vue_photos): ?>
   <?php require __DIR__ . '/../../../../noyau/partage/eleves/_eleves_photos.php'; ?>
 <?php else: ?>
@@ -396,6 +405,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 <?php endif; // fin liste vs. onglet « Photos par classe » ?>
 
 <?php if ($peut_gerer) require __DIR__ . '/../../../../noyau/partage/eleves/_photos_outils.php'; ?>
+<?php if ($vue_documents) require __DIR__ . '/../../../../noyau/partage/eleves/_documents_outils.php'; ?>
 
 <!-- ═══ Modal export PDF — colonnes, ordre d'affichage, alignement et tri
      (comme au primaire) → secondaire/commun/pdf/liste_eleves.php ═══ -->
@@ -412,7 +422,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         </p>
         <?php
         $colonnes_export = ['no' => 'N°', 'nom' => 'Nom et Prénoms', 'date' => 'Date naiss.', 'lieu' => 'Lieu naiss.',
-                            'sexe' => 'Sexe', 'matricule' => 'Matricule', 'niu' => 'NIU', 'classe' => 'Classe',
+                            'sexe' => 'Sexe', 'niu' => 'Identifiant unique', 'classe' => 'Classe',
                             'serie' => 'Série/LV2', 'statut' => 'Nouveau / Redoublant', 'telephone' => 'Téléphone'];
         $coches_export   = ['no', 'nom', 'date', 'lieu', 'sexe', 'niu'];
         if (!$id_classe) $coches_export[] = 'classe';
@@ -440,12 +450,11 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
             <label class="form-label mb-1" style="font-size:.75rem"><i class="bi bi-sort-alpha-down me-1"></i>Trier la liste par</label>
             <select id="selTriPdf" class="form-select form-select-sm" style="font-size:.78rem">
               <option value="nom" selected>Nom et prénoms</option>
-              <option value="matricule">Matricule</option>
               <option value="classe">Classe (puis nom)</option>
               <option value="sexe">Sexe (puis nom)</option>
               <option value="date">Date de naissance</option>
               <option value="lieu">Lieu de naissance</option>
-              <option value="niu">NIU</option>
+              <option value="niu">Identifiant unique</option>
               <option value="statut">Nouveau / Redoublant (puis nom)</option>
             </select>
           </div>

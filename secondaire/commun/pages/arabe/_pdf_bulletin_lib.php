@@ -146,7 +146,7 @@ function dessiner_bulletin_arabe(PDF_BULLETIN_AR $pdf, array $res, int $eid, arr
     $classe_txt = $classe['designation'] . (!empty($classe['libelle_ar']) ? '  -  ' . $classe['libelle_ar'] : '');
     $lignes = [
         [['اسم التلميذ', 'Nom et prénom', $nom, $wid - 52], ['الجنس', 'Sexe', strtoupper((string) $e['sexe']) === 'F' ? 'أنثى' : 'ذكر', 52]],
-        [['تاريخ الميلاد', 'Né(e) le', $naiss, $wid - 52], ['الرقم', 'NIU', ar_niu_ministere($e), 52]],
+        [['تاريخ الميلاد', 'Né(e) le', $naiss, $wid - 52], ['الرقم', 'Id. unique', ar_niu_ministere($e), 52]],
         [['القسم', 'Classe', $classe_txt, $wid - 52 - ($cpt ? 34 : 44)], ['العدد', 'Effectif', (string) $res['profil']['effectif'], $cpt ? 34 : 44], ['معيد', 'Redoublant', $redoublant ? 'نعم' : 'لا', 52]],
     ];
     $pdf->SetFillColor(...AR_C_SOUS);

@@ -56,7 +56,7 @@ return [
     'associées seront importées. Chaque ligne crée un nouvel élève (aucune mise à jour)' => 'matched will be imported. Each row creates a new student (no update)',
     'Attention' => 'Warning',
     'Attention : aucun frais équivalent dans le nouveau niveau pour «' => 'Warning: no equivalent fee in the new level for "',
-    'Au moins 4 caractères' => 'At least 4 characters',
+    'Au moins 6 caractères' => 'At least 6 characters',
     'au moins la moitié de la classe a déjà composé cette compétence). Un élève déjà noté ne peut pas être justifié pour cette séquence' => 'at least half the class has already sat this competence). A student who already has a mark cannot be excused for this sequence',
     'Aucun cas social pour cette sélection' => 'No social case for this selection',
     'aucun compte' => 'no account',

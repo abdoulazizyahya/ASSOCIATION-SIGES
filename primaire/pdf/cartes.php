@@ -39,6 +39,13 @@ if (!$acces_public) {                       // cloisonnement enseignant
     exiger_acces_classe($id_classe, get_annee_active()['val_annee'] ?? '', 'union');
     exiger_acces_eleve($id_seul, 'union');
 }
+// Sélection de l'onglet « Cartes & certificats » (sel=1) : plusieurs classes, niveaux…
+$selection = null;
+if (!$acces_public && isset($_GET['sel'])) {
+    require_once __DIR__ . '/../../noyau/partage/eleves/_documents_lib.php';
+    $selection = documents_selection();
+    $id_classe = $id_seul = 0;
+}
 $dl        = ($_GET['dl'] ?? '0') === '1';
 $verso     = ($_GET['verso'] ?? '0') === '1';
 $flip      = ($_GET['flip'] ?? 'long') === 'short' ? 'short' : 'long';
@@ -62,6 +69,7 @@ $where  = ["i.val_annee = ?", "e.statut='actif'"];
 $params = [$val_annee];
 if ($id_seul)    { $where[] = "e.id_eleve=?";   $params[] = $id_seul; }
 if ($id_classe)  { $where[] = "i.IDClasses=?"; $params[] = $id_classe; }
+if ($selection !== null) $where[] = 'e.id_eleve IN (' . (implode(',', $selection) ?: '0') . ')';
 $sql_where = 'WHERE ' . implode(' AND ', $where);
 
 $eleves = db_all(
@@ -72,6 +80,7 @@ $eleves = db_all(
      $sql_where ORDER BY e.Nom_elv, e.Prenom_elv", $params);
 
 if (empty($eleves)) die('Aucun élève trouvé.');
+if ($selection !== null) $eleves = documents_ordonner($eleves, $selection, 'id_eleve');
 
 $etab_brut = get_etablissement();
 $etab      = etab_pour_pdf($etab_brut);
@@ -113,7 +122,11 @@ require_once __DIR__ . '/../../noyau/partage/gabarits.php';
 // dessiner_carte_verso() (voir commentaire au-dessus de cette fonction).
 $fn_verso = $id_modele === 5 ? 'dessiner_carte_5_verso' : 'dessiner_carte_verso';
 
-$lots = array_chunk($eleves, $per_pag);
+// saut=1 : chaque classe commence sur une nouvelle feuille.
+$groupes = [];
+foreach ($eleves as $el) $groupes[($_GET['saut'] ?? '') === '1' ? (int) $el['id_classe_insc'] : 0][] = $el;
+$lots = [];
+foreach ($groupes as $g) array_push($lots, ...array_chunk($g, $per_pag));
 foreach ($lots as $lot) {
     $pdf->AddPage();
     foreach ($lot as $pos => $el) {
@@ -580,8 +593,10 @@ function dessiner_carte_2(FPDF $pdf, array $el, array $etab, string $val_annee,
     };
     $pdf->SetXY($xi, $yBody);
     $ligne(bt('Nom :', 'Surname:'), mb_strtoupper($el['Nom_elv']));
-    $pdf->SetX($xi);
-    $ligne(bt('Prénom :', 'First name:'), $el['Prenom_elv'] ?: '—');
+    if (prenom_separe($el['Prenom_elv'] ?? null)) {   // nom complet saisi dans « nom » : pas de ligne vide
+        $pdf->SetX($xi);
+        $ligne(bt('Prénom :', 'First name:'), (string) $el['Prenom_elv']);
+    }
 
     $pdf->SetX($xi);
     $pdf->SetFont('Arial', 'B', $fs2); $pdf->SetTextColor(30, 79, 216);
@@ -785,9 +800,12 @@ function dessiner_carte_4(FPDF $pdf, array $el, array $etab, string $val_annee,
     $pdf->Cell($cW - 2 * $pad, $cH * 0.025, pdf_u(bt('The Director', 'Le Directeur')), 0, 0, 'C');
     $yCur = $pdf->GetY();
 
-    if ($y + $cH - ($yCur + $cH * 0.04) > 6) {
-        carte_signature($pdf, 'carte_4', $x, $y, $cW, $cH, $x + ($cW - min(16, $cW * 0.18)) / 2, $yCur + $cH * 0.04 + 0.5, min(16, $cW * 0.18));
-    }
+    // Pas assez de place sous la légende : en bas à droite de la carte.
+    $sig_w   = min(16, $cW * 0.18);
+    $dessous = $y + $cH - ($yCur + $cH * 0.04) > 6;
+    carte_signature($pdf, 'carte_4', $x, $y, $cW, $cH,
+                    $dessous ? $x + ($cW - $sig_w) / 2 : $x + $cW - $sig_w - 2,
+                    $dessous ? $yCur + $cH * 0.04 + 0.5 : $y + $cH - 11.5, $sig_w);
 }
 
 // ════════════════════════════════════════════════
@@ -887,6 +905,7 @@ function dessiner_carte_5(FPDF $pdf, array $el, array $etab, string $val_annee,
         ['À', mb_strimwidth($el['Lieu_naiss_elv'] ?: '—', 0, 18, '…'), 'At'],
         ['Classe', mb_strimwidth($el['classe'] ?: '—', 0, 16, '…'), 'Class'],
     ];
+    if (!prenom_separe($el['Prenom_elv'] ?? null)) array_splice($champs5, 1, 1);   // pas de « Prénom » vide
     $yi = $yBody;
     foreach ($champs5 as [$lbl, $val, $en]) {
         if (bulletin_en()) [$lbl, $en] = [$en, $lbl];   // section anglophone : anglais d'abord

@@ -15,6 +15,13 @@
 //  Modèle 1 (principal) = celui de l'école ; 4 autres modèles arabes au choix
 //  (TH_AR_MODELES) : Émeraude et or, Nuit et or (mihrab), Moderne, Parchemin.
 //
+//  Mode latin ($d['latin'] = true, 16/12/2026) : les mêmes modèles pour le
+//  tableau d'honneur français ou anglais — même forme, mêmes couleurs, aucun
+//  texte arabe (« langue » = fr ou en). Le texte latin prend alors la place du
+//  texte arabe ; l'année scolaire remplace la بسملة. Appelants :
+//  primaire/pdf/_certificat_tableau_honneur_latin.php et
+//  secondaire/commun/pages/tableau_honneur/_pdf_certificat_latin.php.
+//
 //  Dessin seulement : l'appelant (primaire/pdf/certificat_tableau_honneur_arabe.php,
 //  secondaire/commun/pages/arabe/_pdf_certificat_arabe.php) fournit les données
 //  (dont le filigrane, « fond »), ajoute la page, puis pose le QR et la
@@ -166,6 +173,22 @@ class PDF_TH_ARABE extends FPDF
         $this->_out($o . $op);
     }
 
+    /** Titre aux lettres arc-en-ciel (couleurs de la calligraphie arabe), centré sur $cx. */
+    function thArcEnCiel(float $cx, float $y, float $h, string $s, float $taille): void {
+        $pal = [[226, 20, 110], [220, 40, 20], [235, 120, 0], [200, 160, 0], [40, 140, 30], [0, 110, 190], [70, 40, 200], [140, 0, 170]];
+        $this->SetFont('Times', 'B', $taille);
+        $tt = $this->t($s); $n = strlen($tt);
+        $x = $cx - $this->GetStringWidth($tt) / 2;
+        for ($i = 0; $i < $n; $i++) {
+            $p = $i / max(1, $n - 1) * (count($pal) - 1); $a = (int) floor($p); $b = min($a + 1, count($pal) - 1);
+            $this->SetTextColor(...array_map(fn($u, $v) => (int) round($u + ($v - $u) * ($p - $a)), $pal[$a], $pal[$b]));
+            $w = $this->GetStringWidth($tt[$i]);
+            $this->SetXY($x, $y); $this->Cell($w, $h, $tt[$i], 0, 0, 'L');
+            $x += $w;
+        }
+        $this->SetTextColor(0);
+    }
+
     /** Rang « 1er/15 » (suffixe en exposant) centré dans [x, x+w]. $t : ['n', 'suf', 'eff']. */
     function rangTexte(float $x, float $y, float $w, float $h, array $t, float $taille, array $c, bool $avec_eff = true): void {
         $this->couleur($c);
@@ -286,6 +309,11 @@ function th_ar_modele($m): int {
     return isset(TH_AR_MODELES[$m]) ? $m : 1;
 }
 
+/** Taille d'un texte à l'emplacement arabe : le latin, plus large à corps égal, est réduit. */
+function th_ar_taille(string $s, float $taille): float {
+    return ar_contient($s) ? $taille : $taille * 0.72;
+}
+
 /**
  * Textes communs à tous les modèles, selon la langue. Les couleurs des
  * paragraphes sont symboliques : 'N' (texte) et 'A' (accent : nom, classe, année).
@@ -335,6 +363,19 @@ function th_ar_textes(array $d): array
     // Mention la plus haute obtenue.
     [$t['mention_ar'], $t['mention_lat']] = !empty($d['felicitations']) ? [$t['fel_ar'], mb_strtoupper($t['fel_lat'])]
         : (!empty($d['encouragement']) ? [$t['enc_ar'], mb_strtoupper($t['enc_lat'])] : [$t['titre_ar'], $t['titre_lat']]);
+
+    $t['latin'] = !empty($d['latin']) && $lg !== 'ar';
+    if ($t['latin']) {
+        // Le latin prend la place de l'arabe ; plus de seconde langue, sauf sous le titre.
+        foreach (['moy', 'rang', 'ens', 'chef', 'motif', 'mention', 'fel', 'enc', 'titre'] as $c) {
+            $t[$c . '_ar'] = in_array($c, ['fel', 'enc'], true) ? mb_strtoupper($t[$c . '_lat']) : $t[$c . '_lat'];
+            $t[$c . '_lat'] = '';
+        }
+        $t['titre_lat'] = $lg === 'en' ? "TABLEAU D'HONNEUR" : 'ROLL OF HONOUR';
+        $t['nom_ar'] = '';
+        $t['runs_ar'] = array_map(fn($r) => [str_replace('son MERITE', 'son MÉRITE', $r[0])] + $r, $t['runs_lat']);
+        if ($lg === 'fr' && $rang === 1) $t['rang']['suf'] = 'er';
+    }
     return $t;
 }
 
@@ -352,6 +393,8 @@ function th_ar_entete(PDF_TH_ARABE $pdf, array $d, array $o = []): void
     $o += ['y' => 12, 'cg' => 66, 'wg' => 100, 'cd' => 233, 'wd' => 92, 'lh' => 3.3, 'lh_ar' => 4.1, 'y_ecole' => 43,
            'c_lat' => [0, 0, 0], 'c_ar' => [0, 0, 0], 'c_bism' => [0, 0, 0], 'bism' => [148.5, 8.5, 27], 'logo' => [134.5, 19, 28],
            't_ecole' => 8.5, 't_ecole_ar' => 14];
+    $latin = !empty($d['latin']);
+    if ($latin) { $o['lh_ar'] = $o['lh']; $o['t_ecole_ar'] = $o['t_ecole']; }
     $y = $o['y'];
     foreach ($d['entete_g'] ?? [] as [$t, $st, $tl]) {
         $pdf->centre($o['cg'] - $o['wg'] / 2, $y, $o['wg'], $o['lh'], $t, $st, $tl, $o['c_lat']);
@@ -364,9 +407,12 @@ function th_ar_entete(PDF_TH_ARABE $pdf, array $d, array $o = []): void
         $pdf->centre($o['cd'] - $o['wd'] / 2, $y, $o['wd'], $o['lh_ar'], $t, 'B', $tl, $o['c_ar']);
         $y += $o['lh_ar'];
     }
-    $pdf->centre($o['cd'] - $o['wd'] * 0.6, max($y + 1, $o['y_ecole'] + 1), $o['wd'] * 1.2, 6,
-                 (string) ($d['ecole_d'] ?? ''), 'B', $o['t_ecole_ar'], $o['c_ar']);
-    if ($o['bism']) {
+    $pdf->centre($o['cd'] - $o['wd'] * 0.6, $latin ? max($y + 1.5, $o['y_ecole']) : max($y + 1, $o['y_ecole'] + 1), $o['wd'] * 1.2, $latin ? 4.5 : 6,
+                 $latin ? mb_strtoupper((string) ($d['ecole_d'] ?? '')) : (string) ($d['ecole_d'] ?? ''), 'B', $o['t_ecole_ar'], $o['c_ar']);
+    if ($o['bism'] && $latin) {
+        [$bx, $by, $bt] = $o['bism'];
+        $pdf->centre($bx - 24, $by + 1, 48, 8, (($d['langue'] ?? 'fr') === 'en' ? 'School Year ' : 'Année scolaire ') . $d['annee'], 'B', min(11, $bt * 0.48), $o['c_bism']);
+    } elseif ($o['bism']) {
         [$bx, $by, $bt] = $o['bism'];
         $pdf->centre($bx - 55, $by, 110, 10, 'بسم الله الرحمن الرحيم', 'B', $bt, $o['c_bism']);
     }
@@ -390,7 +436,7 @@ function th_ar_photo(PDF_TH_ARABE $pdf, array $d, float $x, float $y, float $w, 
 /** Signataire : arabe au-dessus, latin dessous, centrés sur $cx. */
 function th_ar_signataire(PDF_TH_ARABE $pdf, float $cx, float $y, string $ar, string $lat, array $c_ar, array $c_lat, float $t_ar = 16, float $t_lat = 9): void
 {
-    $pdf->centre($cx - 35, $y, 70, 7, $ar, 'B', $t_ar, $c_ar);
+    $pdf->centre($cx - 35, $y, 70, 7, $ar, 'B', th_ar_taille($ar, $t_ar), $c_ar);
     if ($lat !== '') $pdf->centre($cx - 35, $y + 7, 70, 4.5, $lat, 'B', $t_lat, $c_lat);
     $pdf->SetTextColor(0);
 }
@@ -429,6 +475,7 @@ function th_ar_dessiner_modele(PDF_TH_ARABE $pdf, array $d, int $modele = 1): ar
  *   annuel          bool ; periode_lat (« 1er Trimestre » / « First Term »), periode_ar (« الفصل الأول »)
  *   moy, rang, effectif, felicitations, encouragement
  *   ens_lat, ens_ar, chef_lat, chef_ar   libellés des signatures
+ *   latin           bool : aucun texte arabe (entete_d / ecole_d = autre langue officielle ; *_ar inutiles)
  * Chaque modèle retourne ['qr' => [x, y, taille], 'signature' => [x, y, largeur]].
  */
 function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
@@ -459,7 +506,9 @@ function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
     $img = __DIR__ . '/../../assets/img/pdf/tableau_honneur/banniere_arabe_calligraphie.png';
     $avec_sous_titre = $T['titre_lat'] !== '';
     $pdf->thDecoupeAmande($bx1, $bx2, $bym, $bdh - 0.4);
-    if (is_file($img)) {
+    if ($T['latin']) {
+        $pdf->thArcEnCiel(148, 56.6, 11.5, $T['titre_ar'], 27);
+    } elseif (is_file($img)) {
         [$iw, $ih] = $avec_sous_titre ? [88, 13] : [92, 16];   // proportions du modèle (calligraphie élargie)
         $pdf->Image($img, 148 - $iw / 2, $avec_sous_titre ? 54.6 : 56.8, $iw, $ih);
     }
@@ -486,7 +535,11 @@ function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
         $w += $pdf->ecrire($x + $w + 1.5, 77.6, 7.5, $ar, $c, 'Times', 'B', 21);
         $case($x + $w + 6, $coche);
     };
-    if ($lg === 'ar') {
+    if ($T['latin']) {
+        foreach ([[80, $T['fel_ar'], TH_AR_ROUGE, 'felicitations'], [180, $T['enc_ar'], TH_AR_BLEU, 'encouragement']] as [$x, $lib, $c, $cle]) {
+            $case($x + $pdf->ecrire($x, 78, 7.5, $lib, $c, 'Times', 'B', 17) + 4, (bool) $d[$cle]);
+        }
+    } elseif ($lg === 'ar') {
         $groupe(100, '', $T['fel_ar'], TH_AR_ROUGE, (bool) $d['felicitations']);
         $groupe(185, '', $T['enc_ar'], TH_AR_BLEU, (bool) $d['encouragement']);
     } else {
@@ -497,14 +550,17 @@ function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
     // ── Motif : latin bleu / arabe rouge ────────────────────────────────────
     $motif_lat = $T['motif_lat'] !== '' ? $T['motif_lat'] . ' /' : '';
     $w_lat = $motif_lat !== '' ? $pdf->largeur($motif_lat, 'B', 8.5) : 0;
-    $w_ar = $pdf->largeur($T['motif_ar'], 'B', 16);
+    $t_motif = $T['latin'] ? 12 : 16;
+    $w_ar = $pdf->largeur($T['motif_ar'], 'B', $t_motif);
     $x0 = 69 + (212 - $w_lat - 1.5 - $w_ar) / 2;
     if ($w_lat) $pdf->ecrire($x0, 88, 6, $motif_lat, TH_AR_BLEU, 'Times', 'B', 8.5);
-    $pdf->ecrire($x0 + $w_lat + 1.5, 87.6, 6, $T['motif_ar'], TH_AR_ROUGE, 'Times', 'B', 16);
+    $pdf->ecrire($x0 + $w_lat + 1.5, 87.6, 6, $T['motif_ar'], $T['latin'] ? TH_AR_BLEU : TH_AR_ROUGE, 'Times', 'B', $t_motif);
 
     // ── Paragraphes ─────────────────────────────────────────────────────────
     $y_par = 99;
-    if ($lg === 'ar') {
+    if ($T['latin']) {
+        $pdf->paragraphe(48, $y_par, 201, 6.3, $T['runs_ar'], 13.5, false, 8);
+    } elseif ($lg === 'ar') {
         $pdf->paragraphe(55, $y_par, 186, 7.4, $T['runs_ar'], 18, true);
     } else {
         $pdf->paragraphe(150, $y_par - 0.5, 131, 6.3, $T['runs_ar'], 15, true);
@@ -515,10 +571,11 @@ function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
     $etiquette = function (float $cx, float $y, string $lat, string $ar) use ($pdf) {
         $lat = $lat !== '' ? $lat . '/' : '';
         $wl = $lat !== '' ? $pdf->largeur($lat, 'B', 11) : 0;
-        $wa = $pdf->largeur($ar, 'B', 19);
+        $ta = th_ar_taille($ar, 19);
+        $wa = $pdf->largeur($ar, 'B', $ta);
         $x = $cx - ($wl + $wa) / 2;
         if ($wl) $pdf->ecrire($x, $y, 6, $lat, TH_AR_BLEU, 'Times', 'B', 11);
-        $pdf->ecrire($x + $wl + 0.5, $y - 1, 6, $ar, TH_AR_ROUGE, 'Times', 'B', 19);
+        $pdf->ecrire($x + $wl + 0.5, $y - 1, 6, $ar, TH_AR_ROUGE, 'Times', 'B', $ta);
     };
     $boite = function (float $x, float $y) use ($pdf) {
         $pdf->SetFillColor(...TH_AR_TURQUOISE); $pdf->SetDrawColor(...TH_AR_CADRE); $pdf->SetLineWidth(0.7);
@@ -534,7 +591,8 @@ function th_ar_dessiner(PDF_TH_ARABE $pdf, array $d): array
     $pdf->rangTexte(29, 169, 35, 10, $T['rang'], 15, [0, 0, 0]);
 
     // ── Signatures ──────────────────────────────────────────────────────────
-    $signature = function (float $x, string $lat, string $ar) use ($pdf) {
+    $signature = function (float $x, string $lat, string $ar) use ($pdf, $T) {
+        if ($T['latin']) return $pdf->ecrire($x, 146, 6, $ar, TH_AR_BLEU, 'Times', 'BU', 12.5);
         $wl = $lat !== '' ? $pdf->ecrire($x, 147, 6, $lat . '/', TH_AR_BLEU, 'Times', 'BU', 10) : 0;
         return $wl + $pdf->ecrire($x + $wl + 0.5, 145.8, 6, $ar, TH_AR_ROUGE, 'Times', 'B', 19);
     };
@@ -570,7 +628,7 @@ function th_ar_modele_emeraude(PDF_TH_ARABE $pdf, array $d): array
                             'c_lat' => $E, 'c_ar' => $E, 'c_bism' => $E, 'bism' => [148.5, 13, 24], 'logo' => [136, 23, 25]]);
 
     // Titre
-    $pdf->centre(60, 49, 177, 15, $T['titre_ar'], 'B', 42, $G);
+    $pdf->centre(60, 49, 177, 15, $T['titre_ar'], 'B', th_ar_taille($T['titre_ar'], 42), $G);
     if ($T['titre_lat'] !== '') $pdf->centre(60, 64.5, 177, 6, $T['titre_lat'], 'B', 15, $E);
     $pdf->SetDrawColor(...$G); $pdf->SetLineWidth(0.5);
     $pdf->Line(103, 73.5, 142, 73.5); $pdf->Line(155, 73.5, 194, 73.5);
@@ -589,7 +647,9 @@ function th_ar_modele_emeraude(PDF_TH_ARABE $pdf, array $d): array
 
     // Texte centré : arabe puis latin
     $pal = ['N' => [40, 40, 40], 'A' => $E];
-    if ($lg === 'ar') {
+    if ($T['latin']) {
+        $pdf->paragraphe(62, 95, 173, 7, $T['runs_ar'], 13.5, false, 0, 'C', $pal);
+    } elseif ($lg === 'ar') {
         $pdf->paragraphe(62, 94, 173, 7.4, $T['runs_ar'], 17, true, 0, 'C', $pal);
     } else {
         $y = $pdf->paragraphe(62, 93, 173, 6.4, $T['runs_ar'], 15, true, 0, 'C', $pal);
@@ -601,11 +661,12 @@ function th_ar_modele_emeraude(PDF_TH_ARABE $pdf, array $d): array
         $pdf->SetFillColor(...$G); $pdf->thEtoile($cx, $cy, 17.5, 16, 0.9);
         $pdf->SetFillColor(...$E); $pdf->thCercle($cx, $cy, 14);
         $pdf->SetDrawColor(...$Gc); $pdf->SetLineWidth(0.35); $pdf->thCercle($cx, $cy, 12.3, 'S'); $pdf->SetLineWidth(0.2);
-        $pdf->centre($cx - 12, $cy - 10.5, 24, 6, $ar, 'B', 13, $Gc);
+        if (ar_contient($ar)) $pdf->centre($cx - 12, $cy - 10.5, 24, 6, $ar, 'B', 13, $Gc);
+        else $pdf->centre($cx - 9.5, $cy - 9.5, 19, 5, $ar, 'B', 8, $Gc);
         $valeur($cx, $cy);
         if ($lat !== '') $pdf->centre($cx - 12, $cy + 5.5, 24, 4, $lat, 'B', 7, $Gc);
     };
-    $medaillon(42, 165, $T['moy_ar'], $T['moy_lat'], function ($cx, $cy) use ($pdf, $T) {
+    $medaillon(42, 165, $T['moy_ar'], $T['latin'] ? '/ 20' : $T['moy_lat'], function ($cx, $cy) use ($pdf, $T) {
         $pdf->centre($cx - 13, $cy - 3.8, 26, 8, $T['moy'], 'B', 17, [255, 255, 255]);
     });
     $medaillon(255, 165, $T['rang_ar'], $T['rang_lat'], function ($cx, $cy) use ($pdf, $T) {
@@ -647,14 +708,17 @@ function th_ar_modele_nuit(PDF_TH_ARABE $pdf, array $d): array
     $pdf->SetLineWidth(0.3); $arc(2.2);
     $pdf->SetLineWidth(0.9); $pdf->Line(66, 152, 231, 152); $pdf->SetLineWidth(0.2);
 
-    $pdf->centre(85, 64, 127, 14, $T['titre_ar'], 'B', 36, $N);
+    if ($T['latin']) $pdf->centre(98, 66.5, 101, 11, $T['titre_ar'], 'B', 23, $N);
+    else $pdf->centre(85, 64, 127, 14, $T['titre_ar'], 'B', 36, $N);
     if ($T['titre_lat'] !== '') $pdf->centre(85, 78, 127, 5.5, $T['titre_lat'], 'B', 12, $G);
     $mention = $T['mention_ar'] . ($lg !== 'ar' && $T['mention_lat'] !== '' ? '  —  ' . $T['mention_lat'] : '');
     $pdf->centre(95, 84.5, 107, 7, $mention, 'B', 12, $N);
     $pdf->SetFillColor(...$G); $pdf->thEtoile(96, 88, 2.4); $pdf->thEtoile(201, 88, 2.4);
 
     $pal = ['N' => [30, 30, 30], 'A' => $N];
-    if ($lg === 'ar') {
+    if ($T['latin']) {
+        $pdf->paragraphe(80, 97, 137, 6.6, $T['runs_ar'], 12.5, false, 0, 'C', $pal);
+    } elseif ($lg === 'ar') {
         $pdf->paragraphe(80, 96, 137, 7, $T['runs_ar'], 15.5, true, 0, 'C', $pal);
     } else {
         $y = $pdf->paragraphe(79, 94, 139, 5.9, $T['runs_ar'], 13.5, true, 0, 'C', $pal);
@@ -666,19 +730,19 @@ function th_ar_modele_nuit(PDF_TH_ARABE $pdf, array $d): array
     $carte = function (float $x, string $ar, string $lat, callable $valeur) use ($pdf, $N, $G, $B) {
         $pdf->SetFillColor(...$N); $pdf->thArrondi($x, 108, 44, 28, 3, 'f');
         $pdf->SetDrawColor(...$G); $pdf->SetLineWidth(0.6); $pdf->thArrondi($x + 1.2, 109.2, 41.6, 25.6, 2.4, 'S'); $pdf->SetLineWidth(0.2);
-        $pdf->centre($x, 109.5, 44, 7, $ar, 'B', 15, $G);
+        $pdf->centre($x, 109.5, 44, 7, $ar, 'B', th_ar_taille($ar, 15), $G);
         $valeur($x);
         if ($lat !== '') $pdf->centre($x, 129.3, 44, 4, $lat, 'B', 7.5, $B);
     };
     $carte(17, $T['moy_ar'], $T['moy_lat'], function ($x) use ($pdf, $T, $B) {
-        $pdf->centre($x, 117.5, 44, 10, $T['moy'] . '/20', 'B', 17, $B);
+        $pdf->centre($x, $T['latin'] ? 119.5 : 117.5, 44, 10, $T['moy'] . '/20', 'B', 17, $B);
     });
     $carte(236, $T['rang_ar'], $T['rang_lat'], function ($x) use ($pdf, $T, $B) {
-        $pdf->rangTexte($x, 117.5, 44, 10, $T['rang'], 17, $B);
+        $pdf->rangTexte($x, $T['latin'] ? 119.5 : 117.5, 44, 10, $T['rang'], 17, $B);
     });
     $pdf->SetFillColor(...$G); $pdf->thEtoile(258, 78, 19, 8, 0.76);
     $pdf->SetFillColor(...$N); $pdf->thCercle(258, 78, 12.5);
-    $pdf->centre(246, 71.5, 24, 8, $T['mention_ar'], 'B', 14, $G);
+    $pdf->centre(246, $T['latin'] ? 74 : 71.5, 24, 8, $T['mention_ar'], 'B', 14, $G);
     if ($lg !== 'ar') $pdf->centre(246, 79.5, 24, 4, $T['mention_lat'], 'B', 5.5, $B);
 
     th_ar_signataire($pdf, 52, 158, $T['ens_ar'], $T['ens_lat'], $N, $G);
@@ -706,9 +770,9 @@ function th_ar_modele_moderne(PDF_TH_ARABE $pdf, array $d): array
     $pdf->centre(9, 94.5, 70, 6, $T['nom_ar'] ?: $T['nom'], 'B', $T['nom_ar'] ? 14 : 10.5, $B);
     if ($T['nom_ar']) $pdf->centre(9, 100.5, 70, 4.5, $T['nom'], 'B', 8.5, [210, 240, 240]);
     $pdf->SetDrawColor(...$B); $pdf->SetLineWidth(0.3); $pdf->Line(24, 107.5, 64, 107.5); $pdf->SetLineWidth(0.2);
-    $pdf->centre(9, 110, 70, 7, $T['moy_ar'] . ($T['moy_lat'] !== '' ? ' / ' . $T['moy_lat'] : ''), 'B', 13, [210, 240, 240]);
+    $pdf->centre(9, 110, 70, 7, $T['moy_ar'] . ($T['moy_lat'] !== '' ? ' / ' . $T['moy_lat'] : ''), 'B', $T['latin'] ? 11 : 13, [210, 240, 240]);
     $pdf->centre(9, 117, 70, 12, $T['moy'] . '/20', 'B', 26, $B);
-    $pdf->centre(9, 132, 70, 7, $T['rang_ar'] . ($T['rang_lat'] !== '' ? ' / ' . $T['rang_lat'] : ''), 'B', 13, [210, 240, 240]);
+    $pdf->centre(9, 132, 70, 7, $T['rang_ar'] . ($T['rang_lat'] !== '' ? ' / ' . $T['rang_lat'] : ''), 'B', $T['latin'] ? 11 : 13, [210, 240, 240]);
     $pdf->rangTexte(9, 139, 70, 12, $T['rang'], 24, $B);
     $pdf->SetFillColor(...$B); $pdf->Rect(29.5, 163, 29, 29, 'F');
 
@@ -719,7 +783,7 @@ function th_ar_modele_moderne(PDF_TH_ARABE $pdf, array $d): array
     th_ar_entete($pdf, $d, ['y' => 18, 'cg' => 126, 'wg' => 74, 'cd' => 253, 'wd' => 70, 'y_ecole' => 44, 'lh' => 3.1, 'lh_ar' => 3.8,
                             't_ecole' => 7.5, 't_ecole_ar' => 12,
                             'c_lat' => $Gr, 'c_ar' => $T2, 'c_bism' => $T2, 'bism' => [189.5, 7, 20], 'logo' => null]);
-    $pdf->centre(90, 51, 199, 16, $T['titre_ar'], 'B', 42, $T1);
+    $pdf->centre(90, 51, 199, 16, $T['titre_ar'], 'B', th_ar_taille($T['titre_ar'], 42), $T1);
     if ($T['titre_lat'] !== '') $pdf->centre(90, 67, 199, 5.5, $T['titre_lat'], 'B', 12, $Gr);
     $pdf->SetFillColor(...$O); $pdf->Rect(174.5, 74, 30, 1.3, 'F');
 
@@ -731,11 +795,13 @@ function th_ar_modele_moderne(PDF_TH_ARABE $pdf, array $d): array
     };
     $puce(112, $T['fel_ar'], $T['fel_lat'], (bool) $d['felicitations']);
     $puce(197, $T['enc_ar'], $T['enc_lat'], (bool) $d['encouragement']);
-    $pdf->centre(90, 89.5, 199, 6, $T['motif_ar'], 'B', 13, $T2);
+    $pdf->centre(90, $T['latin'] ? 91 : 89.5, 199, 6, $T['motif_ar'], 'B', $T['latin'] ? 10.5 : 13, $T2);
     if ($T['motif_lat'] !== '') $pdf->centre(90, 95, 199, 4, $T['motif_lat'], 'B', 7.5, $Gr);
 
     $pal = ['N' => [45, 45, 45], 'A' => $T1];
-    if ($lg === 'ar') {
+    if ($T['latin']) {
+        $pdf->paragraphe(105, 104, 169, 7, $T['runs_ar'], 13, false, 0, 'C', $pal);
+    } elseif ($lg === 'ar') {
         $pdf->paragraphe(110, 104, 160, 7, $T['runs_ar'], 16, true, 0, 'C', $pal);
     } else {
         $pdf->paragraphe(193, 103, 94, 6, $T['runs_ar'], 13.5, true, 0, 'J', $pal);
@@ -778,27 +844,38 @@ function th_ar_modele_parchemin(PDF_TH_ARABE $pdf, array $d): array
     th_ar_entete($pdf, $d, ['y' => 19, 'cg' => 72, 'wg' => 96, 'cd' => 226, 'wd' => 88, 'y_ecole' => 45, 'lh' => 3.1, 'lh_ar' => 3.6,
                             'c_lat' => $Br, 'c_ar' => $Br, 'c_bism' => $Bd, 'bism' => [148.5, 16, 22], 'logo' => [137.5, 26, 22]]);
 
-    $pdf->centre(60, 50, 177, 15, $T['titre_ar'], 'B', 40, $Bd);
+    $pdf->centre(60, 50, 177, 15, $T['titre_ar'], 'B', th_ar_taille($T['titre_ar'], 40), $Bd);
     if ($T['titre_lat'] !== '') $pdf->centre(60, 64.5, 177, 6, $T['titre_lat'], 'BI', 14, $G);
     $pdf->SetDrawColor(...$G); $pdf->SetLineWidth(0.4); $pdf->Line(108, 72.5, 189, 72.5); $pdf->SetLineWidth(0.2);
     $pdf->SetFillColor(...$G); $pdf->thCercle(108, 72.5, 0.9); $pdf->thCercle(189, 72.5, 0.9);
     $pdf->thPoly([[148.5, 70.5], [150.5, 72.5], [148.5, 74.5], [146.5, 72.5]]);
 
     // Diplôme : formule, nom en grand, période
-    $pdf->centre(40, 76, 217, 7, 'تشهد إدارة المدرسة بأن الطالب (ة)', 'B', 14, $Br);
-    $y = 83;
-    if ($lg !== 'ar') {
-        $pdf->centre(40, $y, 217, 4.5, $lg === 'en' ? 'The Administration certifies that the student' : "La Direction certifie que l'élève", 'I', 10, $Br);
-        $y += 4.8;
+    $formule = $lg === 'en' ? 'The Administration certifies that the student' : "La Direction certifie que l'élève";
+    if ($T['latin']) {
+        $pdf->centre(40, 77.5, 217, 7, $formule, 'I', 14, $Br);
+        $y = 87;
+    } else {
+        $pdf->centre(40, 76, 217, 7, 'تشهد إدارة المدرسة بأن الطالب (ة)', 'B', 14, $Br);
+        $y = 83;
+        if ($lg !== 'ar') {
+            $pdf->centre(40, $y, 217, 4.5, $formule, 'I', 10, $Br);
+            $y += 4.8;
+        }
     }
     if ($T['nom_ar']) { $pdf->centre(40, $y, 217, 10, $T['nom_ar'], 'B', 24, $Bd); $y += 10; }
-    $pdf->centre(40, $y, 217, 8, $T['nom'], 'B', $T['nom_ar'] ? 15 : 20, $Bd); $y += 9;
+    $pdf->centre($T['latin'] ? 52 : 40, $y, $T['latin'] ? 193 : 217, 8, $T['nom'], 'B', $T['nom_ar'] ? 15 : ($T['latin'] ? 22 : 20), $Bd); $y += $T['latin'] ? 12 : 9;
     $per_ar = !empty($d['annuel']) ? 'السنوية' : th_ar_pour((string) $d['periode_ar']);
     $pal = ['N' => $Br, 'A' => $Bd];
-    $y = $pdf->paragraphe(40, $y, 217, 6.4, [['من فصل ', 'N'], [$T['classe'], 'A', true],
+    if (!$T['latin']) $y = $pdf->paragraphe(40, $y, 217, 6.4, [['من فصل ', 'N'], [$T['classe'], 'A', true],
         [' قد سجل (ت) بقرار من مجلس الفصل في لائحة الشرف ' . $per_ar . ' من العام الدراسي ', 'N'], [$T['annee'], 'A', true],
         ["\n" . $T['motif_ar'], 'N']], 14, true, 0, 'C', $pal);
-    if ($lg !== 'ar') {
+    if ($T['latin']) {
+        $suite = array_slice($T['runs_ar'], 2);   // sans « L'élève NOM », déjà écrit en grand
+        $suite[0][0] = ltrim($suite[0][0]);
+        $suite[] = ["\n" . $T['motif_ar'], 'A'];
+        $pdf->paragraphe(45, $y, 207, 6.6, $suite, 13, false, 0, 'C', $pal, 'I');
+    } elseif ($lg !== 'ar') {
         $suite = $T['runs_lat'];
         array_splice($suite, 0, 2);           // sans « L'élève NOM », déjà écrit en grand
         $suite[0][0] = ltrim($suite[0][0]);
@@ -811,9 +888,13 @@ function th_ar_modele_parchemin(PDF_TH_ARABE $pdf, array $d): array
     $pdf->SetFillColor(...$Bd); $pdf->thArrondi(112, 148.5, 73, 11, 5.5, 'f');
     $ivoire = [252, 247, 233];
     if ($T['moy_lat'] !== '') $pdf->ecrire(116, 149, 10, $T['moy_lat'], $ivoire, 'Times', 'B', 8.5);
-    $pdf->centre(130, 149, 37, 10, $T['moy'] . '/20', 'B', 15, [255, 255, 255]);
-    $w_ar = $pdf->largeur($T['moy_ar'], 'B', 14);
-    $pdf->ecrire(181 - $w_ar, 148.6, 10, $T['moy_ar'], $ivoire, 'Times', 'B', 14);
+    $pdf->centre($T['latin'] ? 146 : 130, 149, 37, 10, $T['moy'] . '/20', 'B', 15, [255, 255, 255]);
+    if ($T['latin']) {
+        $pdf->ecrire(118, 149, 10, $T['moy_ar'], $ivoire, 'Times', 'B', 11);
+    } else {
+        $w_ar = $pdf->largeur($T['moy_ar'], 'B', 14);
+        $pdf->ecrire(181 - $w_ar, 148.6, 10, $T['moy_ar'], $ivoire, 'Times', 'B', 14);
+    }
 
     $pdf->SetFillColor(...$Bd);
     $pdf->thPoly([[47, 168], [53, 168], [48, 193], [44.5, 189.5], [41, 193]]);
@@ -821,7 +902,7 @@ function th_ar_modele_parchemin(PDF_TH_ARABE $pdf, array $d): array
     $pdf->SetFillColor(...$G); $pdf->thEtoile(55, 166, 17, 24, 0.86);
     $pdf->SetFillColor(...$Bd); $pdf->thCercle(55, 166, 12.5);
     $pdf->SetDrawColor(...$G); $pdf->SetLineWidth(0.35); $pdf->thCercle(55, 166, 11, 'S'); $pdf->SetLineWidth(0.2);
-    $pdf->centre(43, 156.5, 24, 6, $T['rang_ar'], 'B', 12, [240, 210, 140]);
+    $pdf->centre(43, $T['latin'] ? 157.5 : 156.5, 24, 6, $T['rang_ar'], 'B', th_ar_taille($T['rang_ar'], 12), [240, 210, 140]);
     $pdf->rangTexte(43, 162, 24, 8, $T['rang'], 15, [255, 255, 255]);
     if ($T['rang_lat'] !== '') $pdf->centre(43, 170, 24, 4, $T['rang_lat'], 'B', 6.5, [240, 210, 140]);
 
@@ -832,5 +913,5 @@ function th_ar_modele_parchemin(PDF_TH_ARABE $pdf, array $d): array
     th_ar_signataire($pdf, 128, 165, $T['ens_ar'], $T['ens_lat'], $Bd, $Br, 15, 8.5);
     th_ar_signataire($pdf, 228, 165, $T['chef_ar'], $T['chef_lat'], $Bd, $Br, 15, 8.5);
     th_ar_copyright($pdf, 191, 20, 257, 150);
-    return ['qr' => [22, 54, 25], 'signature' => [208, 177, 40]];
+    return ['qr' => [22, 54, 25], 'signature' => $T['latin'] ? [213, 172, 30] : [208, 177, 40]];
 }

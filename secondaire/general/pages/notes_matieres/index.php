@@ -470,7 +470,13 @@ if ($onglet === 'releve_vierge' && $id_cl_rv) {
                   WHERE d.IDClasses=? ORDER BY d.ordre+0, m.libelle", [$val_annee, (int) $mat_ens, $id_cl_rv]);
     if ($id_mat_rv && !in_array($id_mat_rv, array_map('intval', array_column($matieres_rv, 'id')), true)) $id_mat_rv = 0;
 }
-if ($mode_rv === 'rempli' && !$id_mat_rv) $mode_rv = 'vierge';   // rempli : une matière précise
+// Toutes les matières (16/12/2026) : tableau élèves × matières d'une séquence ou
+// d'un trimestre, vierge ou rempli (commun/pages/conseil_classe/pdf_releve_toutes.php).
+require_once __DIR__ . '/../../../commun/pages/conseil_classe/_releve_toutes_lib.php';
+$toutes_rv = $onglet === 'releve_vierge' && $id_cl_rv && ($_GET['mat_rv'] ?? '') === 'toutes';
+$periodes_rv = $toutes_rv ? rvt_periodes($id_annee) : [];
+$per_rv      = $toutes_rv ? rvt_periode($periodes_rv, (string) ($_GET['per_rv'] ?? ''), $mode_rv === 'rempli', $id_cl_rv) : '';
+if ($mode_rv === 'rempli' && !$id_mat_rv && !$toutes_rv) $mode_rv = 'vierge';   // rempli : une matière précise, ou toutes
 
 // Mode "partiel" (AJAX) : réponse limitée au contenu de #notes-zone, sans
 // noyau/layout/header.php ni noyau/layout/footer.php — voir initAjaxZone()/chargerPartiel()
@@ -1391,6 +1397,9 @@ function majCote(inp) {
       ? 'anonyme=1' . ($vides_rv !== null ? '&vides=' . $vides_rv : '')
       : 'classe=' . $id_cl_rv . '&mode=' . $mode_rv . ($id_mat_rv ? '&mat=' . $id_mat_rv : '') . ($vides_rv ? '&vides=' . $vides_rv : '');
   $url_rv = APP_URL . '/secondaire/general/pages/notes_matieres/pdf_releve_vierge.php?' . $q_rv;
+  if ($toutes_rv && !$anon_rv) {
+      $url_rv = APP_URL . '/secondaire/commun/pages/conseil_classe/pdf_releve_toutes.php?classe=' . $id_cl_rv . '&per=' . $per_rv . '&mode=' . $mode_rv . ($vides_rv ? '&vides=' . $vides_rv : '');
+  }
   $classe_rv_lbl = 'Toutes les classes';
   if ($id_cl_rv) {
       $classe_rv_lbl = '';
@@ -1398,6 +1407,7 @@ function majCote(inp) {
   }
   $mat_rv_lbl = '';
   foreach ($matieres_rv as $m) { if ((int) $m['id'] === $id_mat_rv) { $mat_rv_lbl = $m['libelle']; break; } }
+  if ($toutes_rv) $mat_rv_lbl = 'Toutes les matières' . ($per_rv !== '' ? ' — ' . $periodes_rv[$per_rv]['libelle'] : '');
   $titre_rv = $anon_rv ? 'Relevé de notes vierge — fiche anonyme' : 'Relevé de notes ' . $mode_rv . ' — ' . $classe_rv_lbl . ($mat_rv_lbl ? ' — ' . $mat_rv_lbl : '');
 ?>
 <div class="card mb-3">
@@ -1418,6 +1428,7 @@ function majCote(inp) {
         <label class="form-label fw-semibold">Matière</label>
         <select name="mat_rv" class="form-select" data-ajax-nav-auto <?= $id_cl_rv ? '' : 'disabled' ?>>
           <option value="0"><?= $id_cl_rv ? '— Aucune (à remplir à la main) —' : '— Choisir d\'abord une classe —' ?></option>
+          <?php if ($id_cl_rv): ?><option value="toutes" <?= $toutes_rv ? 'selected' : '' ?>>Toutes les matières</option><?php endif; ?>
           <?php foreach ($matieres_rv as $m): ?>
             <option value="<?= (int) $m['id'] ?>" <?= (int) $m['id'] === $id_mat_rv ? 'selected' : '' ?>><?= h($m['libelle']) ?></option>
           <?php endforeach; ?>
@@ -1427,9 +1438,23 @@ function majCote(inp) {
         <label class="form-label fw-semibold">Type de relevé</label>
         <select name="mode_rv" class="form-select" data-ajax-nav-auto>
           <option value="vierge" <?= $mode_rv === 'vierge' ? 'selected' : '' ?>>Vierge (à remplir à la main)</option>
-          <option value="rempli" <?= $mode_rv === 'rempli' ? 'selected' : '' ?> <?= $id_mat_rv && !$anon_rv ? '' : 'disabled' ?>>Rempli (notes saisies)<?= $id_mat_rv ? '' : ' — choisir une matière' ?></option>
+          <option value="rempli" <?= $mode_rv === 'rempli' ? 'selected' : '' ?> <?= ($id_mat_rv || $toutes_rv) && !$anon_rv ? '' : 'disabled' ?>>Rempli (notes saisies)<?= $id_mat_rv || $toutes_rv ? '' : ' — choisir une matière' ?></option>
         </select>
       </div>
+      <?php if ($toutes_rv && !$anon_rv): $rv_sans_seq = $mode_rv === 'rempli' && !rvt_par_sequence($id_cl_rv); ?>
+      <div class="col-md-4">
+        <label class="form-label fw-semibold">Période</label>
+        <select name="per_rv" class="form-select" data-ajax-nav-auto>
+          <?php foreach (['Par trimestre' => false, 'Par séquence' => true] as $rv_groupe => $rv_seq): ?>
+          <optgroup label="<?= $rv_groupe . ($rv_seq && $rv_sans_seq ? ' (relevé vierge seulement)' : '') ?>">
+            <?php foreach ($periodes_rv as $k => $p): if ((bool) $p['id_seq'] !== $rv_seq) continue; ?>
+            <option value="<?= h($k) ?>" <?= $k === $per_rv ? 'selected' : '' ?> <?= $rv_seq && $rv_sans_seq ? 'disabled' : '' ?>><?= h($p['libelle'] . ($rv_seq ? ' (' . $p['trim']['libelle'] . ')' : '')) ?></option>
+            <?php endforeach; ?>
+          </optgroup>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <?php endif; ?>
       <div class="col-md-5 d-flex align-items-center">
         <div class="form-check m-0">
           <input class="form-check-input" type="checkbox" name="anonyme_rv" value="1" id="chkAnonRv" <?= $anon_rv ? 'checked' : '' ?> data-ajax-nav-auto>
@@ -1446,13 +1471,13 @@ function majCote(inp) {
     </form>
     <div class="mt-3 d-flex flex-wrap gap-2">
       <button type="button" class="btn btn-sm btn-primary"
-              onclick="afficherApercu(<?= h(json_encode($url_rv)) ?>, <?= h(json_encode($titre_rv)) ?>, 'releve_notes_matiere', 'portrait')">
+              onclick="afficherApercu(<?= h(json_encode($url_rv)) ?>, <?= h(json_encode($titre_rv)) ?>, 'releve_notes_matiere', '<?= $toutes_rv && !$anon_rv ? 'landscape' : 'portrait' ?>')">
         <i class="bi bi-eye me-1"></i>Afficher / imprimer
       </button>
       <a class="btn btn-sm" style="background:#1a2744;color:#fff" target="_blank" href="<?= h($url_rv) ?>&dl=1">
         <i class="bi bi-file-earmark-pdf me-1"></i>Télécharger en PDF
       </a>
-      <?php if ($mode_rv === 'vierge'): ?>
+      <?php if ($mode_rv === 'vierge' && !$toutes_rv): ?>
       <a class="btn btn-sm btn-outline-success"
          href="<?= APP_URL ?>/secondaire/general/pages/notes_matieres/excel_releve_vierge.php?classe=<?= $id_cl_rv ?>">
         <i class="bi bi-file-earmark-excel me-1"></i>Télécharger en Excel (vierge)
@@ -1462,7 +1487,10 @@ function majCote(inp) {
     <?php if ($anon_rv): ?>
       <div class="text-muted mt-2" style="font-size:.78rem"><i class="bi bi-info-circle me-1"></i>Fiche anonyme : autant de lignes que la plus grande classe, plus <?= $vides_rv ?? 10 ?> ligne(s) vide(s) ; classe, matière, enseignant, sexe et effectifs à compléter à la main.</div>
     <?php endif; ?>
-    <?php if ($mode_rv === 'rempli' && !$anon_rv): ?>
+    <?php if ($toutes_rv && !$anon_rv): ?>
+      <div class="text-muted mt-2" style="font-size:.78rem"><i class="bi bi-info-circle me-1"></i>Une colonne par matière<?= $mode_rv === 'rempli' ? ', avec ' . ($periodes_rv[$per_rv]['id_seq'] ?? 0 ? 'les notes de la séquence' : 'les moyennes du trimestre') : ', cases vides à remplir à la main' ?>. L'administration et le professeur principal ont toutes les matières, la moyenne générale et le rang ; un autre enseignant a seulement ses matières.<?= !rvt_par_sequence($id_cl_rv) ? ' Cette classe est notée par compétence et par trimestre : par séquence, le relevé ne peut être que vierge.' : '' ?></div>
+    <?php endif; ?>
+    <?php if ($mode_rv === 'rempli' && !$anon_rv && !$toutes_rv): ?>
       <div class="text-muted mt-2" style="font-size:.78rem"><i class="bi bi-info-circle me-1"></i>Une colonne par évaluation (séquence) de l'année, avec les notes saisies en <?= h($mat_rv_lbl) ?> ; case vide = note non saisie.</div>
     <?php endif; ?>
   </div>

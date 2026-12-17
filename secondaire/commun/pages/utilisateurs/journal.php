@@ -58,7 +58,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
 
 <div class="page-titre">
   <h4><i class="bi bi-shield-check me-1 text-primary"></i>Journal d'audit de l'établissement</h4>
-  <div class="sub">Connexions et actions sensibles des comptes de cette école — <?= (int) $j['total'] ?> entrée(s)</div>
+  <div class="sub">Ajouts, modifications, suppressions et documents sortis par les comptes de cette école — <?= (int) $j['total'] ?> entrée(s)</div>
 </div>
 
 <?php if (!$dispo): ?>
@@ -84,9 +84,8 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <div class="col-6 col-md-2">
         <label class="form-label">Évènement</label>
         <select name="evenement" class="form-select form-select-sm">
-          <option value="">— tous —</option>
-          <?php foreach (['connexion', 'connexion_echec', 'deconnexion', 'action'] as $e): ?>
-            <option value="<?= $e ?>" <?= $crit['evenement'] === $e ? 'selected' : '' ?>><?= h(audit_vue_evenement($e)) ?></option>
+          <?php foreach (audit_vue_filtres_evenement() as $e => $e_lib): ?>
+            <option value="<?= $e ?>" <?= (string) $crit['evenement'] === $e ? 'selected' : '' ?>><?= h($e_lib) ?></option>
           <?php endforeach; ?>
         </select>
       </div>

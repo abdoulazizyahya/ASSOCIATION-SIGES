@@ -106,11 +106,11 @@ function prive_dessiner_recu_eleve(FPDF $pdf, int $id_eleve, int $id_classe, int
 
         $pdf->SetFont('Arial', 'B', 10);
         $pdf->Text(12, 33.5 + $offY, $u(bt('Classe : ', 'Class: ') . $classe['designation']));
-        $pdf->Text(95, 33.5 + $offY, $u(bt('Matricule : ', 'Register N°: ') . $eleve['matricule']));
+        $pdf->Text(95, 33.5 + $offY, $u(bt('Identifiant unique : ', 'Unique ID: ') . niu_eleve($eleve)));
         $pdf->Text(12, 40.5 + $offY, $u(bt('Nom et Prénoms : ', 'Surname and given names: ') . mb_strtoupper($eleve['nom']) . ' ' . ($eleve['prenom'] ?? '')));
         $pdf->SetFont('Arial', 'I', 8.2);
         $pdf->Text(12, 35.8 + $offY, $u(bt('Class', 'Classe')));
-        $pdf->Text(95, 35.8 + $offY, $u(bt('Register N°', 'Matricule')));
+        $pdf->Text(95, 35.8 + $offY, $u(bt('Unique ID', 'Identifiant unique')));
         $pdf->Text(12, 42.8 + $offY, $u(bt('Surname and given Names', 'Nom et prénoms')));
 
         // ── Tableau récapitulatif des paiements ─────────────────────

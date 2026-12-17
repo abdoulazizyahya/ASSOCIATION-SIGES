@@ -183,7 +183,7 @@ function genererExcelReleve(
     $sheet->mergeCells("{$lettre($col_no)}{$row_hdr1}:{$lettre($col_no)}{$row_hdr2}");
     $sheet->setCellValue("{$lettre($col_no)}{$row_hdr1}", 'N°');
     $sheet->mergeCells("{$lettre($col_mat_id)}{$row_hdr1}:{$lettre($col_mat_id)}{$row_hdr2}");
-    $sheet->setCellValue("{$lettre($col_mat_id)}{$row_hdr1}", 'MATRICULE');
+    $sheet->setCellValue("{$lettre($col_mat_id)}{$row_hdr1}", 'IDENTIFIANT UNIQUE');
     $sheet->mergeCells("{$lettre($col_nom)}{$row_hdr1}:{$lettre($col_nom)}{$row_hdr2}");
     $sheet->setCellValue("{$lettre($col_nom)}{$row_hdr1}", 'NOM ET PRENOMS');
     $sheet->mergeCells("{$lettre($col_moy)}{$row_hdr1}:{$lettre($col_moy)}{$row_hdr2}");
@@ -221,7 +221,7 @@ function genererExcelReleve(
     foreach ($eleves as $el) {
         $eid = (int)$el['id'];
         $sheet->setCellValue("{$lettre($col_no)}{$row}", $n);
-        $sheet->setCellValue("{$lettre($col_mat_id)}{$row}", xl_safe($el['matricule'] ?? ''));
+        $sheet->setCellValue("{$lettre($col_mat_id)}{$row}", xl_safe(niu_eleve($el) ?: '—'));
         $sheet->setCellValue("{$lettre($col_nom)}{$row}", xl_safe(strtoupper($el['nom']) . ' ' . ($el['prenom'] ?? '')));
         $sheet->getStyle("{$lettre($col_nom)}{$row}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT);
 

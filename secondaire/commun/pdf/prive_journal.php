@@ -26,7 +26,7 @@ $val_annee = $annee['val_annee'] ?? ($annee['libelle'] ?? '');
 
 $params = [$id_annee, $date_debut, $date_fin];
 $sql = "SELECT p.id, p.date_paiement, p.montant_paiement, p.mode_paiement,
-               e.matricule, e.nom, e.prenom, c.designation,
+               e.niu, e.nom, e.prenom, c.designation,
                o.nom_obligation, u.nom AS agent_nom, u.prenom AS agent_prenom
         FROM paiement_prive p
         JOIN eleve e ON e.id = p.id_eleve

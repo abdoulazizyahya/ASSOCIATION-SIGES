@@ -131,11 +131,11 @@ switch ($doc) {
         foreach ($cibles as $c) {
             $el = ed_eleves((int) $c['id']); $n = 0;
             $cols = $doc === 'liste'
-                ? [['N°', 9, 'C'], ['Nom et prénom(s)', 66], ['Sexe', 11, 'C'], ['Né(e) le', 22, 'C'], ['À', 40], ['Matricule / NIU', 42, 'C']]
+                ? [['N°', 9, 'C'], ['Nom et prénom(s)', 66], ['Sexe', 11, 'C'], ['Né(e) le', 22, 'C'], ['À', 40], [ed_ident_libelle(), 42, 'C']]
                 : [['N°', 9, 'C'], ['Nom et prénom(s)', 81], ['Signature', 50], ['Observation', 50]];
             $lignes = array_map(function ($e) use (&$n, $doc, $dfr) {
                 $n++;
-                return $doc === 'liste' ? [$n, ed_nom($e), $e['sexe'], $dfr($e['date_naiss']), (string) $e['lieu_naiss'], ed_ident($e)] : [$n, ed_nom($e), '', ''];
+                return $doc === 'liste' ? [$n, ed_nom($e), $e['sexe'], $dfr($e['date_naiss']), (string) $e['lieu_naiss'], ed_ident_doc($e)] : [$n, ed_nom($e), '', ''];
             }, $el);
             $tableau($cols, $lignes, $c['libelle'] . ' — ' . count($el) . ' élève(s) (G ' . (int) $c['g'] . ' / F ' . (int) $c['f'] . ')', $doc === 'emargement' ? 8 : 6.2);
             if ($id_classe === 0 && $c !== end($cibles)) { $pied(); $debut_page(); }
@@ -146,8 +146,8 @@ switch ($doc) {
         $el = ed_eleves();
         usort($el, fn($a, $b) => strcoll(ed_nom($a), ed_nom($b)));
         $n = 0;
-        $tableau([['N°', 11, 'C'], ['Nom et prénom(s)', 80], ['Sexe', 12, 'C'], ['Classe', 40], ['Matricule / NIU', 47, 'C']],
-            array_map(function ($e) use (&$n) { return [++$n, ed_nom($e), $e['sexe'], $e['classe'], ed_ident($e)]; }, $el), count($el) . ' élève(s)');
+        $tableau([['N°', 11, 'C'], ['Nom et prénom(s)', 80], ['Sexe', 12, 'C'], ['Classe', 40], [ed_ident_libelle(), 47, 'C']],
+            array_map(function ($e) use (&$n) { return [++$n, ed_nom($e), $e['sexe'], $e['classe'], ed_ident_doc($e)]; }, $el), count($el) . ' élève(s)');
         break;
 
     case 'effectifs':
@@ -165,14 +165,14 @@ switch ($doc) {
             $n = 0; $lignes = [];
             foreach ($el as $e) {
                 $nums = $ct[(int) $e['id']] ?? [];
-                if ($doc === 'sans_tel') { if (!$nums) $lignes[] = [++$n, ed_nom($e), ed_ident($e), '']; continue; }
+                if ($doc === 'sans_tel') { if (!$nums) $lignes[] = [++$n, ed_nom($e), ed_ident_doc($e), '']; continue; }
                 $lignes[] = [++$n, ed_nom($e), $nums ? implode('  /  ', array_map(fn($x) => tel_affiche($x['tel']), array_slice($nums, 0, 2))) : '—',
                              $nums ? $nums[0]['qui'] . ($nums[0]['nom'] !== '' ? ' — ' . $nums[0]['nom'] : '') : 'à compléter'];
             }
             if (!$lignes) continue;
             $cols = $doc === 'annuaire'
                 ? [['N°', 9, 'C'], ['Élève', 62], ['Téléphone(s)', 55, 'C'], ['Parent', 64]]
-                : [['N°', 9, 'C'], ['Élève', 80], ['Matricule / NIU', 45, 'C'], ['Téléphone à saisir', 56]];
+                : [['N°', 9, 'C'], ['Élève', 80], [ed_ident_libelle(), 45, 'C'], ['Téléphone à saisir', 56]];
             $tableau($cols, $lignes, $c['libelle'] . ($doc === 'sans_tel' ? ' — ' . count($lignes) . ' élève(s) sans numéro' : ''), $doc === 'sans_tel' ? 7 : 6.2);
         }
         break;

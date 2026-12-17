@@ -23,3 +23,5 @@
 *.eot binary
 *.otf binary
 *.z binary
+assets/vendor/selfie/*.txt binary
+assets/vendor/visage/*.txt binary

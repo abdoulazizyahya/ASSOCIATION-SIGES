@@ -47,6 +47,13 @@ $nb_pages = max(1, (int)ceil($total / $pp));
       <i class="bi bi-clipboard-x me-1"></i>Fiches incomplètes
     </a>
   </li>
+  <?php if (!empty($peut_documents)): ?>
+  <li class="nav-item">
+    <a class="nav-link <?= $statut === 'documents' ? 'active' : '' ?>" href="#" onclick="changerStatutListe('documents');return false">
+      <i class="bi bi-credit-card me-1"></i>Cartes &amp; certificats
+    </a>
+  </li>
+  <?php endif; ?>
   <?php endif; ?>
 </ul>
 
@@ -58,6 +65,8 @@ $nb_pages = max(1, (int)ceil($total / $pp));
   <?php require __DIR__ . '/../../../noyau/partage/eleves/_eleves_photos.php'; ?>
 <?php elseif (($statut ?? '') === 'incompletes'): ?>
   <?php require __DIR__ . '/../../../noyau/partage/eleves/_eleves_incompletes.php'; ?>
+<?php elseif (($statut ?? '') === 'documents'): ?>
+  <?php require __DIR__ . '/../../../noyau/partage/eleves/_eleves_documents.php'; ?>
 <?php else: ?>
 
 <div class="text-muted mb-1" style="font-size:.78rem"><?= $total ?> élève(s) <?= $statut === 'actif' ? 'actif(s)' : 'désactivé(s)' ?><?= $q !== '' ? ' — recherche « ' . h($q) . ' »' : '' ?></div>

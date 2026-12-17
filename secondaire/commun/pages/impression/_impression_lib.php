@@ -37,7 +37,7 @@ function imp_matieres_classes(): array {
 
 const IMP_DOCS = [
     'eleves' => [
-        'liste'      => ['Liste de classe', 'list-ol', 'N°, nom, sexe, date et lieu de naissance, matricule / NIU'],
+        'liste'      => ['Liste de classe', 'list-ol', 'N°, nom, sexe, date et lieu de naissance, identifiant de l\'élève'],
         'alpha'      => ['Liste alphabétique de l\'école', 'sort-alpha-down', 'Tous les élèves inscrits, avec leur classe'],
         'effectifs'  => ['Effectifs par classe et par genre', 'bar-chart', 'Garçons, filles et total, par classe et pour l\'école'],
         'annuaire'   => ['Annuaire téléphonique des parents', 'telephone', 'Numéros trouvés pour chaque élève (fiche, père, mère, tuteur)'],

@@ -177,14 +177,7 @@ function pdf_filigrane(FPDF $pdf, array $etab, float $page_w, float $page_h, flo
 function pdf_signature_appliquer(FPDF $pdf, string $type_document, string $code,
                                   float $frameX, float $frameY, float $frameW, float $frameH,
                                   array $defaut): void {
-    if (!signature_configuree($code)) return;
-    $chemin = signature_chemin($code);
-    $pos = get_signature_position($type_document, $code, $defaut);
-    $x = $frameX + $frameW * $pos['x_pct'] / 100;
-    $y = $frameY + $frameH * $pos['y_pct'] / 100;
-    $w = $frameW * $pos['w_pct'] / 100;
-    $h = $pos['h_pct'] !== null ? $frameH * $pos['h_pct'] / 100 : 0;
-    $pdf->Image($chemin, $x, $y, $w, $h);
+    signature_poser($pdf, signature_chemin($code), $type_document, $code, $frameX, $frameY, $frameW, $frameH, $defaut);
 }
 
 // Signature d'un enseignant précis (Professeur Principal d'une classe) —
@@ -207,14 +200,7 @@ function pdf_signature_image_directe(FPDF $pdf, ?string $chemin, float $x, float
 function pdf_signature_appliquer_jn(FPDF $pdf, string $type_document,
                                      float $frameX, float $frameY, float $frameW, float $frameH,
                                      array $defaut): void {
-    $chemin = signature_etablissement_chemin();
-    if (!$chemin) return;
-    $pos = signature_position_lookup($type_document, $defaut);
-    $x = $frameX + $frameW * (float)$pos['x_pct'] / 100;
-    $y = $frameY + $frameH * (float)$pos['y_pct'] / 100;
-    $w = $frameW * (float)$pos['w_pct'] / 100;
-    $h = $pos['h_pct'] !== null ? $frameH * (float)$pos['h_pct'] / 100 : 0;
-    $pdf->Image($chemin, $x, $y, $w, $h);
+    signature_poser($pdf, signature_etablissement_chemin(), $type_document, 'chef_etablissement', $frameX, $frameY, $frameW, $frameH, $defaut);
 }
 
 // $y : position verticale de départ, seulement si différente de $marge —

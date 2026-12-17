@@ -70,7 +70,6 @@ if ($id_eleve && (!$res || !isset($res['eleves'][$id_eleve]))) $id_eleve = 0;
 
 $fmt = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
 $etab_sig_bull = signature_configuree('chef_etablissement');
-$peut_configurer_sig_bull = signature_politique()['bulletin'];
 
 function url_bull_ar(int $id_classe, int|string $trim, array $q = [], bool $dl = false): string {
     return APP_URL . '/secondaire/commun/pages/arabe/pdf_bulletin.php?'
@@ -183,16 +182,14 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
     <span class="fw-semibold" style="color:#1a3c6b"><i class="bi bi-people me-1"></i>Bulletins — <?= h($label_periode) ?></span>
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <?php if ($etab_sig_bull): ?>
-      <div class="chk-signature form-check form-check-inline mb-0" style="user-select:none">
+      <div class="chk-signature <?= signature_case_classe('bulletin') ?> form-check form-check-inline mb-0" style="user-select:none">
         <input class="form-check-input" type="checkbox" id="chkSigCl" onchange="appliquerSigCl()">
         <label class="form-check-label small" for="chkSigCl">Signature numérique</label>
       </div>
-      <?php if ($peut_configurer_sig_bull): ?>
       <button type="button" class="btn btn-sm btn-abz-outline" title="Configurer la position de la signature"
               onclick="ouvrirPositionSignatureLocale(<?= h(json_encode($url_cl)) ?>, 'bulletin_trimestriel_arabe', 'portrait', appliquerSigCl)">
         <i class="bi bi-gear"></i>
       </button>
-      <?php endif; ?>
       <?php endif; ?>
       <a href="<?= h($page()) ?>" class="btn btn-sm btn-abz-outline"><i class="bi bi-list me-1"></i>Retour liste</a>
       <a id="lienDlCl" href="<?= h($url_cl_dl) ?>" class="btn btn-sm btn-abz-primary"><i class="bi bi-download me-1"></i>Télécharger PDF</a>
@@ -223,16 +220,14 @@ function appliquerSigCl() {
     </span>
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <?php if ($etab_sig_bull): ?>
-      <div class="chk-signature form-check form-check-inline mb-0" style="user-select:none">
+      <div class="chk-signature <?= signature_case_classe('bulletin') ?> form-check form-check-inline mb-0" style="user-select:none">
         <input class="form-check-input" type="checkbox" id="chkSigEl" onchange="appliquerSigEl()">
         <label class="form-check-label small" for="chkSigEl">Signature numérique</label>
       </div>
-      <?php if ($peut_configurer_sig_bull): ?>
       <button type="button" class="btn btn-sm btn-abz-outline" title="Configurer la position de la signature"
               onclick="ouvrirPositionSignatureLocale(<?= h(json_encode($url_pdf)) ?>, 'bulletin_trimestriel_arabe', 'portrait', appliquerSigEl)">
         <i class="bi bi-gear"></i>
       </button>
-      <?php endif; ?>
       <?php endif; ?>
       <a href="<?= h($page()) ?>" class="btn btn-sm btn-abz-outline"><i class="bi bi-arrow-left me-1"></i>Retour</a>
       <a id="lienDlEl" href="<?= h($url_dl) ?>" class="btn btn-sm btn-abz-primary"><i class="bi bi-download me-1"></i>Télécharger</a>

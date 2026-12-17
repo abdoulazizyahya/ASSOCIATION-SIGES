@@ -69,8 +69,10 @@ $billet = function (array $b, float $x0, float $y0, string $partie) use ($pdf, $
     // Lignes
     $eleve = $T['pour'] === 'eleve';
     $lignes = [[$eleve ? 'Élève' : 'Nom', $b['nom']]];
+    // Billets d'avant le 17/12/2026 : le matricule y avait pu être enregistré.
+    if ($eleve && ed_secondaire()) $b['identifiant'] = niu_eleve(db_one("SELECT niu FROM eleve WHERE id=?", [(int) $b['id_eleve']]) ?: []);
     if ($b['classe'] || $b['identifiant']) {
-        $lignes[] = [$eleve ? 'Classe' : 'Fonction', trim($b['classe'] . ($b['identifiant'] ? '   ' . ($eleve ? 'NIU/Mat. ' : 'Mat. ') . $b['identifiant'] : ''))];
+        $lignes[] = [$eleve ? 'Classe' : 'Fonction', trim($b['classe'] . ($b['identifiant'] ? '   ' . ($eleve ? (ed_secondaire() ? 'Id. unique ' : 'NIU/Mat. ') : 'Mat. ') . $b['identifiant'] : ''))];
     }
     $lignes[] = [$b['type'] === 'autorisation' ? 'Période' : 'Date', $b['type'] === 'autorisation' && $b['date_fin'] && $b['date_fin'] !== $b['date_billet']
         ? 'du ' . $dfr($b['date_billet']) . ' au ' . $dfr($b['date_fin']) : $dfr($b['date_billet'])];
@@ -98,6 +100,13 @@ $billet = function (array $b, float $x0, float $y0, string $partie) use ($pdf, $
     $pdf->SetFont('Arial', 'B', 7.5); $pdf->SetTextColor(0, 0, 0);
     $pdf->SetXY($x, $ys + 4);
     $pdf->Cell($w / 2, 4, pdf_u($couper($b['signataire'] ?: ed_titre_chef(), $w / 2)), 0, 0, 'L');
+
+    // Signature numérique du chef (si le propriétaire l'a décidée pour les billets),
+    // position réglable depuis l'aperçu, la même sur la souche et le volet.
+    if (($_GET['signature'] ?? '0') === '1' && !$b['annule']) {
+        signature_poser($pdf, signature_chemin('chef_etablissement'), 'billet', 'chef_etablissement', $x0, $y0, $wc, $hc,
+            ['x_pct' => 32, 'y_pct' => 80, 'w_pct' => 16, 'h_pct' => null]);
+    }
 
     if ($b['annule']) {
         $pdf->SetTextColor(200, 0, 0); $pdf->SetFont('Arial', 'B', 18);

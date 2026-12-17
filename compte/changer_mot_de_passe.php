@@ -21,14 +21,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
     $mdp  = (string) ($_POST['mot_de_passe'] ?? '');
     $conf = (string) ($_POST['confirmer_mdp'] ?? '');
-    if (mb_strlen($mdp) < 8) {
-        $erreur = 'Le mot de passe doit contenir au moins 8 caractères.';
+    if ($refus = mdp_refus($mdp, $login)) {
+        $erreur = $refus;
     } elseif ($mdp !== $conf) {
         $erreur = 'Les deux mots de passe ne correspondent pas.';
     } elseif (mb_strtolower($mdp) === mb_strtolower($login) || str_contains(mb_strtolower($mdp), mb_strtolower($login)) && mb_strlen($login) >= 4) {
         $erreur = 'Le mot de passe ne doit pas contenir votre identifiant.';
-    } elseif (preg_match('/^(.)\1*$/u', $mdp) || in_array(mb_strtolower($mdp), ['12345678', '123456789', '1234567890', 'azertyui', 'azertyuiop', 'password', 'motdepasse', 'qwertyui'], true)) {
-        $erreur = 'Ce mot de passe est trop facile à deviner. Choisissez-en un autre.';
     } else {
         $hash = password_hash($mdp, PASSWORD_DEFAULT);
         if ($secondaire) db_exec("UPDATE utilisateur SET mot_de_passe=? WHERE id=?", [$hash, $user_id]);
@@ -73,12 +71,12 @@ require_once __DIR__ . '/../noyau/layout/header.php';
       </div>
       <div class="mb-3">
         <label class="form-label">Nouveau mot de passe</label>
-        <input type="password" name="mot_de_passe" class="form-control" minlength="8" required autocomplete="new-password" autofocus>
-        <div class="form-text">8 caractères au moins, sans votre identifiant. Exemple de bonne idée : trois mots et un chiffre.</div>
+        <input type="password" name="mot_de_passe" class="form-control" minlength="6" required autocomplete="new-password" autofocus>
+        <div class="form-text">6 caractères au moins, sans votre identifiant. Exemple de bonne idée : trois mots et un chiffre.</div>
       </div>
       <div class="mb-3">
         <label class="form-label">Confirmer le mot de passe</label>
-        <input type="password" name="confirmer_mdp" class="form-control" minlength="8" required autocomplete="new-password">
+        <input type="password" name="confirmer_mdp" class="form-control" minlength="6" required autocomplete="new-password">
       </div>
       <button class="btn btn-primary"><i class="bi bi-check-lg me-1"></i>Enregistrer et continuer</button>
       <a href="<?= APP_URL ?>/noyau/dashboard.php" class="btn btn-light ms-1">Plus tard — accéder au système</a>

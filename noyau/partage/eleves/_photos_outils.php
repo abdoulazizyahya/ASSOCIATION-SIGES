@@ -31,6 +31,17 @@ require_once __DIR__ . '/_photos_depot_lib.php';
       </div>
       <div class="modal-body py-2">
         <div class="text-muted mb-2" style="font-size:.78rem" id="phRevueAide"></div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+          <select class="form-select form-select-sm w-auto" id="phLotFond" aria-label="Retouche à appliquer">
+            <option value="blanc">Fond blanc + réglages automatiques</option>
+            <option value="gris">Fond gris clair + réglages automatiques</option>
+            <option value="bleu">Fond bleu clair + réglages automatiques</option>
+            <option value="origine">Réglages automatiques seuls (fond d'origine)</option>
+          </select>
+          <div class="form-check mb-0" style="font-size:.8rem"><input class="form-check-input" type="checkbox" id="phLotCadre" checked><label class="form-check-label" for="phLotCadre">Cadrage automatique (tête entière)</label></div>
+          <button type="button" class="btn btn-outline-primary btn-sm" id="phLotBtn" onclick="phRetoucherLot()"><i class="bi bi-magic me-1"></i>Appliquer à toutes les photos</button>
+          <button type="button" class="btn btn-light btn-sm d-none" id="phLotAnnuler" onclick="phAnnulerLot()"><i class="bi bi-arrow-counterclockwise me-1"></i>Annuler la retouche</button>
+        </div>
         <table class="table table-sm align-middle mb-0">
           <thead><tr><th style="width:70px">Photo</th><th>Source</th><th style="width:45%">Élève</th><th style="width:40px"></th></tr></thead>
           <tbody id="phRevueCorps"></tbody>
@@ -104,6 +115,43 @@ require_once __DIR__ . '/_photos_depot_lib.php';
   </div>
 </div>
 
+<div class="modal fade" id="phModalDossier" tabindex="-1" data-bs-backdrop="static">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header py-2">
+        <h6 class="modal-title fw-bold"><i class="bi bi-folder2-open me-1 text-primary"></i>Photos du dossier — <span id="phDosClasse"></span></h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body py-2">
+        <div id="phDosResume" class="mb-2" style="font-size:.82rem"></div>
+        <div class="form-check mb-2" style="font-size:.8rem">
+          <input class="form-check-input" type="checkbox" id="phDosRemplacer" onchange="phDosRendre()">
+          <label class="form-check-label" for="phDosRemplacer">Remplacer les photos existantes</label>
+        </div>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-2" style="font-size:.8rem">
+          <label for="phDosFond">Retouche</label>
+          <select class="form-select form-select-sm w-auto" id="phDosFond">
+            <option value="">Aucune</option>
+            <option value="blanc">Fond blanc + réglages automatiques</option>
+            <option value="gris">Fond gris clair + réglages automatiques</option>
+            <option value="bleu">Fond bleu clair + réglages automatiques</option>
+            <option value="origine">Réglages automatiques seuls (fond d'origine)</option>
+          </select>
+        </div>
+        <table class="table table-sm align-middle mb-0" style="font-size:.78rem;table-layout:fixed">
+          <thead><tr><th style="width:74px">Photo</th><th style="width:22%">Fichier</th><th>Élève</th><th style="width:22%">Résultat</th></tr></thead>
+          <tbody id="phDosCorps"></tbody>
+        </table>
+      </div>
+      <div class="modal-footer py-2">
+        <span class="me-auto text-muted" style="font-size:.74rem">Les fichiers de votre dossier ne sont ni déplacés ni modifiés.</span>
+        <button class="btn btn-primary btn-sm" id="phDosBtn" onclick="phDosEnregistrer()"><i class="bi bi-cloud-upload me-1"></i>Enregistrer les photos</button>
+        <button class="btn btn-light btn-sm" data-bs-dismiss="modal">Fermer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="modal fade" id="phModalSeance" tabindex="-1">
   <div class="modal-dialog">
     <div class="modal-content">
@@ -128,7 +176,9 @@ require_once __DIR__ . '/_photos_depot_lib.php';
 </div>
 
 <script src="<?= APP_URL ?>/assets/vendor/cropper/cropper.min.js"></script>
+<script src="<?= APP_URL ?>/assets/js/photos-retouche.js?v=<?= (int) @filemtime(__DIR__ . '/../../../assets/js/photos-retouche.js') ?>"></script>
 <script src="<?= APP_URL ?>/assets/js/photos-eleves.js?v=<?= (int) @filemtime(__DIR__ . '/../../../assets/js/photos-eleves.js') ?>"></script>
+<script src="<?= APP_URL ?>/assets/js/photos-dossier.js?v=<?= (int) @filemtime(__DIR__ . '/../../../assets/js/photos-dossier.js') ?>"></script>
 <script>
 // ═══ Onglet « Photos par classe » ═══════════════════════════════════
 // Les données de la grille viennent du bloc JSON #photosData du fragment
@@ -247,13 +297,51 @@ function phRendreRevue() {
       opts.join('').replace('value="' + it.id + '"', 'value="' + it.id + '" selected') + '</select>' + alerte + '</td>' +
       '<td><button type="button" class="btn btn-sm btn-light" title="Recadrer" onclick="phRecadrerRevue(' + i + ')"><i class="bi bi-crop"></i></button></td></tr>';
   }).join('');
+  document.getElementById('phLotAnnuler').classList.toggle('d-none', !phRevue.some(it => it.avant && !it.envoye));
   const n = phRevue.filter(it => it.id).length;
   document.getElementById('phRevueEtat').textContent = n + ' photo(s) à enregistrer sur ' + phRevue.length;
 }
 function phChangerEleve(i, v) { phRevue[i].id = parseInt(v, 10) || 0; if (phRevue[i].id && !['niu', 'matricule', 'nom'].includes(phRevue[i].methode)) phRevue[i].methode = 'manuel'; phRendreRevue(); }
 function phRecadrerRevue(i) {
   const it = phRevue[i], e = it.id ? phEleve(it.id) : null;
-  PhotosEleves.recadrer(it.src, url => { it.data = url; phRendreRevue(); }, e ? e.nom : it.libelle);
+  // Nouveau cadrage : la retouche groupée précédente de cette photo est oubliée.
+  PhotosEleves.recadrer(it.src, (url, retouchee) => { it.data = url; it.avant = null; it.manuelle = !!retouchee; it.recadree = true; it.etat = ''; phRendreRevue(); }, e ? e.nom : it.libelle);
+}
+// Fond + nettoyage sur toutes les photos de la revue (assets/js/photos-retouche.js).
+// it.avant = photo d'avant, pour annuler ou changer de fond sans retoucher deux
+// fois. Les photos retouchées à la main ou déjà enregistrées ne sont pas touchées.
+async function phRetoucherLot() {
+  const lot = phRevue, fond = document.getElementById('phLotFond').value;
+  const file = lot.filter(it => !it.envoye && !it.manuelle);
+  if (!file.length) { alert('Aucune photo à retoucher : elles sont déjà enregistrées ou retouchées à la main.'); return; }
+  const ids = ['phRevueBtn', 'phLotBtn', 'phLotFond', 'phLotCadre', 'phLotAnnuler'];
+  ids.forEach(i => { document.getElementById(i).disabled = true; });
+  const etat = t => { document.getElementById('phRevueEtat').textContent = t; };
+  const cadre = document.getElementById('phLotCadre').checked;
+  let fait = 0, aVoir = 0, echec = '';
+  etat('Retouche… (plus long la première fois)');
+  for (const it of file) {
+    if (phRevue !== lot) break;   // autre import ouvert entre-temps
+    const data = it.data, base = it.avant || data;
+    try {
+      const r = await PhotosRetouche.auto(base, fond, cadre && !it.recadree ? it.src : null);   // cadrage fait à la main : respecté
+      if (phRevue !== lot) break;
+      if (it.data === data) {   // sinon recadrée pendant le calcul : on garde le choix manuel
+        it.avant = base; it.data = r.url; it.etat = '';
+        if (r.notes.length) { aVoir++; it.etat = '<span class="text-danger" style="font-size:.7rem">' + phEchapper(r.notes.join(', ')) + '</span>'; }
+      }
+    } catch (err) { console.error('Retouche :', err); echec = 'Retouche arrêtée : impossible sur cet appareil. '; break; }
+    fait++; phRendreRevue(); etat('Retouche ' + fait + ' / ' + file.length + '…');
+    await new Promise(r => setTimeout(r));   // laisse l'écran se rafraîchir
+  }
+  ids.forEach(i => { document.getElementById(i).disabled = false; });
+  if (phRevue !== lot) { phRendreRevue(); return; }
+  phRendreRevue();
+  etat(echec + fait + ' photo(s) retouchée(s)' + (aVoir ? ', ' + aVoir + ' à contrôler (en rouge)' : '') + ' — vérifiez avant d\'enregistrer');
+}
+function phAnnulerLot() {
+  phRevue.forEach(it => { if (it.avant && !it.envoye) { it.data = it.avant; it.avant = null; it.etat = ''; } });
+  phRendreRevue();
 }
 async function photosEnregistrerRevue() {
   const aEnvoyer = phRevue.filter(it => it.id && !it.envoye);
@@ -262,7 +350,8 @@ async function photosEnregistrerRevue() {
   for (const it of aEnvoyer) { if (vus.has(it.id)) { alert('Un même élève est choisi pour plusieurs photos : corrigez avant d\'enregistrer.'); return; } vus.add(it.id); }
   const remplace = aEnvoyer.filter(it => phEleve(it.id)?.photo).length;
   if (remplace && !confirm(remplace + ' élève(s) ont déjà une photo, elle sera remplacée. Continuer ?')) return;
-  const btn = document.getElementById('phRevueBtn'); btn.disabled = true;
+  const btn = document.getElementById('phRevueBtn'), lotBtns = ['phLotBtn', 'phLotAnnuler'].map(i => document.getElementById(i));
+  btn.disabled = true; lotBtns.forEach(b => { b.disabled = true; });
   let ok = 0, ko = 0;
   for (const it of aEnvoyer) {
     it.etat = '<span class="text-primary" style="font-size:.7rem">envoi…</span>'; phRendreRevue();
@@ -272,7 +361,7 @@ async function photosEnregistrerRevue() {
     phRendreRevue();
   }
   document.getElementById('phRevueEtat').textContent = ok + ' enregistrée(s)' + (ko ? ', ' + ko + ' en échec (corrigez puis relancez)' : ' — terminé');
-  btn.disabled = false;
+  btn.disabled = false; lotBtns.forEach(b => { b.disabled = false; });
 }
 
 // ── 2. Import en lot (appareil numérique / dossier) ─────────────────
@@ -418,6 +507,104 @@ async function photosDepot() {
     ' — dossier <code>' + phEchapper(r.dossier) + '</code>.';
   const n = document.getElementById('phDepotNb'); if (n) n.textContent = restent;
 }
+
+// ── Dossier choisi sur l'ordinateur (classe affichée UNIQUEMENT) ────
+// phDos : { fichier, chemin, eleve (objet de phDonnees() ou null), par, double, ambigu, etat, message }
+// Un élève n'est associé qu'à UNE photo : choisi sur une ligne, il disparaît des autres listes.
+let phDos = [], phDosArret = false, phDosEnCours = false;
+const phDosNom = e => e.nom + (e.niu || e.mat ? ' (' + (e.niu || e.mat) + ')' : '');
+function photosDossier(input) {
+  const tous = [...input.files], d = phDonnees(); input.value = '';
+  if (!d || !d.eleves.length) { alert('Choisissez d\'abord une classe ayant des élèves.'); return; }
+  document.getElementById('phDosClasse').textContent = d.classe?.nom || '';
+  const images = tous.filter(f => /\.(jpe?g|png|webp)$/i.test(f.name) && !f.name.startsWith('.'));
+  const corps = document.getElementById('phDosCorps'), resume = document.getElementById('phDosResume'), btn = document.getElementById('phDosBtn');
+  corps.innerHTML = ''; btn.disabled = true; phDos.forEach(it => URL.revokeObjectURL(it.mini)); phDos = []; phDosArret = false;
+  resume.textContent = '';
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('phModalDossier')).show();
+  if (!images.length) { resume.innerHTML = '<span class="text-danger">Aucune image JPG, PNG ou WEBP dans ce dossier.</span>'; return; }
+  const ix = PhotosDossier.indexer(d.eleves), pris = new Set();
+  images.sort((a, b) => a.webkitRelativePath.localeCompare(b.webkitRelativePath, undefined, { numeric: true }));
+  phDos = images.map(f => {
+    const chemin = f.webkitRelativePath || f.name, m = PhotosDossier.reconnaitre(chemin, ix);
+    const ambigu = m.eleve === 'ambigu', double = !!m.eleve && !ambigu && pris.has(m.eleve.id);
+    const eleve = ambigu || double ? null : m.eleve;
+    if (eleve) pris.add(eleve.id);
+    return { fichier: f, chemin: chemin.split('/').slice(1).join('/') || f.name, eleve, par: eleve ? m.par : '', ambigu, double, etat: '', mini: URL.createObjectURL(f) };
+  });
+  // Photos à identifier d'abord ; l'ordre ne bouge plus ensuite pendant les choix.
+  phDos = [...phDos.filter(it => !it.eleve), ...phDos.filter(it => it.eleve)];
+  phDosRendre();
+}
+function phDosStatuts() {
+  const remplacer = document.getElementById('phDosRemplacer').checked;
+  phDos.forEach(it => {
+    it.statut = !it.eleve ? (it.ambigu ? 'ambigu' : it.double ? 'doublon' : 'inconnu') : it.eleve.photo && !remplacer ? 'existe' : 'pret';
+  });
+}
+function phDosRendre() {
+  phDosStatuts();
+  const lib = { pret: ['primary', 'à enregistrer'], ok: ['success', 'enregistrée'], envoi: ['info text-dark', 'envoi…'], erreur: ['danger', 'échec'],
+    existe: ['secondary', 'déjà une photo'], doublon: ['secondary', 'élève déjà associé à une autre photo'], ambigu: ['danger', 'plusieurs élèves possibles'], inconnu: ['warning text-dark', 'non reconnu dans cette classe'] };
+  const eleves = phDonnees().eleves, pris = new Set(phDos.filter(it => it.eleve).map(it => it.eleve.id)), bloque = phDosEnCours ? ' disabled' : '';
+  document.getElementById('phDosCorps').innerHTML = phDos.map((it, i) => {
+    const s = lib[it.etat || it.statut] || lib.inconnu;
+    const eleve = it.etat === 'ok' ? phEchapper(phDosNom(it.eleve))
+      : '<select class="form-select form-select-sm" aria-label="Élève" onchange="phDosChoisir(' + i + ', this.value)"' + bloque + '><option value="0">— Choisir un élève —</option>' +
+        eleves.filter(e => it.eleve?.id === e.id || !pris.has(e.id)).map(e => '<option value="' + e.id + '"' + (it.eleve?.id === e.id ? ' selected' : '') + '>' +
+          phEchapper(phDosNom(e)) + (e.photo ? ' • a déjà une photo' : '') + '</option>').join('') + '</select>' +
+        (it.par && it.par !== 'choisi' ? '<span class="text-muted" style="font-size:.7rem">reconnu par ' + it.par + '</span>' : '');
+    return '<tr><td><img class="ph-revue-mini" loading="lazy" src="' + it.mini + '" alt=""></td><td class="text-break">' + phEchapper(it.chemin) + '</td><td>' + eleve + '</td><td><span class="badge text-wrap text-start bg-' + s[0] + '">' + s[1] + '</span>' +
+      (it.message ? ' <span class="text-danger">' + phEchapper(it.message) + '</span>' : '') + '</td></tr>';
+  }).join('');
+  const n = k => phDos.filter(it => (it.etat || it.statut) === k).length, pret = n('pret') + n('erreur'), ok = n('ok'), non = n('inconnu') + n('ambigu');
+  document.getElementById('phDosResume').innerHTML = '<strong>' + phDos.length + '</strong> photo(s) — <strong class="text-primary">' + pret + '</strong> à enregistrer' +
+    (ok ? ', <strong class="text-success">' + ok + '</strong> enregistrée(s)' : '') + (n('existe') ? ', ' + n('existe') + ' élève(s) ayant déjà une photo' : '') +
+    (n('doublon') ? ', ' + n('doublon') + ' en double' : '') +
+    (non ? ', <strong class="text-danger">' + non + '</strong> non reconnue(s) : choisissez l\'élève en face, ou laissez vide pour ignorer' : '') + '.';
+  document.getElementById('phDosBtn').disabled = !pret || phDosEnCours;
+}
+function phDosChoisir(i, v) {
+  const e = phEleve(parseInt(v, 10)) || null;
+  phDos[i].eleve = e; phDos[i].par = e ? 'choisi' : ''; phDos[i].ambigu = phDos[i].double = false; phDos[i].etat = ''; phDos[i].message = '';
+  phDosRendre();
+}
+async function phDosEnregistrer() {
+  phDosStatuts();
+  const file = phDos.filter(it => it.etat !== 'ok' && it.statut === 'pret'), total = file.length;
+  if (!total) return;
+  const remplace = file.filter(it => it.eleve.photo).length;
+  if (remplace && !confirm(remplace + ' élève(s) ont déjà une photo, elle sera remplacée. Continuer ?')) return;
+  const btn = document.getElementById('phDosBtn'), resume = document.getElementById('phDosResume');
+  btn.disabled = true; document.getElementById('phDosRemplacer').disabled = true;
+  const selFond = document.getElementById('phDosFond'), fond = selFond.value; selFond.disabled = true;
+  phDosArret = false; phDosEnCours = true; phDosRendre();   // listes figées pendant l'envoi
+  let fait = 0;
+  const ouvrier = async () => {
+    for (let it; !phDosArret && (it = file.shift());) {
+      it.message = '';
+      try {
+        const entiere = PhotosEleves.reduire(await PhotosEleves.chargerImage(it.fichier), 1600);
+        let data = PhotosEleves.recadrerAuto(entiere), note = '';
+        if (fond) {
+          const t = await PhotosRetouche.auto(data, fond, entiere).catch(err => { console.error('Retouche :', err); throw new Error('retouche impossible sur cet appareil (choisir « Aucune »)'); });
+          data = t.url;
+          note = t.notes.join(', ');
+        }
+        const r = await PhotosEleves.envoyer(PH_API, PH_CSRF, it.eleve.id, data);
+        if (r.ok) { it.etat = 'ok'; it.message = note; it.eleve.photo = true; if (phEleve(it.eleve.id)) phMarquerCarte(it.eleve.id, 'ok', r.url); }
+        else { it.etat = 'erreur'; it.message = r.message; }
+      } catch (e) { it.etat = 'erreur'; it.message = e.message; }
+      fait++;
+      resume.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>' + fait + ' / ' + total + ' photo(s)…';
+    }
+  };
+  await Promise.all([ouvrier(), ouvrier(), ouvrier()]);   // 3 envois à la fois
+  phDosEnCours = false;
+  document.getElementById('phDosRemplacer').disabled = false; selFond.disabled = false;
+  phDosRendre();
+}
+document.getElementById('phModalDossier')?.addEventListener('hide.bs.modal', () => { phDosArret = true; });
 
 // ── Séance photo au téléphone (QR code) ─────────────────────────────
 function photosOuvrirSeance() {

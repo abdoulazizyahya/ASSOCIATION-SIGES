@@ -124,4 +124,7 @@ return [
     'Annuler'                   => 'Cancel',
     'Espace réservé'            => 'Restricted area',
     'Espace association'        => 'Association area',
+    'Annulation de trimestre' => 'Term cancellation',
+    'Matières & coefficients' => 'Subjects & coefficients',
+    'Saisie par trimestre' => 'Entry by term',
 ];

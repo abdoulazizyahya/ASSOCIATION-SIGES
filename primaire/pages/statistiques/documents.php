@@ -203,6 +203,12 @@ if (!$es_partiel) {
         <select id="thModele" class="form-select form-select-sm" style="width:auto">
           <option value="1">1 — Classique</option>
           <option value="2">2 — Orné (avec QR)</option>
+          <?php /* 4 à 8 : mêmes designs que la piste arabe, en français ou en anglais */ ?>
+          <option value="4">4 — Officiel (avec QR)</option>
+          <option value="5">5 — Émeraude et or (avec QR)</option>
+          <option value="6">6 — Nuit et or (avec QR)</option>
+          <option value="7">7 — Moderne (avec QR)</option>
+          <option value="8">8 — Parchemin (avec QR)</option>
         </select>
         <button type="button" class="btn btn-sm btn-abz-primary"
                 onclick="thOuvrirCertificat(<?= $id_classe ?>, <?= $id_trim ?>, 0)">
@@ -273,7 +279,8 @@ function thOuvrirCertificat(idClasse, idTrim, idEleve) {
   let url = '<?= APP_URL ?>/primaire/pdf/certificat_tableau_honneur.php?classe=' + idClasse + '&trim=' + idTrim + '&modele=' + modele;
   if (idEleve) url += '&eleve=' + idEleve;
   const titre = idEleve ? "Tableau d'honneur" : "Tableau d'honneur — tous";
-  afficherApercu(url, titre, 'tableau_honneur', 'landscape');
+  // Modèles 4 à 8 : position de signature propre à chaque modèle.
+  afficherApercu(url, titre, modele >= 4 ? 'tableau_honneur_' + modele : 'tableau_honneur', 'landscape');
 }
 </script>
 

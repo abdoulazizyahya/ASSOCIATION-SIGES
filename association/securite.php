@@ -247,12 +247,12 @@ $url_ong = fn(string $o) => APP_URL . '/association/securite.php?onglet=' . $o;
     </div>
     <div class="col-sm-6">
       <label class="form-label small">Nouveau mot de passe</label>
-      <input type="password" name="pwd" class="form-control form-control-sm" required minlength="8" autocomplete="new-password">
-      <div class="form-text small text-muted2">8 caractères minimum</div>
+      <input type="password" name="pwd" class="form-control form-control-sm" required minlength="<?= mdp_minimum($m['login'], !empty($m['proprietaire'])) ?>" autocomplete="new-password">
+      <div class="form-text small text-muted2"><?= mdp_minimum($m['login'], !empty($m['proprietaire'])) ?> caractères minimum</div>
     </div>
     <div class="col-sm-6">
       <label class="form-label small">Confirmer</label>
-      <input type="password" name="pwd2" class="form-control form-control-sm" required minlength="8" autocomplete="new-password">
+      <input type="password" name="pwd2" class="form-control form-control-sm" required minlength="<?= mdp_minimum($m['login'], !empty($m['proprietaire'])) ?>" autocomplete="new-password">
     </div>
     <div class="col-12 mt-1"><button class="btn btn-primary btn-sm"><i class="bi bi-check-lg me-1"></i>Changer</button></div>
   </form>
@@ -384,7 +384,7 @@ $url_ong = fn(string $o) => APP_URL . '/association/securite.php?onglet=' . $o;
                       <input type="hidden" name="op" value="c_mdp">
                       <input type="hidden" name="id" value="<?= $mid ?>">
                       <div class="input-group input-group-sm">
-                        <input name="pwd" type="text" class="form-control" placeholder="Nouveau mot de passe" required minlength="8" autocomplete="off" style="min-width:150px">
+                        <input name="pwd" type="text" class="form-control" placeholder="Nouveau mot de passe" required minlength="6" autocomplete="off" style="min-width:150px">
                         <button class="btn btn-outline-warning">OK</button>
                       </div>
                     </form>
@@ -442,8 +442,8 @@ $url_ong = fn(string $o) => APP_URL . '/association/securite.php?onglet=' . $o;
     </div>
     <div class="col-6">
       <label class="form-label small">Mot de passe *</label>
-      <input name="pwd" type="text" class="form-control form-control-sm" required minlength="8" autocomplete="off">
-      <div class="form-text small text-muted2">8 caractères minimum</div>
+      <input name="pwd" type="text" class="form-control form-control-sm" required minlength="6" autocomplete="off">
+      <div class="form-text small text-muted2">6 caractères minimum</div>
     </div>
     <div class="col-6">
       <label class="form-label small">Nom *</label>

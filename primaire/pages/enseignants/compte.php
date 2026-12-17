@@ -71,7 +71,7 @@ if ($action === 'modifier') {
         flash_set('erreur', 'L\'identifiant « ' . $login . ' » est déjà utilisé.');
         rediriger($retour);
     }
-    if ($mdp !== '' && mb_strlen($mdp) < 4) { flash_set('erreur', 'Le mot de passe doit faire au moins 4 caractères.'); rediriger($retour); }
+    if ($mdp !== '' && ($refus = mdp_refus($mdp, $login, isset(comptes_proprietaires()[$u['login_user']]), true))) { flash_set('erreur', $refus); rediriger($retour); }
     db_exec("UPDATE user SET login_user=?, actif=? WHERE id_user=?", [$login, $actif, $u['id_user']]);
     if ($mdp !== '') db_exec("UPDATE user SET pwd_user=? WHERE id_user=?", [password_hash($mdp, PASSWORD_DEFAULT), $u['id_user']]);
     journaliser_action('compte_personnel_modifie', null, $login);

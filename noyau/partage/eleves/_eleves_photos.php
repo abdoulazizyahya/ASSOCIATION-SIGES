@@ -79,10 +79,18 @@ $url_seance = ($https ? 'https' : 'http') . '://' . hote_verif_reseau() . photos
       <input type="file" id="phFichierPlanche" accept="image/*" class="d-none" onchange="photosOuvrirPlanche(this)">
       <input type="file" id="phFichierUnique" accept="image/*" class="d-none" onchange="photosFichierUnique(this)">
     </div>
+    <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top" style="font-size:.78rem">
+      <button type="button" class="btn btn-sm btn-primary" onclick="document.getElementById('phDossier').click()">
+        <i class="bi bi-folder2-open me-1"></i>Choisir un dossier de photos
+      </button>
+      <input type="file" id="phDossier" webkitdirectory multiple class="d-none" onchange="photosDossier(this)">
+      <span class="text-muted">Dossier de l'ordinateur ou d'une clé USB, pour les élèves de <strong><?= h($classe_ph['nom'] ?? 'cette classe') ?></strong> uniquement. Élèves reconnus par le <strong>NIU</strong>, le <strong>matricule</strong> ou le <strong>nom complet</strong> dans le nom du fichier.</span>
+    </div>
     <?php
-    // Dossier de dépôt de l'école (photos copiées à la main, nommées NIU ou matricule).
+    // Ancien dossier de dépôt sur le serveur : montré seulement s'il contient encore des photos (17/12/2026).
     $depot_attente = count(photos_depot_fichiers());
     ?>
+    <?php if ($depot_attente): ?>
     <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top" style="font-size:.78rem" id="phDepot">
       <i class="bi bi-folder2-open text-primary"></i>
       <span>Dossier de dépôt de l'école : <code><?= h(photos_depot_libelle()) ?></code>
@@ -96,6 +104,7 @@ $url_seance = ($https ? 'https' : 'http') . '://' . hote_verif_reseau() . photos
         <i class="bi bi-box-arrow-in-down me-1"></i>Récupérer les photos du dossier
       </button>
     </div>
+    <?php endif; ?>
     <?php if ($nb_sans_mat): ?>
       <div class="alert alert-warning py-1 px-2 mt-2 mb-0" style="font-size:.76rem">
         <i class="bi bi-exclamation-triangle me-1"></i><?= $nb_sans_mat ?> élève(s) sans NIU ni matricule : leurs photos ne pourront pas être

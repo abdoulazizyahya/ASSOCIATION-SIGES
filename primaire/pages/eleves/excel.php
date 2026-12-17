@@ -66,7 +66,9 @@ $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10);
 $sheet->getStyle('A2')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
 
 // ── En-tête colonnes ──────────────────────────────────────────
-$colonnes = ['N°', 'Matricule', 'NIU', 'Nom', 'Prénom(s)', 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Classe', 'Statut'];
+// Colonne « Prénom(s) » seulement si tous les prénoms sont saisis à part ; sinon nom complet.
+$avec_prenom = $eleves && !array_filter($eleves, fn($e) => !prenom_separe($e['Prenom_elv']));
+$colonnes = ['N°', 'Matricule', 'NIU', ...($avec_prenom ? ['Nom', 'Prénom(s)'] : ['Nom et prénom(s)']), 'Sexe', 'Date naiss.', 'Lieu naiss.', 'Classe', 'Statut'];
 $ligne_entete = 4;
 foreach ($colonnes as $i => $lbl) {
     $sheet->setCellValue([$i + 1, $ligne_entete], $lbl);
@@ -80,16 +82,11 @@ $sheet->getStyle($plage_entete)->getAlignment()->setHorizontal(Alignment::HORIZO
 $r = $ligne_entete + 1;
 $no = 1;
 foreach ($eleves as $e) {
-    $sheet->setCellValue([1, $r], $no++);
-    $sheet->setCellValue([2, $r], xl_safe($e['Mat_elv']));
-    $sheet->setCellValue([3, $r], xl_safe($e['niu'] ?: '—'));
-    $sheet->setCellValue([4, $r], xl_safe(mb_strtoupper($e['Nom_elv'])));
-    $sheet->setCellValue([5, $r], xl_safe($e['Prenom_elv'] ?: ''));
-    $sheet->setCellValue([6, $r], stripos($e['Sexe_elv'], 'F') === 0 ? 'F' : 'M');
-    $sheet->setCellValue([7, $r], date_fr($e['Date_naiss_elv']));
-    $sheet->setCellValue([8, $r], xl_safe($e['Lieu_naiss_elv'] ?: '—'));
-    $sheet->setCellValue([9, $r], xl_safe($e['classe'] ?: '—'));
-    $sheet->setCellValue([10, $r], libelle_statut_insc($e['Statut_elv']));
+    $vals = [$no++, $e['Mat_elv'], $e['niu'] ?: '—',
+        ...($avec_prenom ? [mb_strtoupper($e['Nom_elv']), $e['Prenom_elv']] : [trim(mb_strtoupper($e['Nom_elv']) . ' ' . $e['Prenom_elv'])]),
+        stripos((string) $e['Sexe_elv'], 'F') === 0 ? 'F' : 'M', date_fr($e['Date_naiss_elv']), $e['Lieu_naiss_elv'] ?: '—',
+        $e['classe'] ?: '—', libelle_statut_insc($e['Statut_elv'])];
+    foreach ($vals as $i => $v) $sheet->setCellValue([$i + 1, $r], $i ? xl_safe((string) $v) : $v);
     $r++;
 }
 

@@ -74,7 +74,7 @@ if ($action === 'modifier') {
         if (!in_array($role, sec_roles_attribuables(), true)) { flash_set('erreur', 'Rôle non autorisé pour votre profil.'); rediriger($retour); }
         if ($role === 'PROVISEUR' && ($refus = refus_second_chef((int) $u['id'])) !== '') { flash_set('erreur', $refus); rediriger($retour); }
     }
-    if ($mdp !== '' && mb_strlen($mdp) < 4) { flash_set('erreur', 'Le mot de passe doit faire au moins 4 caractères.'); rediriger($retour); }
+    if ($mdp !== '' && ($refus = mdp_refus($mdp, $login, !empty($u['compte_systeme']), true))) { flash_set('erreur', $refus); rediriger($retour); }
     db_exec("UPDATE utilisateur SET login=?, role=?, actif=? WHERE id=?", [$login, $role, $actif, $u['id']]);
     if ($mdp !== '') db_exec("UPDATE utilisateur SET mot_de_passe=? WHERE id=?", [password_hash($mdp, PASSWORD_DEFAULT), $u['id']]);
     $journal('compte_personnel_modifie', $login);

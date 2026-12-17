@@ -136,7 +136,7 @@ function genererFeuilleFichePresence(Spreadsheet $spreadsheet, int $idx, array $
     $row_hdr1 = 9; $row_hdr2 = 10; $row_data0 = 11;
     $sheet->mergeCells("{$lettre($col_no)}{$row_hdr1}:{$lettre($col_no)}{$row_hdr2}");
     $sheet->setCellValue("{$lettre($col_no)}{$row_hdr1}", 'N°');
-    foreach ([$col_niu => 'NIU', $col_nom => 'NOMS ET PRENOMS', $col_date => 'NE(E) LE', $col_lieu => 'LIEU'] as $col => $lbl) {
+    foreach ([$col_niu => 'IDENTIFIANT UNIQUE', $col_nom => 'NOMS ET PRENOMS', $col_date => 'NE(E) LE', $col_lieu => 'LIEU'] as $col => $lbl) {
         $sheet->mergeCells("{$lettre($col)}{$row_hdr1}:{$lettre($col)}{$row_hdr2}");
         $sheet->setCellValue("{$lettre($col)}{$row_hdr1}", $lbl);
     }
@@ -164,7 +164,7 @@ function genererFeuilleFichePresence(Spreadsheet $spreadsheet, int $idx, array $
     $sheet->getRowDimension($row_hdr1)->setRowHeight(17);
     $sheet->getRowDimension($row_hdr2)->setRowHeight(17);
     $sheet->getColumnDimension($lettre($col_no))->setWidth(4);
-    $sheet->getColumnDimension($lettre($col_niu))->setWidth(15);
+    $sheet->getColumnDimension($lettre($col_niu))->setWidth(20);
     $sheet->getColumnDimension($lettre($col_nom))->setWidth(25);
     $sheet->getColumnDimension($lettre($col_date))->setWidth(11);
     $sheet->getColumnDimension($lettre($col_lieu))->setWidth(14);

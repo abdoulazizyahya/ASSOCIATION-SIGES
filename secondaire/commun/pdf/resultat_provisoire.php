@@ -43,7 +43,7 @@ $annee_suivante_lib = libelle_annee_suivante((string)$annee['libelle']);
 
 $rows = calc_liste_provisoire_comp($id_annee, $id_classe_cible);
 
-$short_labels = ['no' => 'N°', 'niu' => 'NIU', 'nom' => bt('Nom et Prénoms', 'Names'), 'date' => bt('Date naiss.', 'Date of birth'), 'lieu' => bt('Lieu naiss.', 'Place of birth'), 'sexe' => bt('Sexe', 'Sex'), 'statut' => bt('Statut', 'Status')];
+$short_labels = ['no' => 'N°', 'niu' => bt('Identifiant unique', 'Unique ID'), 'nom' => bt('Nom et Prénoms', 'Names'), 'date' => bt('Date naiss.', 'Date of birth'), 'lieu' => bt('Lieu naiss.', 'Place of birth'), 'sexe' => bt('Sexe', 'Sex'), 'statut' => bt('Statut', 'Status')];
 $largeurs     = ['no' => 10, 'niu' => 28, 'nom' => 55, 'date' => 24, 'lieu' => 32, 'sexe' => 14, 'statut' => 18];
 $def_cols = colonnes_liste_provisoire();
 $sel = [];

@@ -65,8 +65,10 @@ asso_haut('Tableau de bord');
   <div class="small"><strong>Sauvegarde complète</strong> (annuaire + toutes les écoles) :
     <?= $der_sauv ? 'dernière le ' . date('d/m/Y à H:i', $der_sauv) . ' (' . _il_y_a($der_sauv) . ')' : 'aucune pour l\'instant' ?>.
     <span class="text-muted2">Automatique chaque semaine, lancée en arrière-plan à l'ouverture de ce tableau de bord ; 14 dernières conservées.</span></div>
-  <form method="post" class="ms-auto m-0"><?= csrf_champ() ?><input type="hidden" name="action" value="sauvegarder_tout">
-    <button class="btn btn-sm btn-outline-primary" onclick="this.disabled=true;this.form.submit();this.innerHTML='Sauvegarde en cours…'"><i class="bi bi-save me-1"></i>Sauvegarder maintenant</button></form>
+  <a href="<?= APP_URL ?>/association/sauvegarde_locale.php" class="btn btn-sm btn-primary ms-auto"><i class="bi bi-usb-drive me-1"></i>Copier sur mon ordinateur / clé USB</a>
+  <?php if (est_proprietaire_association()): ?><a href="<?= APP_URL ?>/association/restauration_locale.php" class="btn btn-sm btn-outline-primary"><i class="bi bi-cloud-upload me-1"></i>Importer des sauvegardes</a><?php endif; ?>
+  <form method="post" class="m-0"><?= csrf_champ() ?><input type="hidden" name="action" value="sauvegarder_tout">
+    <button class="btn btn-sm btn-outline-primary" onclick="this.disabled=true;this.form.submit();this.innerHTML='Sauvegarde en cours…'"><i class="bi bi-hdd-network me-1"></i>Sauvegarder sur le serveur</button></form>
 </div>
 <?php if ($rapport_sauv !== null): ?><pre class="asso-card small mb-3" style="white-space:pre-wrap"><?= h($rapport_sauv) ?></pre><?php endif; ?>
 

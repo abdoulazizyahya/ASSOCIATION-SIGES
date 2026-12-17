@@ -839,14 +839,7 @@ function dessiner_bulletin_trimestriel_arabe(
 function pdf_signature_appliquer_jn_tcpdf(TCPDF $pdf, string $type_document,
                                            float $frameX, float $frameY, float $frameW, float $frameH,
                                            array $defaut): void {
-    $chemin = signature_etablissement_chemin();
-    if (!$chemin) return;
-    $pos = signature_position_lookup($type_document, $defaut);
-    $x = $frameX + $frameW * (float) $pos['x_pct'] / 100;
-    $y = $frameY + $frameH * (float) $pos['y_pct'] / 100;
-    $w = $frameW * (float) $pos['w_pct'] / 100;
-    $h = $pos['h_pct'] !== null ? $frameH * (float) $pos['h_pct'] / 100 : 0;
-    $pdf->Image($chemin, $x, $y, $w, $h);
+    signature_poser($pdf, signature_etablissement_chemin(), $type_document, 'chef_etablissement', $frameX, $frameY, $frameW, $frameH, $defaut);
 }
 
 // TCPDF est nativement UTF-8 : pas de conversion nécessaire (contrairement à pdf_u() côté FPDF).

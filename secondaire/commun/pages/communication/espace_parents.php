@@ -65,7 +65,8 @@ if ($fiches !== null) { ?>
   <div class="fiche">
     <div class="ec"><?= h($nom_ecole) ?> — Espace parents</div>
     <div><?= h(ed_nom($e)) ?> · <?= h($e['classe']) ?></div>
-    <div>Matricule : <b><?= h((string) $e['matricule']) ?></b></div>
+    <?php /* Sans identifiant unique, le matricule reste le seul moyen de connexion du parent. */ $id_fiche = ed_ident_doc($e); ?>
+    <div><?= ed_secondaire() && $id_fiche !== '' ? 'Identifiant unique' : 'Matricule' ?> : <b><?= h(ed_secondaire() && $id_fiche !== '' ? $id_fiche : (string) $e['matricule']) ?></b></div>
     <div class="code"><?= h($x['code']) ?></div>
     <div class="petit">Connexion : <?= h($lien) ?><br>Code personnel et confidentiel : ne le communiquez à personne.</div>
   </div>
@@ -97,7 +98,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         <label class="form-check-label small" for="ep_sms">Téléphone + code reçu par SMS
           <?php if (!sms_gw_actif()): ?><span class="text-warning">(passerelle SMS non configurée : indisponible)</span><?php endif; ?></label></div>
       <div class="form-check mb-2"><input class="form-check-input" type="checkbox" name="code" id="ep_code" value="1" <?= $reg['code'] ? 'checked' : '' ?>>
-        <label class="form-check-label small" for="ep_code">Matricule + code parent imprimé par l'école</label></div>
+        <label class="form-check-label small" for="ep_code">Identifiant unique (ou matricule) + code parent imprimé par l'école</label></div>
       <div class="small fw-semibold mt-2">Résultats visibles par les parents</div>
       <?php foreach ($periodes as $p): ?>
         <div class="form-check"><input class="form-check-input" type="checkbox" name="trims[]" id="ep_t<?= $p['id'] ?>" value="<?= $p['id'] ?>" <?= in_array($p['id'], array_map('intval', (array) $reg['trims']), true) ? 'checked' : '' ?>>

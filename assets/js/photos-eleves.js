@@ -75,7 +75,7 @@ window.PhotosEleves = (function () {
 
   // Recadrage manuel (overlay .crop-overlay de assets/css/style.css, même
   // présentation que form.php). Crée l'overlay à la première utilisation.
-  let cropper = null, rappel = null;
+  let cropper = null, rappel = null, titreCourant = '';
   function overlay() {
     let o = document.getElementById('peCropOverlay');
     if (o) return o;
@@ -91,7 +91,8 @@ window.PhotosEleves = (function () {
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="d"><i class="bi bi-arrow-clockwise"></i></button>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="zp"><i class="bi bi-zoom-in"></i></button>' +
       '<button type="button" class="btn btn-sm btn-outline-secondary" data-a="zm"><i class="bi bi-zoom-out"></i></button>' +
-      '<button type="button" class="btn btn-sm btn-primary ms-auto" data-a="ok"><i class="bi bi-check-lg me-1"></i>' + T('Valider') + '</button>' +
+      (window.PhotosRetouche ? '<button type="button" class="btn btn-sm btn-outline-primary ms-auto" data-a="ret"><i class="bi bi-magic me-1"></i>' + T('Retoucher') + '</button>' : '') +
+      '<button type="button" class="btn btn-sm btn-primary' + (window.PhotosRetouche ? '' : ' ms-auto') + '" data-a="ok"><i class="bi bi-check-lg me-1"></i>' + T('Valider') + '</button>' +
       '<button type="button" class="btn btn-sm btn-light" data-a="fermer">' + T('Annuler') + '</button>' +
       '</div></div>';
     document.body.appendChild(o);
@@ -104,6 +105,12 @@ window.PhotosEleves = (function () {
       else if (a === 'd') cropper.rotate(90);
       else if (a === 'zp') cropper.zoom(0.1);
       else if (a === 'zm') cropper.zoom(-0.1);
+      else if (a === 'ret') {
+        // Cadrage automatique, fond, éclairage (photos-retouche.js) ; « Retour » revient ici.
+        if (!cropper) return;
+        PhotosRetouche.ouvrirDepuis(cropper,
+          url => { const cb = rappel; fermer(); if (cb) cb(url, true); }, titreCourant);
+      }
       else if (a === 'ok') {
         const url = cropper.getCroppedCanvas({ width: LARG, height: HAUT, fillColor: '#fff' }).toDataURL('image/jpeg', QUALITE);
         const cb = rappel; fermer(); if (cb) cb(url);
@@ -117,13 +124,13 @@ window.PhotosEleves = (function () {
     if (cropper) { cropper.destroy(); cropper = null; }
     rappel = null;
   }
-  // src : dataURL/URL de l'image à recadrer ; cb(dataUrl 300×400).
+  // src : dataURL/URL de l'image à recadrer ; cb(dataUrl 300×400, retouchée ?).
   function recadrer(src, cb, titre) {
     const o = overlay();
     document.getElementById('peCropTitre').innerHTML = '<i class="bi bi-crop me-1"></i>' + (titre || T('Recadrer la photo'));
     const img = document.getElementById('peCropImg');
     if (cropper) { cropper.destroy(); cropper = null; }
-    rappel = cb;
+    rappel = cb; titreCourant = titre || '';
     img.onload = () => {
       cropper = new Cropper(img, { aspectRatio: RATIO, viewMode: 1, dragMode: 'move', background: false, autoCropArea: 0.9 });
     };

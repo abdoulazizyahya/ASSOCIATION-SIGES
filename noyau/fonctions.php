@@ -41,9 +41,11 @@ if (!empty($_POST['_formb64']) && is_string($_POST['_formb64'])) {
 // (24/10/2026) Le propriétaire choisit, dans le portail association
 // (association/signatures_documents.php), les documents qui portent la
 // signature numérique (ex. bulletin : non ; PV, relevé, tableau d'honneur :
-// oui). La personne qui imprime ne choisit plus : le paramètre GET
-// « signature » que lit chaque document est fixé ici, avant le document,
-// d'après la catégorie du script. Elle peut toujours ajuster la position.
+// oui). Catégorie activée : signature automatique, le paramètre GET
+// « signature » que lit chaque document est fixé ici. Catégorie non activée
+// (16/12/2026) : jamais automatique, mais la personne qui imprime peut la
+// demander en cochant la case de l'aperçu ; réservé au personnel connecté
+// (signature_poser()). La position reste réglable dans les deux cas.
 // Documents du personnel (attestation, prise de service) : hors règle, ils
 // suivent le circuit de validation (Paramètres → Documents enseignants).
 const SIGNATURE_CATEGORIES = [
@@ -55,10 +57,11 @@ const SIGNATURE_CATEGORIES = [
     'resultats'       => ['Résultats annuels / meilleurs élèves', true, ['/pdf/resultat_', 'resultat_annuel/excel', 'resultat_annuel_arabe/excel']],
     'scolarite'       => ['Certificats de scolarité, cartes, fiches et listes d\'élèves', true, ['certificat_scolarite', '/pdf/cartes.php', '/pdf/fiche_eleve', '/pdf/liste_eleves']],
     'finances'        => ['Rapports financiers (paiements, dépenses)', true, ['paiements/pdf_', 'primaire/pdf/finances_', 'primaire/pdf/depenses_', 'finances/excel_', 'depenses/excel_']],
+    'billet'          => ['Billets (entrée, sortie, absence, autorisation…)', true, ['billets/pdf.php']],
 ];
 /** Valeurs par défaut tant que le propriétaire n'a rien enregistré (exemple de la demande du 24/10/2026). */
 const SIGNATURE_DEFAUTS = ['bulletin' => 0, 'pv' => 1, 'releve' => 1, 'tableau_honneur' => 1, 'statistiques' => 1,
-                           'resultats' => 0, 'scolarite' => 0, 'finances' => 0];
+                           'resultats' => 0, 'scolarite' => 0, 'finances' => 0, 'billet' => 0];
 
 /** Catégorie du document généré par le script $chemin (SCRIPT_NAME par défaut), ou null. */
 function signature_categorie(?string $chemin = null): ?string {
@@ -79,12 +82,22 @@ function signature_politique(): array {
     return $p;
 }
 
-if (($__cat_sig = signature_categorie()) !== null) {
-    $_GET['signature'] = signature_politique()[$__cat_sig] ? '1' : '0';
+/** Classe CSS de la case « Signature numérique » d'une page : visible seulement si la signature y est au choix. */
+function signature_case_classe(string $cat): string {
+    return signature_politique()[$cat] ? '' : 'sig-libre';
 }
-// Fenêtre « Ajuster la position » : le document est rendu SANS signature, l'image
-// est posée par-dessus pour être déplacée (noyau/layout/footer.php, urlSansSignature()).
-if (($_GET['signature_pos'] ?? '') === '1') $_GET['signature'] = '0';
+
+if (($__cat_sig = signature_categorie()) !== null) {
+    $_GET['signature'] = signature_politique()[$__cat_sig] || ($_GET['signature'] ?? '') === '1' ? '1' : '0';
+}
+// Fenêtre « Ajuster la position » (signature_pos=1) : le document parcourt ses
+// emplacements de signature mais n'y dessine rien — il les annonce dans l'en-tête
+// X-Signatures (signature_poser()), et la fenêtre pose les images par-dessus pour
+// les déplacer (noyau/layout/footer.php). Les reçus ont un paramètre par signataire.
+if (($_GET['signature_pos'] ?? '') === '1') {
+    foreach (['signature', 'sig_intendant', 'sig_chef_etablissement', 'sig_president_apee', 'sig_tresorier_apee'] as $__p) $_GET[$__p] = '1';
+    unset($__p);
+}
 unset($__cat_sig);
 
 // Démarre la session si pas déjà démarrée
@@ -4898,14 +4911,22 @@ function niu_eleve(array $eleve): string {
 
 /**
  * Ligne d'identifiant de l'élève sur les pages publiques de vérification
- * d'un QR code (08/11/2026) : au secondaire le NIU, ou le matricule tant que
- * l'élève n'a pas encore de NIU. HTML déjà échappé, '' si aucun des deux.
+ * d'un QR code : au secondaire l'identifiant unique (NIU), jamais le
+ * matricule (17/12/2026). HTML déjà échappé, '' si l'élève n'en a pas encore.
  */
 function verif_identifiant_eleve_html(array $eleve): string {
     $niu = niu_eleve($eleve);
-    if ($niu !== '') return 'NIU : ' . h($niu);
+    if ($niu !== '') return 'Identifiant unique : ' . h($niu);
+    if (type_enseignement_courant() === 'secondaire') return '';
     $mat = id_affichage_eleve($eleve);
     return $mat !== '' ? 'Matricule : ' . h($mat) : '';
+}
+
+/** Un prénom est-il enregistré à part ? Beaucoup d'écoles ont saisi le nom
+ *  complet dans le champ « nom » : le champ « Prénom » des documents est alors
+ *  retiré au lieu d'être imprimé vide (17/12/2026). */
+function prenom_separe(?string $prenom): bool {
+    return (bool) preg_match('/\pL/u', (string) $prenom);
 }
 
 /**
@@ -5370,7 +5391,7 @@ function prive_finances_du_par_eleve(int $id_annee, ?int $id_classe = null, ?str
     if ($id_classe)  { $where[] = 'c.id=?';           $params[] = $id_classe; }
     if ($code_niveau) { $where[] = 'c.code_niveau=?'; $params[] = $code_niveau; }
     $eleves = db_all(
-        "SELECT e.id, c.id AS id_classe, c.code_niveau, c.designation, e.matricule, e.nom, e.prenom
+        "SELECT e.id, c.id AS id_classe, c.code_niveau, c.designation, e.matricule, e.niu, e.nom, e.prenom
          FROM eleve e
          JOIN inscription i ON i.id_eleve=e.id
          JOIN classe c ON c.id=i.id_classe
@@ -5853,8 +5874,55 @@ function signature_etablissement_chemin(): ?string {
 // dans ABZ_MBE (juste type_document en clé). Retourne $defaut si jamais
 // configurée (le document ne casse jamais avant paramétrage).
 function signature_position_lookup(string $type_document, array $defaut): array {
-    $pos = db_one("SELECT x_pct, y_pct, w_pct, h_pct FROM signature_position WHERE type_document=?", [$type_document]);
-    return $pos ?: $defaut;
+    return get_signature_position($type_document, 'chef_etablissement', $defaut);
+}
+
+/** Type sous lequel la position est enregistrée : un bulletin et les bulletins de toute la classe partagent la leur. */
+function signature_type_position(string $type): string {
+    return str_starts_with($type, 'bulletin_') ? preg_replace('/_classe$/', '', $type) : $type;
+}
+
+/** Libellé d'un signataire dans la fenêtre de réglage. */
+function signature_libelle(string $code): string {
+    return ['chef_etablissement' => "Chef d'établissement", 'censeur' => 'Censeur / Responsable pédagogique', 'intendant' => 'Intendant',
+            'professeur_principal' => 'Professeur principal', 'president_apee' => "Président de l'APEE", 'tresorier_apee' => "Trésorier de l'APEE",
+            'surveillant_general' => 'Surveillant général', 'secretaire' => 'Secrétaire'][$code] ?? $code;
+}
+
+/**
+ * Pose une signature dans un document (FPDF ou TCPDF), à la position enregistrée
+ * pour ce type de document et ce signataire, sinon à $defaut (en % du cadre, mm).
+ * Point de passage unique. En mode réglage (signature_pos=1), rien n'est dessiné :
+ * l'emplacement est annoncé à la fenêtre de réglage (première occurrence seulement,
+ * un type partage sa position sur toutes ses copies).
+ */
+function signature_poser($pdf, ?string $chemin, string $type, string $code, float $fx, float $fy, float $fw, float $fh, array $defaut): void {
+    if (!$chemin || !is_file($chemin)) return;
+    // Signature au choix : un lien public (QR code) ou l'espace parents ne peut pas la demander.
+    $cat = signature_categorie();
+    if ($cat !== null && !signature_politique()[$cat] && !est_connecte()
+        && !(function_exists('est_visite_association') && est_visite_association())) return;
+    $pos = get_signature_position($type, $code, $defaut);
+    $x = $fx + $fw * (float) $pos['x_pct'] / 100;
+    $y = $fy + $fh * (float) $pos['y_pct'] / 100;
+    $w = $fw * (float) $pos['w_pct'] / 100;
+    $h = $pos['h_pct'] !== null ? $fh * (float) $pos['h_pct'] / 100 : 0;
+    if (($_GET['signature_pos'] ?? '') !== '1') { $pdf->Image($chemin, $x, $y, $w, $h); return; }
+
+    static $liste = [];
+    $type = signature_type_position($type);
+    if (isset($liste["$type|$code"]) || headers_sent()) return;
+    $racine = str_replace('\\', '/', (string) realpath(__DIR__ . '/../assets/uploads')) . '/';
+    $image  = str_replace('\\', '/', (string) realpath($chemin));
+    if (!str_starts_with($image, $racine)) return;
+    $liste["$type|$code"] = [
+        'type' => $type, 'code' => $code, 'libelle' => signature_libelle($code),
+        'image' => substr($image, strlen($racine)) . '?v=' . filemtime($chemin),
+        'page' => $pdf->PageNo(), 'pw' => round($pdf->GetPageWidth(), 2), 'ph' => round($pdf->GetPageHeight(), 2),
+        'cadre' => array_map(fn($v) => round($v, 3), [$fx, $fy, $fw, $fh]),
+        'x' => round($x, 3), 'y' => round($y, 3), 'w' => round($w, 3),
+    ];
+    header('X-Signatures: ' . base64_encode(json_encode(array_values($liste), JSON_UNESCAPED_UNICODE)));
 }
 
 // ── Photo élève (BLOB) ──────────────────────────────────────
@@ -6369,6 +6437,8 @@ function get_signature_titulaires(): array {
 // ==== signature_chemin ====
 function signature_chemin(string $code): ?string {
     if ($code === 'chef_etablissement' && ($r = chef_archive_document())) return chef_archive_signature($r);   // chef de la période du document
+    // Base primaire : pas de catalogue de signataires, seulement la signature de l'établissement.
+    if (!db_colonne_existe('signature_titulaire', 'fichier')) return $code === 'chef_etablissement' ? signature_etablissement_chemin() : null;
     $fichier = db_val("SELECT fichier FROM signature_titulaire WHERE code=?", [$code]);
     if (empty($fichier)) return null;
     $chemin = __DIR__ . '/../assets/uploads/' . $fichier;
@@ -6378,6 +6448,18 @@ function signature_chemin(string $code): ?string {
 // ==== signature_configuree ====
 function signature_configuree(string $code): bool {
     return signature_chemin($code) !== null;
+}
+
+/** Au moins une signature numérique est enregistrée dans cette école (barre « Signature » de l'aperçu). */
+function signature_disponible(): bool {
+    try {
+        if (signature_etablissement_chemin()) return true;
+        if (!db_colonne_existe('signature_titulaire', 'fichier')) return false;
+        foreach (db_all("SELECT code FROM signature_titulaire WHERE fichier IS NOT NULL AND fichier<>''") as $r) {
+            if (signature_chemin((string) $r['code'])) return true;
+        }
+    } catch (\Throwable $e) {}
+    return false;
 }
 
 // ==== signature_role_autorisee ====
@@ -6448,11 +6530,19 @@ function signature_traiter_transparence(string $chemin_source, string $chemin_de
 // ==== get_signature_position ====
 // n'a encore été enregistrée pour ce document précis.
 function get_signature_position(string $type_document, string $code, array $defaut): array {
-    $pos = db_one(
-        "SELECT x_pct, y_pct, w_pct, h_pct FROM signature_position WHERE type_document=? AND code_signature=?",
-        [$type_document, $code]
-    );
-    return $pos ?? $defaut;
+    // Base primaire : pas de code_signature (un seul signataire) ; un autre
+    // signataire que le chef y garde sa position par défaut.
+    $type_document = signature_type_position($type_document);
+    if (db_colonne_existe('signature_position', 'code_signature')) {
+        $pos = db_one(
+            "SELECT x_pct, y_pct, w_pct, h_pct FROM signature_position WHERE type_document=? AND code_signature=?",
+            [$type_document, $code]
+        );
+    } else {
+        $pos = $code === 'chef_etablissement'
+            ? db_one("SELECT x_pct, y_pct, w_pct, h_pct FROM signature_position WHERE type_document=?", [$type_document]) : null;
+    }
+    return $pos ?: $defaut;
 }
 
 // ==== notifier ====
@@ -7845,7 +7935,7 @@ function libelle_annee_suivante(string $libelle): string {
 function colonnes_resultat_classe(bool $avec_classe = false): array {
     $cols = [
         'no'   => 'N°',
-        'niu'  => 'NIU',
+        'niu'  => 'Identifiant unique',
         'nom'  => 'Nom et Prénoms',
         'date' => 'Date naiss.',
         'lieu' => 'Lieu naiss.',
@@ -7871,7 +7961,7 @@ function colonnes_resultat_classe(bool $avec_classe = false): array {
 function colonnes_liste_provisoire(): array {
     return [
         'no'     => 'N°',
-        'niu'    => 'NIU',
+        'niu'    => 'Identifiant unique',
         'nom'    => 'Nom et Prénoms',
         'date'   => 'Date naiss.',
         'lieu'   => 'Lieu naiss.',
@@ -7898,7 +7988,7 @@ function libelle_moy_trim(array $row, int $i): string {
 function valeur_colonne_resultat(string $col, array $row, int $no): string {
     switch ($col) {
         case 'no':          return (string)$no;
-        case 'niu':         return id_affichage_eleve($row);
+        case 'niu':         return niu_eleve($row) ?: '—';   // jamais le matricule (17/12/2026)
         case 'nom':         return strtoupper($row['nom']) . ' ' . ($row['prenom'] ?? '');
         case 'date':        return $row['date_naiss'] ? date('d/m/Y', strtotime($row['date_naiss'])) : '—';
         case 'lieu':        return $row['lieu_naiss'] ?: '—';
@@ -7922,7 +8012,7 @@ function valeur_colonne_resultat(string $col, array $row, int $no): string {
 function valeur_colonne_provisoire(string $col, array $row, int $no): string {
     switch ($col) {
         case 'no':     return (string)$no;
-        case 'niu':    return id_affichage_eleve($row);
+        case 'niu':    return niu_eleve($row) ?: '—';
         case 'nom':    return strtoupper($row['nom']) . ' ' . ($row['prenom'] ?? '');
         case 'date':   return $row['date_naiss'] ? date('d/m/Y', strtotime($row['date_naiss'])) : '—';
         case 'lieu':   return $row['lieu_naiss'] ?: '—';

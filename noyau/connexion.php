@@ -27,6 +27,8 @@ try {
 require_once __DIR__ . '/connexion_assoc.php';   // $link_assoc (ou null) + assoc_*
 require_once __DIR__ . '/ecole_contexte.php';
 require_once __DIR__ . '/../bd/lib/licence.php';    // db_exec() ci-dessous applique le fail-closed
+if (is_file(__DIR__ . '/../bd/lib/audit_auto.php')) require_once __DIR__ . '/../bd/lib/audit_auto.php';   // journal d'audit automatique (absent : le site marche quand même)
+if (PHP_SAPI !== 'cli' && function_exists('audit_auto_fin')) register_shutdown_function('audit_auto_fin');
 
 /** @var array|null $ETAB_COURANT  Ligne annuaire de l'école active (null = contexte association ou annuaire absent). */
 $ETAB_COURANT = annuaire_dispo() ? resoudre_etablissement() : null;
@@ -336,9 +338,11 @@ function db_exec(string $sql, array $params = []): int {
             throw new RuntimeException('Licence expirée — écriture refusée. Contactez le propriétaire pour renouveler.');
         }
     }
+    if (function_exists('audit_auto_avant')) audit_auto_avant($sql);
     $stmt = _db_stmt($sql, $params);
     $n    = mysqli_stmt_affected_rows($stmt);
     mysqli_stmt_close($stmt);
+    if (function_exists('audit_auto_noter')) audit_auto_noter($sql, (int) $n);
     if (preg_match('/\b(etablissement|annee_scolaire)\b/i', $sql)) db_cache_vider();
     return (int) $n;
 }

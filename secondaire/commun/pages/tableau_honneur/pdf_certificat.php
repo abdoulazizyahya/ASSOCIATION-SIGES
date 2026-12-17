@@ -26,7 +26,7 @@ $id_trim   = (int)($_GET['trim']   ?? 0);
 $id_seq    = (int)($_GET['seq']    ?? 0);
 $id_annee  = (int)($_GET['annee']  ?? 0);
 $id_eleve_filtre = (int)($_GET['eleve'] ?? 0);
-$modele    = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3], true) ? (int)($_GET['modele'] ?? 1) : 1;
+$modele    = in_array((int)($_GET['modele'] ?? 1), [1, 2, 3, 4, 5, 6, 7, 8], true) ? (int)($_GET['modele'] ?? 1) : 1;
 $dl        = ($_GET['dl'] ?? '0') === '1';
 $vh_verif  = (string)($_GET['vh'] ?? '');
 $is_annee_mode = (($_GET['vue'] ?? '') === 'annee');
@@ -327,6 +327,12 @@ function qr_incruster_photo_th($qr_img, string $photo_path): void {
     $cote = min($pw, $ph);
     $sx = (int)(($pw - $cote) / 2); $sy = (int)(($ph - $cote) / 2);
     imagecopyresampled($qr_img, $photo, $bx + $pad, $by + $pad, $sx, $sy, $logo_size, $logo_size, $cote, $cote);
+}
+
+// Modèles 4 à 8 : les designs de la piste arabe, en français ou en anglais.
+if ($modele >= 4) {
+    require __DIR__ . '/_pdf_certificat_latin.php';
+    exit;
 }
 
 $pdf = new PDF_TH('L', 'mm', 'A4');

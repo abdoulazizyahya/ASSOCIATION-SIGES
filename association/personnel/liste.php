@@ -216,7 +216,7 @@ $ong_url = fn(string $o) => APP_URL . '/association/personnel/liste.php?onglet='
                     <input type="hidden" name="id_etab" value="<?= $c['ecole_id'] ?>">
                     <input type="hidden" name="id_user" value="<?= $c['id_user'] ?>">
                     <div class="input-group input-group-sm">
-                      <input name="pwd" type="text" class="form-control" placeholder="Nouveau mot de passe" required minlength="4" autocomplete="off">
+                      <input name="pwd" type="text" class="form-control" placeholder="Nouveau mot de passe" required autocomplete="off">
                       <button class="btn btn-outline-warning">OK</button>
                     </div>
                   </form>
@@ -303,7 +303,7 @@ $ong_url = fn(string $o) => APP_URL . '/association/personnel/liste.php?onglet='
     </div>
     <div class="col-sm-6">
       <label class="form-label small">Mot de passe provisoire</label>
-      <input name="pwd" type="text" class="form-control form-control-sm" required minlength="4" autocomplete="off">
+      <input name="pwd" type="text" class="form-control form-control-sm" required autocomplete="off">
     </div>
     <div class="col-12 mt-1">
       <button class="btn btn-primary btn-sm"><i class="bi bi-plus-lg me-1"></i>Créer le compte</button>

@@ -11,7 +11,7 @@ require_once __DIR__ . '/_layout.php';
 require_once __DIR__ . '/../bd/lib/ecole_maintenance.php';
 exiger_proprietaire_association();  // opérations lourdes : propriétaire uniquement (admin simple = sauvegarde seule)
 
-const IMPORT_TAILLE_MAX = 60 * 1024 * 1024; // 60 Mo
+const IMPORT_TAILLE_MAX = 300 * 1024 * 1024; // 300 Mo (sauvegarde complète avec photos) ; la limite du serveur PHP s'applique aussi
 
 $id = (int) ($_GET['id'] ?? 0);
 $e  = $id ? assoc_one("SELECT * FROM etablissement WHERE id=?", [$id]) : null;
@@ -21,6 +21,7 @@ $err = ''; $ok = false; $res = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_verifier();
+    @set_time_limit(0);
     $code_saisi = trim($_POST['confirm_code'] ?? '');
     $comprend   = !empty($_POST['comprend']);
 
@@ -119,6 +120,7 @@ asso_haut('Importer une base — ' . $e['nom']);
     <li>Toutes les tables actuelles de la base sont <strong>supprimées</strong>, puis remplacées par le contenu du fichier.</li>
     <li>Un <strong>backup de sécurité</strong> de l'état courant est écrit dans <span class="font-monospace">bd/sauvegardes/</span> avant destruction.</li>
     <li>Fichier accepté : export d'une base école SIGES — <span class="font-monospace">.sql</span>, <span class="font-monospace">.sql.gz</span>, ou archive <span class="font-monospace">.zip</span> (base + fichiers : logos, signatures, pièces de dossier).</li>
+    <li>Sauvegarde <strong>simple</strong> (sans images) : les photos déjà présentes dans la base sont conservées.</li>
     <li>L'annuaire association (code, sous-domaine, NIU, personnel) n'est pas modifié.</li>
   </ul>
 

@@ -25,7 +25,7 @@ if ($zip->open($tmp, ZipArchive::OVERWRITE) !== true) { http_response_code(500);
 
 $csv = fopen('php://temp', 'w+');
 fwrite($csv, "\xEF\xBB\xBF");
-fputcsv($csv, ['Fichier', 'NIU', 'Matricule', 'Nom et prénom(s)', 'Classe'], ';');
+fputcsv($csv, array_merge(['Fichier', 'NIU'], photos_est_secondaire() ? [] : ['Matricule'], ['Nom et prénom(s)', 'Classe']), ';');
 $nb = 0;
 $nom_dossier = fn(string $s) => trim(preg_replace('/[\\\/:*?"<>|]+/u', '-', $s), ' .-') ?: 'classe';
 foreach ($classes as $c) {
@@ -41,7 +41,7 @@ foreach ($classes as $c) {
         if (isset($pris[strtoupper($nom)])) $nom .= '_' . $e['id'];   // NIU/matricule en double
         $pris[strtoupper($nom)] = true;
         $zip->addFromString($dossier . $nom . '.' . $ext, $bin);
-        fputcsv($csv, [$dossier . $nom . '.' . $ext, $e['niu'], $e['mat'], $e['nom'], $c['nom']], ';');
+        fputcsv($csv, array_merge([$dossier . $nom . '.' . $ext, $e['niu']], photos_est_secondaire() ? [] : [$e['mat']], [$e['nom'], $c['nom']]), ';');
         $nb++;
     }
 }

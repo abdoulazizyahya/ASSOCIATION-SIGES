@@ -113,8 +113,8 @@ asso_haut('Membres de l\'association');
     </div>
     <div class="col-6">
       <label class="form-label small">Mot de passe *</label>
-      <input name="pwd" type="text" class="form-control form-control-sm" required minlength="8" autocomplete="off">
-      <div class="form-text small text-muted2">8 caractères minimum</div>
+      <input name="pwd" type="text" class="form-control form-control-sm" required minlength="6" autocomplete="off">
+      <div class="form-text small text-muted2">6 caractères minimum</div>
     </div>
     <div class="col-6">
       <label class="form-label small">Nom *</label>

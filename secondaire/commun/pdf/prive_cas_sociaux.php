@@ -66,8 +66,8 @@ $pdf->Ln(2);
 $w = [8, 22, 55, 25, 18, 24, 24, 24];
 $pdf->SetFont('Arial', 'B', 7);
 $pdf->SetFillColor(30, 79, 216); $pdf->SetTextColor(255, 255, 255);
-$pdf->Cell($w[0], 6, 'N°', 1, 0, 'C', true);
-$pdf->Cell($w[1], 6, pdf_u('Matricule'), 1, 0, 'C', true);
+$pdf->Cell($w[0], 6, pdf_u('N°'), 1, 0, 'C', true);
+$pdf->Cell($w[1], 6, pdf_u('Identifiant unique'), 1, 0, 'C', true);
 $pdf->Cell($w[2], 6, pdf_u('Nom et prénom'), 1, 0, 'C', true);
 $pdf->Cell($w[3], 6, pdf_u('Classe'), 1, 0, 'C', true);
 $pdf->Cell($w[4], 6, pdf_u('Réduc.'), 1, 0, 'C', true);
@@ -81,7 +81,7 @@ foreach ($cas_sociaux as $l) {
     $n++;
     if ($pdf->GetY() > $ph - 20) { $pdf->AddPage(); pdf_filigrane($pdf, $etab, $pw, $ph); }
     $pdf->Cell($w[0], 5, (string) $n, 1, 0, 'C');
-    $pdf->Cell($w[1], 5, pdf_u($l['matricule']), 1, 0, 'C');
+    $pdf->Cell($w[1], 5, pdf_u(niu_eleve($l) ?: '—'), 1, 0, 'C');
     $pdf->Cell($w[2], 5, pdf_u($l['nom'] . ' ' . ($l['prenom'] ?? '')), 1, 0, 'L');
     $pdf->Cell($w[3], 5, pdf_u($l['designation']), 1, 0, 'C');
     $pdf->Cell($w[4], 5, '-' . rtrim(rtrim(number_format($l['pourcentage'], 2, '.', ''), '0'), '.') . '%', 1, 0, 'C');

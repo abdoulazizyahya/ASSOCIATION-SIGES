@@ -231,7 +231,7 @@ $csrf = csrf_generer();
       <form method="post" class="d-flex gap-2" onsubmit="return confirm('Redéfinir le mot de passe de ce membre ?');">
         <input type="hidden" name="csrf" value="<?= h($csrf) ?>">
         <input type="hidden" name="op" value="mdp">
-        <input name="pwd" type="text" class="form-control form-control-sm" placeholder="Nouveau mot de passe" required minlength="8" autocomplete="off">
+        <input name="pwd" type="text" class="form-control form-control-sm" placeholder="Nouveau mot de passe" required minlength="6" autocomplete="off">
         <button class="btn btn-outline-warning btn-sm text-nowrap">Redéfinir</button>
       </form>
       <?php endif; ?>

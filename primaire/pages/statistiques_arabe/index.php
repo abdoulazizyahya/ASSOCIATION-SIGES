@@ -177,7 +177,7 @@ $q = fn(string $o) => "?onglet=$o&vue=$vue&classe=$id_classe";
   </div>
   <?php if (signature_etablissement_chemin()): ?>
   <div class="col-auto">
-    <div class="chk-signature form-check form-check-inline mb-0" style="user-select:none">
+    <div class="chk-signature <?= signature_case_classe('statistiques') ?> form-check form-check-inline mb-0" style="user-select:none">
       <input class="form-check-input" type="checkbox" id="chkSigExcelStatsArabe" onchange="appliquerSigExcelStatsArabe()">
       <label class="form-check-label small" for="chkSigExcelStatsArabe">Signature numérique</label>
     </div>
