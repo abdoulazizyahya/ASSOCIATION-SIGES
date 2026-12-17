@@ -83,16 +83,29 @@ function ecole_maint_lien(string $db): mysqli {
 function ecole_maint_dir_backup(): string {
     $dir = ECOLE_MAINT_DIR_BACKUP;
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
+    // Filet si le .htaccess racine n'est pas en place : jamais de dump téléchargeable.
+    if (!is_file($dir . '/.htaccess')) @file_put_contents($dir . '/.htaccess', "<IfModule mod_authz_core.c>\n  Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n  Deny from all\n</IfModule>\n");
     return $dir;
 }
 
 // ── Dump logique, écrit via un callable $w(string) ─────────────────
 //  Reprend la logique éprouvée de bd/assoc/sauvegarder_php.php
 //  (structure + données, écriture au fil de l'eau, vues après les tables).
-function ecole_dump_sql(string $db, callable $w): void {
+//  $sans_images : sauvegarde « simple » (17/12/2026) — les colonnes BLOB
+//  (photos d'élèves, images de l'école) sont écrites à NULL. La marque
+//  ECOLE_DUMP_SANS_IMAGES en tête permet à l'import de conserver les images
+//  déjà présentes au lieu de les effacer.
+const ECOLE_DUMP_SANS_IMAGES = '-- SIGES:SANS-IMAGES';
+
+function ecole_dump_sql(string $db, callable $w, bool $sans_images = false): void {
     $l = ecole_maint_lien($db);
     try {
+        if ($sans_images) $w(ECOLE_DUMP_SANS_IMAGES . "\n");
         $w("-- Export SIGES de `$db` — " . date('c') . " (bd/lib/ecole_maintenance.php)\n\n");
+        // Version de schéma : relue à l'import pour savoir quelles migrations rejouer.
+        try { $v = assoc_val("SELECT v.version FROM schema_version_etab v JOIN etablissement e ON e.id=v.id_etablissement WHERE e.db_name=?", [$db]); }
+        catch (\Throwable $ex) { $v = null; }
+        if ($v !== null && $v !== false) $w('-- SIGES:SCHEMA v' . (int) $v . "\n");
         $w("SET NAMES utf8mb4;\nSET FOREIGN_KEY_CHECKS=0;\nSET SQL_MODE='NO_AUTO_VALUE_ON_ZERO';\n\n");
 
         $tables = [];
@@ -108,14 +121,17 @@ function ecole_dump_sql(string $db, callable $w): void {
             $w("\n-- --------------------------------------------------------\n");
             $w("DROP TABLE IF EXISTS `$t`;\n" . ($cr['Create Table'] ?? '') . ";\n\n");
 
-            $cn = mysqli_query($l, "SELECT column_name FROM information_schema.columns
+            $cn = mysqli_query($l, "SELECT column_name, data_type, is_nullable FROM information_schema.columns
                                     WHERE table_schema = DATABASE() AND table_name = '"
                                     . mysqli_real_escape_string($l, $t) . "' ORDER BY ordinal_position");
-            $noms = [];
-            while ($c = mysqli_fetch_row($cn)) $noms[] = $c[0];
+            $noms = []; $lus = [];
+            while ($c = mysqli_fetch_row($cn)) {
+                $noms[] = $c[0];
+                $lus[]  = $sans_images && stripos($c[1], 'blob') !== false && strtoupper($c[2]) === 'YES' ? 'NULL' : "`$c[0]`";
+            }
             $cols = '`' . implode('`,`', $noms) . '`';
 
-            $res = mysqli_query($l, "SELECT * FROM `$t`", MYSQLI_USE_RESULT);
+            $res = mysqli_query($l, 'SELECT ' . implode(',', $lus) . " FROM `$t`", MYSQLI_USE_RESULT);
             $buf = []; $len = 0;
             while ($row = mysqli_fetch_row($res)) {
                 $vals = [];
@@ -141,14 +157,24 @@ function ecole_dump_sql(string $db, callable $w): void {
             $w("\nDROP VIEW IF EXISTS `$t`;\n" . $ddl . ";\n");
         }
 
-        $w("\nSET FOREIGN_KEY_CHECKS=1;\n");
+        // Secondaire : « bd » = photo dans photo_bin, absente d'une sauvegarde sans images.
+        if ($sans_images && isset($tables['eleve']) && ecole_maint_colonne($l, 'eleve', 'photo_bin')) {
+            $w("\nUPDATE `eleve` SET photo=NULL WHERE photo='bd' AND photo_bin IS NULL;\n");
+        }
+        $w("\nSET FOREIGN_KEY_CHECKS=1;\n-- SIGES:FIN\n");
     } finally {
         mysqli_close($l);
     }
 }
 
+function ecole_maint_colonne(mysqli $l, string $table, string $col): bool {
+    $r = mysqli_query($l, "SELECT COUNT(*) FROM information_schema.columns WHERE table_schema=DATABASE()
+                           AND table_name='$table' AND column_name='$col'");
+    return (int) mysqli_fetch_row($r)[0] > 0;
+}
+
 // ── Dump vers un fichier (.sql ou .sql.gz) ─────────────────────────
-function ecole_dump_vers_fichier(string $db, string $fichier, ?bool $gzip = null): void {
+function ecole_dump_vers_fichier(string $db, string $fichier, ?bool $gzip = null, bool $sans_images = false): void {
     if ($gzip === null) {
         $gzip = (bool) preg_match('/\.gz$/i', $fichier);
     }
@@ -160,7 +186,7 @@ function ecole_dump_vers_fichier(string $db, string $fichier, ?bool $gzip = null
         ? function (string $s) use ($fh) { gzwrite($fh, $s); }
         : function (string $s) use ($fh) { fwrite($fh, $s); };
     try {
-        ecole_dump_sql($db, $w);
+        ecole_dump_sql($db, $w, $sans_images);
     } finally {
         $gzip ? gzclose($fh) : fclose($fh);
     }
@@ -189,14 +215,66 @@ function ecole_maint_lire_gz(string $f) {
     return $s;
 }
 
+// Exécute un dump par paquets d'instructions (≈ 4 Mo) : envoyé d'un bloc, un
+// dump avec beaucoup de photos dépasse max_allowed_packet et serait refusé.
+// Coupures sûres : dans un dump SIGES / mysqldump, un retour à la ligne à
+// l'intérieur d'une valeur est toujours échappé (\\n), donc « ;<saut de ligne> »
+// termine toujours une instruction. Lève une exception à la première erreur.
+function ecole_maint_executer_sql(mysqli $l, string $sql): void {
+    $taille = strlen($sql); $debut = 0; $bloc = 4 * 1024 * 1024;
+    while ($debut < $taille) {
+        $fin = $taille;
+        if ($taille - $debut > $bloc && preg_match('/;\r?\n/', $sql, $m, PREG_OFFSET_CAPTURE, $debut + $bloc)) {
+            $fin = $m[0][1] + strlen($m[0][0]);
+        }
+        $lot = substr($sql, $debut, $fin - $debut); $debut = $fin;
+        if (trim(preg_replace('/^\s*--.*$/m', '', strlen($lot) < 5000 ? $lot : 'x')) === '') continue;
+        if (!mysqli_multi_query($l, sql_compat_serveur($l, $lot))) throw new RuntimeException(mysqli_error($l));
+        do { if ($r = mysqli_store_result($l)) mysqli_free_result($r); } while (mysqli_more_results($l) && mysqli_next_result($l));
+        if (mysqli_errno($l)) throw new RuntimeException(mysqli_error($l));
+    }
+}
+
+// Import d'une sauvegarde « sans images » : met de côté les images actuelles
+// (tables zz_img_*), puis les remet sur les mêmes lignes après l'import.
+// Un élève ne reprend sa photo que si l'id ET le nom correspondent.
+function ecole_maint_images_tables(mysqli $l): array {
+    $out = [];
+    foreach (['eleve' => [['id', 'nom', ['photo_bin']], ['id_eleve', 'Nom_elv', ['Photo_elv']]],
+              'etablissement' => [[null, null, ['photo_etab', 'filigranne_etab']]]] as $t => $formes) {
+        foreach ($formes as [$id, $nom, $cols]) {
+            if (ecole_maint_colonne($l, $t, $cols[0])) $out[$t] = [$id, $nom, $cols];
+        }
+    }
+    return $out;
+}
+function ecole_maint_images_garder(mysqli $l): void {
+    foreach (ecole_maint_images_tables($l) as $t => [$id, $nom, $cols]) {
+        mysqli_query($l, "DROP TABLE IF EXISTS `zz_img_$t`");
+        $liste = implode(',', array_map(fn($c) => "`$c`", array_merge(array_filter([$id, $nom]), $cols)));
+        mysqli_query($l, "CREATE TABLE `zz_img_$t` AS SELECT $liste FROM `$t` WHERE COALESCE(" . implode(',', array_map(fn($c) => "`$c`", $cols)) . ") IS NOT NULL"
+            . ($id ? '' : ' LIMIT 1'));
+    }
+}
+function ecole_maint_images_remettre(mysqli $l): void {
+    foreach (ecole_maint_images_tables($l) as $t => [$id, $nom, $cols]) {
+        $lien = $id ? "g.`$id`=e.`$id` AND BINARY g.`$nom`=BINARY e.`$nom`" : '1=1';
+        mysqli_query($l, "UPDATE `$t` e JOIN `zz_img_$t` g ON $lien SET " . implode(',', array_map(fn($c) => "e.`$c`=g.`$c`", $cols)));
+        mysqli_query($l, "DROP TABLE `zz_img_$t`");
+        if ($cols === ['photo_bin']) mysqli_query($l, "UPDATE `eleve` SET photo='bd' WHERE photo_bin IS NOT NULL");
+    }
+}
+
 // Supprime toutes les tables et vues de la base sélectionnée sur $l.
-function ecole_maint_drop_tout(mysqli $l): void {
+// $garder_images : laisse les tables zz_img_* (voir ci-dessus).
+function ecole_maint_drop_tout(mysqli $l, bool $garder_images = false): void {
     mysqli_query($l, "SET FOREIGN_KEY_CHECKS=0");
     $res  = mysqli_query($l, "SELECT table_name AS n, table_type AS t FROM information_schema.tables
                               WHERE table_schema = DATABASE()");
     $drop = [];
     while ($r = mysqli_fetch_assoc($res)) {
         $n = str_replace('`', '', $r['n']);
+        if ($garder_images && strpos($n, 'zz_img_') === 0) continue;
         $drop[] = $r['t'] === 'VIEW'
             ? "DROP VIEW IF EXISTS `$n`"
             : "DROP TABLE IF EXISTS `$n`";
@@ -208,9 +286,35 @@ function ecole_maint_drop_tout(mysqli $l): void {
 // ── Import : remplace INTÉGRALEMENT le contenu de $db par $sql ──────
 //  $sql : contenu SQL déjà décompressé (dump produit par ecole_dump_sql
 //  ou par mysqldump). Un backup de sécurité de l'état courant est écrit
-//  AVANT toute destruction ; en cas d'échec, son chemin est renvoyé pour
-//  restauration manuelle.
+//  AVANT toute destruction ; en cas d'échec, il est remis en place
+//  automatiquement (clé 'remis') et son chemin est renvoyé.
 //  Retour : ['ok'=>bool, 'message'=>string, 'backup'=>?string, 'tables'=>int]
+/** Motif de refus d'un dump (annuaire, fichier coupé), ou null s'il est acceptable. */
+function ecole_maint_refus_dump(string $sql): ?string {
+    if (preg_match('/CREATE TABLE (?:IF NOT EXISTS )?`(?:membre_acces|schema_version_etab)`/i', $sql)) {
+        return "C'est la base de l'ANNUAIRE de l'association, pas celle d'une école — import refusé.";
+    }
+    $tete = substr($sql, 0, 600); $fin = substr($sql, -400);
+    if ((preg_match('/^-- (Export SIGES|Sauvegarde PHP) de /m', $tete) && strpos($fin, 'SET FOREIGN_KEY_CHECKS=1;') === false)
+        || (preg_match('/^-- (MySQL|MariaDB) dump /m', $tete) && strpos($fin, '-- Dump completed') === false)) {
+        return "Fichier incomplet (la fin manque) — recopiez la sauvegarde. Base inchangée.";
+    }
+    return null;
+}
+
+/** Remet le backup de sécurité après un import raté. */
+function ecole_maint_remettre_backup(string $db, string $backup): bool {
+    try {
+        $sql = preg_match('/\.gz$/i', $backup) ? ecole_maint_lire_gz($backup) : @file_get_contents($backup);
+        if (!is_string($sql) || ecole_maint_refus_dump($sql) !== null) return false;
+        $l = ecole_maint_lien($db);
+        ecole_maint_drop_tout($l);
+        ecole_maint_executer_sql($l, $sql);
+        mysqli_close($l);
+        return true;
+    } catch (\Throwable $e) { return false; }
+}
+
 function ecole_importer_sql(string $db, string $sql): array {
     try {
         ecole_maint_garde_base($db);
@@ -229,6 +333,10 @@ function ecole_importer_sql(string $db, string $sql): array {
                            . "(aucune table `eleve` / `etablissement` détectée)."];
     }
 
+    if (($refus = ecole_maint_refus_dump($sql)) !== null) {
+        return ['ok' => false, 'message' => $refus, 'backup' => null, 'tables' => 0];
+    }
+
     // 1) Backup de sécurité de l'état courant.
     try {
         $backup = ecole_maint_backup_securite($db, 'avant_import');
@@ -237,34 +345,37 @@ function ecole_importer_sql(string $db, string $sql): array {
                 'message' => "Backup de sécurité impossible ({$e->getMessage()}) — import annulé, base inchangée."];
     }
 
+    $echec = function (string $cause, int $nb = 0) use ($db, $backup): array {
+        $remis = ecole_maint_remettre_backup($db, $backup);
+        return ['ok' => false, 'backup' => $backup, 'tables' => $nb, 'remis' => $remis,
+                'message' => $cause . ($remis ? " L'état précédent a été remis en place : aucune donnée perdue."
+                    : " La base peut être incomplète — restaurez le backup de sécurité (" . basename($backup) . ").")];
+    };
+
     // 2) Purge + chargement.
     try {
         $l = ecole_maint_lien($db);
-        ecole_maint_drop_tout($l);
+        $sans_images = strpos(substr($sql, 0, 500), ECOLE_DUMP_SANS_IMAGES) !== false;
+        if ($sans_images) ecole_maint_images_garder($l);
+        ecole_maint_drop_tout($l, $sans_images);
 
-        if (mysqli_multi_query($l, sql_compat_serveur($l, $sql))) {
-            do { if ($r = mysqli_store_result($l)) mysqli_free_result($r); } while (mysqli_more_results($l) && mysqli_next_result($l));
-        }
-        if (mysqli_errno($l)) {
-            $err = mysqli_error($l);
+        try {
+            ecole_maint_executer_sql($l, $sql);
+            if ($sans_images) ecole_maint_images_remettre($l);
+        } catch (\Throwable $ex) {
+            $err = $ex->getMessage();
             mysqli_close($l);
-            return ['ok' => false, 'backup' => $backup, 'tables' => 0,
-                    'message' => "Erreur SQL pendant l'import : $err. La base peut être incomplète — "
-                               . "restaurez le backup de sécurité (" . basename($backup) . ")."];
+            return $echec("Erreur SQL pendant l'import : $err.");
         }
         $nb = (int) mysqli_fetch_row(mysqli_query($l,
             "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = DATABASE()"))[0];
         mysqli_close($l);
     } catch (\Throwable $e) {
-        return ['ok' => false, 'backup' => $backup, 'tables' => 0,
-                'message' => "Import interrompu : {$e->getMessage()} — "
-                           . "restaurez le backup de sécurité (" . basename($backup) . ")."];
+        return $echec("Import interrompu : {$e->getMessage()}.");
     }
 
     if ($nb < 10) {
-        return ['ok' => false, 'backup' => $backup, 'tables' => $nb,
-                'message' => "Import terminé mais base incomplète ($nb tables) — "
-                           . "restaurez le backup de sécurité (" . basename($backup) . ")."];
+        return $echec("Import terminé mais base incomplète ($nb tables).", $nb);
     }
 
     return ['ok' => true, 'backup' => $backup, 'tables' => $nb,
@@ -435,7 +546,28 @@ function ecole_maint_dossiers_uploads(string $code): array {
     return [
         $racine . '/etab/' . $slug                => 'uploads/etab/' . $slug,
         $racine . '/dossiers_eleves/etab/' . $slug => 'uploads/dossiers_eleves/etab/' . $slug,
+        // Images des modèles dessinés par l'école (concepteur) : dossier au code de l'école.
+        $racine . '/gabarits/' . ecole_maint_code_gabarits($code) => 'uploads/gabarits/' . ecole_maint_code_gabarits($code),
     ];
+}
+
+function ecole_maint_code_gabarits(string $code): string {
+    return preg_replace('/[^A-Za-z0-9_-]/', '', $code);   // = gab_dossier()
+}
+
+// Anciennes photos d'élèves du secondaire encore en FICHIER (pas converties en
+// base) : [chemin absolu => chemin dans l'archive].
+function ecole_maint_photos_fichiers(string $db): array {
+    $l = ecole_maint_lien($db); $out = [];
+    if (ecole_maint_colonne($l, 'eleve', 'photo')) {
+        $r = mysqli_query($l, "SELECT photo FROM eleve WHERE photo IS NOT NULL AND photo NOT IN ('', 'bd')");
+        while ($x = mysqli_fetch_row($r)) {
+            $f = __DIR__ . '/../../assets/uploads/eleves/' . $x[0];
+            if (preg_match('/^[\w-]+\.(jpe?g|png|webp)$/i', $x[0]) && is_file($f)) $out[$f] = 'uploads/eleves/' . $x[0];
+        }
+    }
+    mysqli_close($l);
+    return $out;
 }
 
 // Ajoute récursivement le contenu d'un dossier à une archive ZIP ouverte.
@@ -487,6 +619,7 @@ function ecole_export_zip(int $id_etab, string $dest_zip): array {
         foreach (ecole_maint_dossiers_uploads($e['code']) as $abs => $prefixe) {
             $nb_fichiers += ecole_maint_zip_ajouter($zip, $abs, $prefixe);
         }
+        foreach (ecole_maint_photos_fichiers($db) as $abs => $rel) { $zip->addFile($abs, $rel); $nb_fichiers++; }
 
         $zip->addFromString('manifest.json', json_encode([
             'type'     => 'siges-export-ecole',
@@ -498,7 +631,7 @@ function ecole_export_zip(int $id_etab, string $dest_zip): array {
             'date'     => date('c'),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
-        $zip->close();
+        if (!$zip->close()) throw new RuntimeException('écriture de l\'archive incomplète (espace disque ?)');
     } catch (\Throwable $ex) {
         @unlink($tmp_sql);
         @unlink($dest_zip);
@@ -562,13 +695,18 @@ function ecole_importer_zip(int $id_etab, string $zip_path): array {
         foreach (["$racine/etab/$slug", "$racine/dossiers_eleves/etab/$slug"] as $d) {
             ecole_maint_rmdir_recursif($d);
         }
+        $gab = 'gabarits/' . ecole_maint_code_gabarits($e['code']) . '/';
         for ($i = 0; $i < $zip->numFiles; $i++) {
             $nom = $zip->getNameIndex($i);
             if (strpos($nom, 'uploads/') !== 0 || substr($nom, -1) === '/') continue;
             $cible = str_replace('\\', '/', $racine . '/' . substr($nom, strlen('uploads/')));
             // Garde-fou : rester sous assets/uploads/…/etab/<slug>/.
-            if (strpos($cible, $racine . '/') !== 0 || strpos($cible, '/etab/' . $slug . '/') === false
-                || strpos($cible, '/..') !== false) {
+            // Exceptions : images des modèles de l'école, et anciennes photos d'élèves (jamais écrasées).
+            $rel = substr($nom, strlen('uploads/'));
+            $permis = strpos($cible, '/etab/' . $slug . '/') !== false
+                || preg_match('#^' . preg_quote($gab, '#') . '[a-f0-9]{20}\.(png|jpg)$#', $rel)
+                || (preg_match('#^eleves/[\w-]+\.(jpe?g|png|webp)$#i', $rel) && !is_file($cible));
+            if (strpos($cible, $racine . '/') !== 0 || !$permis || strpos($cible, '/..') !== false) {
                 continue;
             }
             @mkdir(dirname($cible), 0775, true);
@@ -586,6 +724,82 @@ function ecole_importer_zip(int $id_etab, string $zip_path): array {
         'message'  => "Restauration complète de « {$e['nom']} » : {$res['tables']} tables + $nb_fichiers fichier(s). "
                     . "Backup de l'état précédent : " . basename((string) $res['backup']),
     ];
+}
+
+// ── Import d'un fichier de sauvegarde dans UNE école, de bout en bout ──
+//  (page association/restauration_locale.php, plusieurs écoles à la suite)
+//  Contrôle que le fichier est bien celui de cette école, ferme l'école le
+//  temps de l'import, recale la version de schéma, rejoue les migrations
+//  manquantes (sauvegarde ancienne), puis rouvre l'école.
+//  Si l'import ET le retour en arrière échouent, l'école reste fermée.
+//  Retour : ['ok','message','backup','tables','fichiers'?]
+function ecole_restaurer_fichier(int $id_etab, string $chemin, string $nom_origine): array {
+    $non = fn(string $m) => ['ok' => false, 'message' => $m, 'backup' => null, 'tables' => 0];
+    $e = assoc_one("SELECT * FROM etablissement WHERE id=?", [$id_etab]);
+    if (!$e) return $non('Établissement introuvable.');
+    $zip = (bool) preg_match('/\.zip$/i', $nom_origine);
+    $sql = false;
+    if ($zip) {
+        $z = new \ZipArchive();
+        if ($z->open($chemin) !== true) return $non('Archive .zip illisible.');
+        $m = json_decode((string) $z->getFromName('manifest.json'), true);
+        $sql = $z->getFromName('dump.sql.gz');
+        $sql = $sql !== false ? @gzdecode($sql) : $z->getFromName('dump.sql');
+        $z->close();
+        if (!empty($m['code']) && strcasecmp($m['code'], $e['code']) !== 0) {
+            return $non("Ce fichier est la sauvegarde de « {$m['code']} », pas de « {$e['code']} » — import refusé.");
+        }
+    } else {
+        $sql = preg_match('/\.gz$/i', $nom_origine) ? ecole_maint_lire_gz($chemin) : @file_get_contents($chemin);
+    }
+    if (!is_string($sql) || trim($sql) === '') return $non('Fichier illisible.');
+    if (($refus = ecole_maint_refus_dump($sql)) !== null) return $non($refus);
+
+    $tete = substr($sql, 0, 600);
+    if (preg_match('/^-- (?:Export SIGES|Sauvegarde PHP) de `(\w+)`/m', $tete, $x) && strcasecmp($x[1], $e['db_name']) !== 0) {
+        $autre = assoc_val("SELECT code FROM etablissement WHERE db_name=? AND id<>?", [$x[1], $id_etab]);
+        if ($autre) return $non("Ce fichier est la sauvegarde de « $autre », pas de « {$e['code']} » — import refusé.");
+    }
+    $type = ($e['type_enseignement'] ?? 'primaire') === 'secondaire' ? 'secondaire' : 'primaire';
+    $p = strpos($sql, 'CREATE TABLE `eleve` (');
+    if ($p !== false) {
+        $type_f = strpos(substr($sql, $p, (strpos($sql, ";\n", $p) ?: $p + 8000) - $p), '`Nom_elv`') !== false ? 'primaire' : 'secondaire';
+        if ($type_f !== $type) return $non("Sauvegarde d'une école $type_f : « {$e['code']} » est une école $type — import refusé.");
+    }
+    $version = preg_match('/^-- SIGES:SCHEMA v(\d+)/m', $tete, $x) ? (int) $x[1] : null;
+
+    $actif = (int) $e['actif'];
+    if ($actif) assoc_exec("UPDATE etablissement SET actif=0 WHERE id=?", [$id_etab]);
+    $r = $zip ? ecole_importer_zip($id_etab, $chemin) : ecole_importer_sql($e['db_name'], $sql);
+    unset($sql);
+
+    if ($r['ok']) {
+        $note = '';
+        try {
+            require_once __DIR__ . '/recalage_versions.php';
+            $actuelle = assoc_val("SELECT version FROM schema_version_etab WHERE id_etablissement=?", [$id_etab]);
+            $actuelle = $actuelle === null || $actuelle === false ? null : (int) $actuelle;
+            if ($version === null) {   // sauvegarde d'avant le 17/12/2026 : version déduite des tables présentes
+                $rv = rv_analyser_ecole($e + ['version' => $actuelle]);
+                $manque = array_filter(array_keys($rv['manque']), fn($v) => $v > $rv['reelle'] && ($actuelle === null || $v <= $actuelle));
+                if ($rv['joignable'] && $manque) $version = $rv['reelle'];
+            }
+            if ($version !== null && $version !== $actuelle) {
+                assoc_exec("INSERT INTO schema_version_etab (id_etablissement, version) VALUES (?, ?)
+                            ON DUPLICATE KEY UPDATE version=VALUES(version)", [$id_etab, $version]);
+            }
+            $mg = assoc_migrer_ecole($id_etab, false);
+            if (!$mg['ok']) $note = ' Attention, mise à niveau du schéma incomplète : ' . $mg['message'] . ' Voir la page Migrations.';
+            elseif ($mg['appliquees']) $note = ' Schéma mis à niveau (' . count($mg['appliquees']) . ' migration(s)).';
+        } catch (\Throwable $ex) {
+            $note = ' Attention, version du schéma à vérifier (page Migrations) : ' . $ex->getMessage();
+        }
+        $r['message'] = $r['tables'] . ' tables' . (isset($r['fichiers']) ? ' + ' . $r['fichiers'] . ' fichier(s)' : '') . '.' . $note;
+    }
+    $intacte = $r['ok'] || $r['backup'] === null || !empty($r['remis']);
+    if ($actif && $intacte) assoc_exec("UPDATE etablissement SET actif=1 WHERE id=?", [$id_etab]);
+    elseif ($actif) $r['message'] .= " L'école reste désactivée.";
+    return $r;
 }
 
 // Suppression récursive d'un dossier (best-effort).
