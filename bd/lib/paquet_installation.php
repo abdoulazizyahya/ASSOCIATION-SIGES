@@ -15,7 +15,7 @@ function paquet_exclu(string $rel, bool $dossier): bool {
     $nom = basename($rel);
     if (str_starts_with($nom, '~$')) return true;                          // verrous Office
     if ($dossier) {
-        return in_array($rel, ['.git', '.claude', '.idea', '.vscode', 'tests', 'deploy/archives', 'bd/sauvegardes', 'assets/app'], true)
+        return in_array($rel, ['.git', '.claude', '.idea', '.vscode', 'tests', 'deploy/archives', 'bd/sauvegardes', 'assets/app', 'APK'], true)
             || preg_match('#^assets/uploads/(etab|eleves/.+|dossiers_eleves|photos_depot/.+|profils|qr_\w+)$#', $rel);
     }
     if (in_array($rel, ['config/config.local.php', 'config.local.php', '.htaccess', 'promeducamsiges.html', 'docs/promeducamsiges.html'], true)) return true;

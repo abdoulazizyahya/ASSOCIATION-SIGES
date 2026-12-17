@@ -25,3 +25,4 @@
 *.z binary
 assets/vendor/selfie/*.txt binary
 assets/vendor/visage/*.txt binary
+assets/app/*.txt binary

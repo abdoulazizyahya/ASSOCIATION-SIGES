@@ -12,8 +12,8 @@ if (!pwa_mode_app()) { header('Location: ' . APP_URL . '/compte/login.php'); exi
 
 [$nom_app] = pwa_identite(pwa_ecole());
 $apk_inst  = pwa_apk_installee();
-$apk_der   = pwa_apk_version();
-$apk_f     = pwa_apk_fichier();
+$apk       = pwa_apk();
+$apk_der   = $apk['version'] ?? pwa_apk_version();
 $maj       = trim((string) assoc_param('nouveautes_date', ''));
 $retour    = est_connecte() ? APP_URL . '/noyau/dashboard.php' : APP_URL . '/compte/login.php';
 ?>
@@ -49,8 +49,8 @@ $retour    = est_connecte() ? APP_URL . '/noyau/dashboard.php' : APP_URL . '/com
   <div class="ligne"><span>Système SIGES</span><span>v2.0<?= $maj !== '' ? ' — mise à jour du ' . h($maj) : '' ?></span></div>
   <div class="ligne"><span>Application Android</span>
     <span><?= $apk_inst > 0 ? 'v' . $apk_inst . ($apk_inst < $apk_der ? ' (v' . $apk_der . ' disponible)' : ' (à jour)') : 'navigateur — dernière APK : v' . $apk_der ?></span></div>
-  <?php if ($apk_f !== ''): ?>
-  <div class="ligne"><span>Télécharger l'APK</span><span><a href="<?= h(APP_URL . '/assets/app/' . rawurlencode($apk_f)) ?>" download><i class="bi bi-download me-1"></i>v<?= $apk_der ?></a></span></div>
+  <?php if ($apk): ?>
+  <div class="ligne"><span>Télécharger l'APK</span><span><a href="<?= h($apk['url']) ?>"><i class="bi bi-download me-1"></i>v<?= $apk_der ?></a></span></div>
   <?php endif; ?>
 
   <div class="titre">Développeur</div>

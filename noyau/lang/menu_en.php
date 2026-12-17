@@ -127,4 +127,5 @@ return [
     'Annulation de trimestre' => 'Term cancellation',
     'Matières & coefficients' => 'Subjects & coefficients',
     'Saisie par trimestre' => 'Entry by term',
+    'Installer l\'application Android' => 'Install the Android app',
 ];

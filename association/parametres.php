@@ -103,6 +103,20 @@ asso_haut('Réglages du site');
 
 <div class="asso-card mb-3" style="max-width:720px">
   <h6 class="mb-1"><i class="bi bi-phone me-1"></i>Application Android</h6>
+  <?php $apks = pwa_apks(); $liens = pwa_assetlinks_installer(); ?>
+  <?php if ($apks): ?>
+  <div class="d-flex flex-wrap gap-2 my-2">
+    <?php foreach ($apks as $a): ?>
+    <a href="<?= h($a['url']) ?>" class="btn btn-primary btn-sm"><i class="bi bi-download me-1"></i>Télécharger l'APK
+      <?= h($a['nom']) ?> v<?= (int) $a['version'] ?> (<?= number_format($a['octets'] / 1048576, 1, ',', ' ') ?> Mo)</a>
+    <?php endforeach; ?>
+  </div>
+  <p class="small text-muted2 mb-2">Sur le téléphone : ouvrir le fichier, puis autoriser l'installation si Android le demande.
+    La page de connexion propose aussi l'application aux téléphones Android.</p>
+  <?php endif; ?>
+  <?php if ($liens === 'echec'): ?>
+  <div class="alert alert-warning py-2 small">Impossible d'écrire <span class="font-monospace">.well-known/assetlinks.json</span> à la racine du site : la barre d'adresse restera visible dans l'application.</div>
+  <?php endif; ?>
   <p class="small text-muted2 mb-3">
     L'application affiche le site en direct : les mises à jour de SIGES sont visibles sans rien réinstaller.
     Une nouvelle APK n'est nécessaire que si l'application elle-même change (icône, nom, adresse).
@@ -118,7 +132,7 @@ asso_haut('Réglages du site');
         <input type="number" min="1" name="apk_version" class="form-control form-control-sm" value="<?= pwa_apk_version() ?>">
       </div>
       <div class="col-sm-8">
-        <label class="form-label small">Fichier APK <?= pwa_apk_fichier() !== '' ? '(en ligne : <a href="' . h(APP_URL . '/assets/app/' . rawurlencode(pwa_apk_fichier())) . '">' . h(pwa_apk_fichier()) . '</a>)' : '(aucun pour l\'instant)' ?></label>
+        <label class="form-label small">Remplacer par une nouvelle APK</label>
         <input type="file" name="apk" accept=".apk" class="form-control form-control-sm">
       </div>
     </div>

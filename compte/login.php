@@ -390,6 +390,12 @@ if (preg_match_all('/\b[\p{L}]/u', $marque_defaut, $mm) && count($mm[0]) > 1) {
     <a href="<?= APP_URL ?>/compte/login.php" style="color:#3a6cff;text-decoration:none"><?= h(tm('Annuler')) ?></a>
     <?php endif; ?>
   </div>
+  <?php // Téléphone Android, hors application : proposer l'installation
+  if (!$mode_app && stripos((string) ($_SERVER['HTTP_USER_AGENT'] ?? ''), 'Android') !== false && ($apk = pwa_apk())): ?>
+  <div style="margin-top:1rem;text-align:center">
+    <a href="<?= h($apk['url']) ?>" class="btn btn-sm btn-outline-primary"><i class="bi bi-android2 me-1"></i><?= h(tm("Installer l'application Android")) ?></a>
+  </div>
+  <?php endif; ?>
   <?php if (annuaire_dispo()): ?>
   <?php // Vitrine désactivée (Réglages du site → connexion directe) : lien invisible
         // (blanc sur blanc, sans trait ni curseur de lien) ; seul qui sait où cliquer l'ouvre.

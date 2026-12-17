@@ -71,4 +71,8 @@ return [
     'Importer' => 'Import',
     'Chaque école est fermée aux utilisateurs pendant son import, puis rouverte. Gardez cette page ouverte jusqu\'à la fin. L\'annuaire ne s\'importe pas ici.' => 'Each school is closed to users during its import, then reopened. Keep this page open until the end. The directory is not imported here.',
     '(sans images) : les photos déjà présentes dans la base sont conservées.' => '(without images): photos already in the database are kept.',
+    'Télécharger l\'APK SIGES v{n} ({n} Mo)' => 'Download the SIGES APK v{n} ({n} MB)',
+    'Télécharger l\'APK PROMEDUCAM v{n} ({n} Mo)' => 'Download the PROMEDUCAM APK v{n} ({n} MB)',
+    'Sur le téléphone : ouvrir le fichier, puis autoriser l\'installation si Android le demande. La page de connexion propose aussi l\'application aux téléphones Android.' => 'On the phone: open the file, then allow the installation if Android asks. The login page also offers the app to Android phones.',
+    'Remplacer par une nouvelle APK' => 'Replace with a new APK',
 ];
