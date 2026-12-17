@@ -17,6 +17,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'sauve
     journaliser_action('sauvegarde_auto', null, 'manuelle : ' . (preg_match('/=== (\d+ OK, \d+ KO)/', $rapport_sauv, $m) ? $m[1] : 'voir rapport'));
 }
 
+require_once __DIR__ . '/../noyau/pwa.php';
+pwa_assetlinks_installer();   // lien site ↔ application Android, écrit une seule fois
+
 $c   = assoc_cockpit();
 $tot = $c['total'];
 

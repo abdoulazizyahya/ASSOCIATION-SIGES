@@ -65,6 +65,9 @@
 /deploy/archives/
 /assets/uploads/gabarits/
 
+# Dépôt des APK reçues (copies distribuées : assets/app/)
+/APK/
+
 # Clé privée de signature des zips de mise à jour (deploy/outils/generer_cle_maj.php) : jamais en dépôt
 /deploy/cles/
 

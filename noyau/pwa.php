@@ -12,6 +12,7 @@
 // peut contrôler que les adresses situées sous son propre dossier.
 //   index.php?pwa=manifest   → manifest JSON de l'application
 //   index.php?pwa=sw         → service worker (aucun cache)
+//   index.php?pwa=apk        → application Android à télécharger
 //   index.php?pwa=icone&t=512 → icône carrée PNG (logo de l'école, sinon sigle)
 //
 // Après la première connexion réussie, nom et icône sont ceux de l'école de
@@ -88,6 +89,8 @@ JS;
         exit;
     }
 
+    if ($quoi === 'apk') pwa_apk_envoyer((string) ($_GET['site'] ?? ''));
+
     // Manifest : une seule application, ouverte sur la connexion ; nom et
     // icônes de l'école de l'appareil (adresse des icônes propre à l'école).
     $q = $ecole ? '&ec=' . rawurlencode($ecole['code']) : '';
@@ -163,10 +166,89 @@ function pwa_apk_version(): int {
     return max(1, (int) (function_exists('assoc_param') ? assoc_param('apk_version', '1') : 1));
 }
 
-// Fichier APK déposé sur le site (assets/app/), ou '' s'il n'y en a pas.
-function pwa_apk_fichier(): string {
+// APK livrées avec SIGES, par site (17/12/2026). Rangées en « .apk.txt » : la
+// page Mise à jour n'accepte pas l'extension .apk ; index.php?pwa=apk les rend
+// sous leur vrai nom. « cert » : empreinte du certificat de signature, pour
+// .well-known/assetlinks.json (sans lui, l'application montre la barre d'adresse).
+// promeducam : application créée par Chrome (WebAPK signée par Google) — elle
+// exige Chrome sur le téléphone et n'utilise pas assetlinks.json.
+const PWA_APK = [
+    'siges.beero.cm' => ['fichier' => 'siges-v1.apk.txt', 'version' => 1, 'nom' => 'SIGES', 'paquet' => 'cm.beero.siges',
+        'cert' => '91:1A:33:73:09:07:49:35:5C:5E:7A:C3:66:83:37:C1:56:9C:FF:20:BF:09:56:A5:57:24:0D:BF:B8:AA:63:98'],
+    'promeducam.beero.cm' => ['fichier' => 'promeducam-v1.apk.txt', 'version' => 1, 'nom' => 'PROMEDUCAM', 'paquet' => '', 'cert' => ''],
+];
+
+function pwa_site(): string {
+    return preg_replace('/^www\.|:\d+$/', '', strtolower((string) ($_SERVER['HTTP_HOST'] ?? '')));
+}
+
+/**
+ * APK à télécharger : [site => ['site','chemin','version','nom','octets','url']].
+ * Sur un site connu : la sienne (celle déposée dans Réglages si elle est au
+ * moins aussi récente). Ailleurs (ordinateur local) : toutes.
+ */
+function pwa_apks(): array {
+    $site = pwa_site(); $dossier = __DIR__ . '/../assets/app/'; $out = [];
+    foreach (isset(PWA_APK[$site]) ? [$site => PWA_APK[$site]] : PWA_APK as $s => $a) {
+        if (is_file($dossier . $a['fichier'])) $out[$s] = ['chemin' => $dossier . $a['fichier'], 'version' => $a['version'], 'nom' => $a['nom']];
+    }
     $f = function_exists('assoc_param') ? (string) assoc_param('apk_fichier', '') : '';
-    return ($f !== '' && strpos($f, '..') === false && is_file(__DIR__ . '/../assets/app/' . $f)) ? $f : '';
+    if (preg_match('/^[\w-]+-v(\d+)\.apk$/', $f, $m) && is_file($dossier . $f) && (int) $m[1] >= ($out[$site]['version'] ?? 0)) {
+        $nom = PWA_APK[$site]['nom'] ?? 'SIGES';
+        $out = [$site => ['chemin' => $dossier . $f, 'version' => (int) $m[1], 'nom' => $nom]] + $out;
+    }
+    foreach ($out as $s => &$a) {
+        $a += ['site' => $s, 'octets' => (int) filesize($a['chemin']),
+               'url' => APP_URL . '/index.php?pwa=apk&site=' . rawurlencode($s) . '&v=' . $a['version']];
+    }
+    return $out;
+}
+
+/** L'APK de ce site, ou null. */
+function pwa_apk(): ?array {
+    $l = pwa_apks();
+    return $l[pwa_site()] ?? null;
+}
+
+/** index.php?pwa=apk&site=… : envoi du fichier (public, comme l'application elle-même). */
+function pwa_apk_envoyer(string $site): void {
+    $l = pwa_apks();
+    $a = $l[$site] ?? ($site === '' ? (pwa_apk() ?? reset($l)) : null);
+    while (ob_get_level() > 0) ob_end_clean();
+    if (!$a) { http_response_code(404); header('Content-Type: text/plain; charset=UTF-8'); exit('Application introuvable.'); }
+    header('Content-Type: application/vnd.android.package-archive');
+    header('Content-Disposition: attachment; filename="' . $a['nom'] . '-v' . $a['version'] . '.apk"');
+    header('Content-Length: ' . $a['octets']);
+    header('Cache-Control: no-cache');
+    readfile($a['chemin']);
+    exit;
+}
+
+/**
+ * Écrit .well-known/assetlinks.json (lien site ↔ application) s'il manque.
+ * Le .htaccess voisin l'autorise : celui de la racine interdit les .json.
+ * Retour : 'ok', 'inutile' ou 'echec'.
+ */
+function pwa_assetlinks_installer(?string $racine = null, ?string $site = null): string {
+    $a = PWA_APK[$site ?? pwa_site()] ?? null;
+    if (!$a || $a['cert'] === '') return 'inutile';
+    if ($racine === null) {
+        $racine = realpath(__DIR__ . '/..');
+        if (APP_URL !== '' || $racine === false) return 'inutile';   // le fichier n'est lu qu'à la racine du domaine
+    }
+    $f = $racine . '/.well-known/assetlinks.json';
+    $liste = is_file($f) ? json_decode((string) @file_get_contents($f), true) : [];
+    if (!is_array($liste)) return 'echec';   // fichier abîmé ou étranger : on n'y touche pas
+    foreach ($liste as $x) {
+        if (($x['target']['package_name'] ?? '') === $a['paquet'] && in_array($a['cert'], (array) ($x['target']['sha256_cert_fingerprints'] ?? []), true)) return 'ok';
+    }
+    $liste[] = ['relation' => ['delegate_permission/common.handle_all_urls'],
+                'target' => ['namespace' => 'android_app', 'package_name' => $a['paquet'], 'sha256_cert_fingerprints' => [$a['cert']]]];
+    if (!is_dir(dirname($f)) && !@mkdir(dirname($f), 0755, true)) return 'echec';
+    if (!is_file(dirname($f) . '/.htaccess')) {
+        @file_put_contents(dirname($f) . '/.htaccess', "<Files \"assetlinks.json\">\n  Require all granted\n</Files>\n");
+    }
+    return @file_put_contents($f, json_encode($liste, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n") !== false ? 'ok' : 'echec';
 }
 
 // Version de l'APK installée sur cet appareil (cookie posé par la connexion), 0 = navigateur.
@@ -178,13 +260,13 @@ function pwa_apk_installee(): int {
 // plus ancienne que la version distribuée, et si le fichier est en ligne).
 function pwa_bandeau_apk(): string {
     $inst = pwa_apk_installee();
-    $der  = pwa_apk_version();
-    $f    = pwa_apk_fichier();
-    if ($inst <= 0 || $inst >= $der || $f === '') return '';
+    $a    = pwa_apk();
+    $der  = $a['version'] ?? 0;   // version du FICHIER proposé, pas celle en préparation
+    if ($inst <= 0 || $inst >= $der) return '';
     return '<div style="position:fixed;left:0;right:0;bottom:0;z-index:2000;background:#1e4fd8;color:#fff;'
          . 'padding:.6rem 1rem;font-size:.85rem;display:flex;gap:.8rem;align-items:center;justify-content:center;flex-wrap:wrap">'
          . '<span><i class="bi bi-phone me-1"></i>Nouvelle version de l\'application disponible (v' . $der . ', vous avez la v' . $inst . ').</span>'
-         . '<a href="' . h(APP_URL . '/assets/app/' . rawurlencode($f)) . '" download style="background:#fff;color:#1e4fd8;'
+         . '<a href="' . h($a['url']) . '" style="background:#fff;color:#1e4fd8;'
          . 'border-radius:6px;padding:.25rem .8rem;font-weight:700;text-decoration:none">Télécharger</a></div>';
 }
 
