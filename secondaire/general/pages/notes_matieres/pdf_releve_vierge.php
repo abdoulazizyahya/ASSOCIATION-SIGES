@@ -271,7 +271,7 @@ foreach ($classes_a_generer as $classe) {
         for ($i = 0; $i < $nb_eval; $i++) {
             $pdf->SetXY($x, $y);
             $note = $mode_rv === 'rempli' ? ($notes_rv[(int) $el['id']][(int) $seqs_rv[$i]['id']] ?? null) : null;
-            $pdf->Cell($w_eval, $h_row, $note === null ? '' : rtrim(rtrim(number_format($note, 2, ',', ''), '0'), ','), 1, 0, 'C');
+            $pdf->Cell($w_eval, $h_row, $note === null ? '' : number_format($note, 2, ',', ''), 1, 0, 'C');
             $x += $w_eval;
         }
         $pdf->SetXY($ml, $y + $h_row);

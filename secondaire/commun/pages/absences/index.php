@@ -73,14 +73,22 @@ if ($id_classe) {
     if ($id_matiere && !in_array($id_matiere, $ids_mat_ok)) $id_matiere = 0;
 }
 
-// ── Séquence active (verrouillée, pas de choix possible) ────────────
+// ── Séquence : au choix parmi celles du trimestre en cours (18/12/2026) ──
+// Avant : seule la séquence active. Désormais les deux séquences du trimestre
+// de la séquence active (ex. une absence à la 1re séquence justifiée pendant
+// la 2e) ; jamais celles d'un autre trimestre. Par défaut : la séquence active.
 $seq_active = db_one(
     "SELECT s.*, t.libelle AS trim_lib FROM sequence s
      JOIN trimestre t ON t.id=s.id_trim
      WHERE s.active=1 AND t.id_annee=? LIMIT 1",
     [$id_annee]
 );
-$id_seq = $seq_active ? (int)$seq_active['id'] : 0;
+$seqs_trim = $seq_active
+    ? db_all("SELECT id, libelle FROM sequence WHERE id_trim=? ORDER BY id", [(int)$seq_active['id_trim']])
+    : [];
+if (!in_array($id_seq, array_map('intval', array_column($seqs_trim, 'id')), true)) {
+    $id_seq = $seq_active ? (int)$seq_active['id'] : 0;
+}
 
 // ── Élèves + notes + statut de justification ────────────────────────
 $eleves = [];
@@ -169,11 +177,13 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
         </select>
       </div>
       <div class="col-md-3">
-        <label class="form-label mb-1 d-block" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Séquence</label>
+        <label class="form-label mb-1" style="font-size:.78rem;font-weight:600;color:#1a3c6b">Séquence <span class="fw-normal text-muted">(<?= $seq_active ? h($seq_active['trim_lib']) : '' ?>)</span></label>
         <?php if ($seq_active): ?>
-          <span class="badge" style="background:#dbe4f5;color:#1a3c6b;font-size:.8rem;padding:7px 14px">
-            <i class="bi bi-calendar3 me-1"></i><?= h($seq_active['trim_lib'] . ' — ' . $seq_active['libelle']) ?> (en cours)
-          </span>
+          <select name="seq" class="form-select form-select-sm" onchange="this.form.submit()">
+            <?php foreach ($seqs_trim as $s): ?>
+              <option value="<?= (int)$s['id'] ?>" <?= $id_seq === (int)$s['id'] ? 'selected' : '' ?>><?= h($s['libelle']) ?><?= (int)$s['id'] === (int)$seq_active['id'] ? ' (en cours)' : '' ?></option>
+            <?php endforeach; ?>
+          </select>
         <?php else: ?>
           <span class="text-danger" style="font-size:.8rem"><i class="bi bi-exclamation-triangle me-1"></i>Aucune séquence active</span>
         <?php endif; ?>
@@ -234,7 +244,7 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
             <td class="text-muted"><?= $i+1 ?></td>
             <td class="fw-semibold"><?= h(strtoupper($el['nom']).' '.($el['prenom']??'')) ?></td>
             <td style="font-size:.78rem"><?= $el['serie'] ? h($el['serie']) : '<span class="text-muted">—</span>' ?></td>
-            <td><?= $el['a_note'] ? h(rtrim(rtrim(number_format($el['note'],2,'.',''),'0'),'.')) : '<span class="text-muted">—</span>' ?></td>
+            <td><?= $el['a_note'] ? h(number_format($el['note'], 2, '.', '')) : '<span class="text-muted">—</span>' ?></td>
             <td>
               <?php if ($el['a_note']): ?>
                 <span class="badge bg-secondary">Note saisie</span>

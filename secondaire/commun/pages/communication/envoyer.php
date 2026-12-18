@@ -86,7 +86,7 @@ $eleves_de = function (int $cl) use ($secondaire, $id_annee, $val_annee): array 
                 JOIN inscrire i ON i.id_eleve=e.id_eleve AND i.IDClasses=? AND i.val_annee=? WHERE e.statut='actif' ORDER BY e.Nom_elv, e.Prenom_elv", [$cl, $val_annee]));
 };
 $fmt_f = fn(float $v) => number_format($v, 0, ',', ' ');
-$fmt_n = fn(?float $v) => $v === null ? '-' : rtrim(rtrim(number_format($v, 2, ',', ''), '0'), ',');
+$fmt_n = fn(?float $v) => $v === null ? '-' : number_format($v, 2, ',', '');
 
 // ── Construction des destinataires ──
 $lignes = []; $ignores = 0; $sans_num = 0;

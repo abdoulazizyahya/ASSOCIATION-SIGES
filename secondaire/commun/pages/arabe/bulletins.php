@@ -68,7 +68,7 @@ if ($res) {
 }
 if ($id_eleve && (!$res || !isset($res['eleves'][$id_eleve]))) $id_eleve = 0;
 
-$fmt = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+$fmt = fn(?float $v): string => $v === null ? '—' : number_format($v, 2, '.', '');
 $etab_sig_bull = signature_configuree('chef_etablissement');
 
 function url_bull_ar(int $id_classe, int|string $trim, array $q = [], bool $dl = false): string {

@@ -101,7 +101,7 @@ function calc_stats_classe(int $id_classe, int $id_annee, string $vue, int $id_t
     ];
 }
 
-$fmt = fn(?float $v): string => $v===null?'—':rtrim(rtrim(number_format($v,2,'.',''),'0'),'.');
+$fmt = fn(?float $v): string => $v===null?'—':number_format($v, 2, '.', '');
 
 // Table M/F/T "bilan classe" (Classés/Moy&lt;10/Moy&ge;10/Félicit./Encour./
 // T.H/Avert.T/Blâme T) + ligne SOUS-TOTAL — mêmes colonnes que le fichier

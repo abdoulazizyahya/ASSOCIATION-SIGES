@@ -66,7 +66,7 @@ function uc(string $s): string {
 	return mb_convert_encoding($s, 'Windows-1252', 'UTF-8');
 }
 
-$fmt = fn(?float $v): string => $v === null ? uc('—') : rtrim(rtrim(number_format($v,2,'.',''),'0'),'.');
+$fmt = fn(?float $v): string => $v === null ? uc('—') : number_format($v, 2, '.', '');
 
 // Calcul stats classe (compétences/APC — voir prompt_continuite du
 // 07/08/2026 ; $vue==='annee' moyenne les moyennes trimestrielles).

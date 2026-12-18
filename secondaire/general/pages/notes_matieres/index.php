@@ -1145,11 +1145,11 @@ function majCote(inp) {
         <tr <?= $no_note?'style="opacity:.5"':'' ?>>
           <td class="text-muted"><?= $i+1 ?></td>
           <td class="fw-semibold"><?= h(strtoupper($r['nom']).' '.($r['prenom']??'').($r['homonyme']??'')) ?></td>
-          <td class="text-center"><span style="background:#f3f4f6;padding:2px 8px;border-radius:8px;font-weight:600"><?= $r['note_src']!==null ? rtrim(rtrim(number_format((float)$r['note_src'],2,'.',''),'0'),'.') : '—' ?></span></td>
+          <td class="text-center"><span style="background:#f3f4f6;padding:2px 8px;border-radius:8px;font-weight:600"><?= $r['note_src']!==null ? number_format((float)$r['note_src'], 2, '.', '') : '—' ?></span></td>
           <?php if ($ajust!=0): ?><td class="text-center" style="color:<?= $ajust>0?'#15803d':'#dc2626' ?>"><?= $r['note_src']!==null?($ajust>0?'+':'').$ajust:'—' ?></td><?php endif; ?>
           <td class="text-center">
             <?php if ($r['note_dst']!==null): ?>
-              <span style="background:<?= $capped?'#fef3c7':'#d1fae5' ?>;color:<?= $capped?'#92400e':'#065f46' ?>;padding:2px 8px;border-radius:8px;font-weight:700"><?= rtrim(rtrim(number_format((float)$r['note_dst'],2,'.',''),'0'),'.') ?></span>
+              <span style="background:<?= $capped?'#fef3c7':'#d1fae5' ?>;color:<?= $capped?'#92400e':'#065f46' ?>;padding:2px 8px;border-radius:8px;font-weight:700"><?= number_format((float)$r['note_dst'], 2, '.', '') ?></span>
             <?php else: ?><span class="text-muted">—</span><?php endif; ?>
           </td>
           <td class="text-center" style="font-size:.72rem">
