@@ -96,23 +96,25 @@ if ($verso) {
     }
 }
 
-// ── Dimensions ────────────────────────────────────────────────
-$marge  = 8; $ecart = 3;
-$page_w = 210; $page_h = 297;
-$cW = min($format['largeur_mm'], $page_w - 2 * $marge);
-$cH = min($format['hauteur_mm'], $page_h - 2 * $marge);
-
-$nb_col  = max(1, (int)(($page_w - 2 * $marge + $ecart) / ($cW + $ecart)));
-$nb_lig  = max(1, (int)(($page_h - 2 * $marge + $ecart) / ($cH + $ecart)));
-$per_pag = $nb_col * $nb_lig;
+// ── Dimensions et mise en page (Apparence des documents → Cartes) ──
+// Marges, écarts entre cartes, centrage, décalage d'imprimante, contour et
+// repères de coupe réglables par l'école ; par défaut 10 cartes CR80 par A4.
+require_once __DIR__ . '/../../noyau/partage/apparence_docs.php';
+$page_w  = 210; $page_h = 297;
+$grille  = app_cartes_grille((float) $format['largeur_mm'], (float) $format['hauteur_mm'], app_cartes_page(), $page_w, $page_h);
+$cW      = $grille['cW'];
+$cH      = $grille['cH'];
+$per_pag = $grille['par_page'];
+// Aperçu (Apparence des documents) : la feuille entière remplie avec l'élève d'exemple.
+if (!empty($_GET['app_apercu']) && ($_GET['app_planche'] ?? '') === '1' && count($eleves) === 1) $eleves = array_fill(0, $per_pag, $eleves[0]);
 
 // Enveloppé dans un try/catch — voir fonctions.php::pdf_erreur_generation()
 // (jamais de fatal error brut ; ce document est public via QR et/ou
 // consulté par du personnel qui ne doit pas voir de trace technique).
 try {
 $pdf = new FPDF('P', 'mm', 'A4');
-require_once __DIR__ . '/../../noyau/partage/apparence_docs.php'; app_appliquer_doc($pdf, 'cartes');   // Apparence des documents
-$pdf->SetMargins($marge, $marge, $marge);
+app_appliquer_doc($pdf, 'cartes');   // Apparence des documents
+$pdf->SetMargins(0, 0, 0);
 $pdf->SetAutoPageBreak(false);
 
 $fn_recto = 'dessiner_carte_' . $id_modele;
@@ -130,23 +132,22 @@ foreach ($groupes as $g) array_push($lots, ...array_chunk($g, $per_pag));
 foreach ($lots as $lot) {
     $pdf->AddPage();
     foreach ($lot as $pos => $el) {
-        $col = $pos % $nb_col; $lig = (int)($pos / $nb_col);
-        $x = $marge + $col * ($cW + $ecart); $y = $marge + $lig * ($cH + $ecart);
+        [$x, $y] = app_cartes_position($grille, $pos);
         bulletin_fixer_langue((int) ($el['id_classe_insc'] ?? 0));   // section anglophone : carte en anglais d'abord
         $fn_recto($pdf, $el, $etab, $val_annee, $x, $y, $cW, $cH);
     }
+    app_cartes_habillage($pdf, $grille, count($lot));
     // Copyright standard du système sur la planche d'impression (pas sur
     // chaque carte individuelle — voir pdf_copyright(), primaire/pdf/header_pdf.php).
     pdf_copyright($pdf, $page_w, $page_h, 4);
     if ($verso) {
         $pdf->AddPage();
         foreach ($lot as $pos => $el) {
-            $col = $pos % $nb_col; $lig = (int)($pos / $nb_col);
-            if ($flip === 'long') { $col = $nb_col - 1 - $col; } else { $lig = $nb_lig - 1 - $lig; }
-            $x = $marge + $col * ($cW + $ecart); $y = $marge + $lig * ($cH + $ecart);
+            [$x, $y] = app_cartes_position($grille, $pos, true, $flip);   // reflet selon le sens de retournement
             bulletin_fixer_langue((int) ($el['id_classe_insc'] ?? 0));
             $fn_verso($pdf, $el, $etab, $parents_idx[$el['id_eleve']] ?? null, $x, $y, $cW, $cH);
         }
+        app_cartes_habillage($pdf, $grille, count($lot), true, $flip);
         pdf_copyright($pdf, $page_w, $page_h, 4);
     }
 }

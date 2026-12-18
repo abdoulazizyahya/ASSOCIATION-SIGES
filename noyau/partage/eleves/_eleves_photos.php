@@ -10,6 +10,8 @@
 //   2. séance photo au téléphone (photos_seance.php, via QR code) ;
 //   3. import en lot (appareil numérique / dossier : association par
 //      NIU, matricule ou nom dans le nom du fichier, sinon par ordre) ;
+//   6. retouche des photos DÉJÀ enregistrées (fond, éclairage, cadrage) :
+//      toute la classe (bouton) ou un élève (baguette sur sa carte) ;
 //   5. export ZIP (photos_export.php) : fichiers nommés par NIU, sinon matricule,
 //      réimportables tels quels les années suivantes.
 //   4. planche scannée (photos 4x4 collées en grille sur une feuille).
@@ -61,6 +63,10 @@ $url_seance = ($https ? 'https' : 'http') . '://' . hote_verif_reseau() . photos
       </button>
       <button type="button" class="btn btn-outline-primary btn-sm" onclick="document.getElementById('phFichiersLot').click()">
         <i class="bi bi-images me-1"></i>Importer des photos
+      </button>
+      <button type="button" class="btn btn-outline-primary btn-sm" onclick="photosRetoucherExistantes()" <?= $nb_avec ? '' : 'disabled' ?>
+              title="Changer le fond, régler l'éclairage et la netteté des photos déjà enregistrées de la classe">
+        <i class="bi bi-magic me-1"></i>Retoucher les photos enregistrées
       </button>
       <button type="button" class="btn btn-outline-secondary btn-sm" onclick="document.getElementById('phFichierPlanche').click()">
         <i class="bi bi-grid-3x3 me-1"></i>Planche scannée
@@ -127,6 +133,10 @@ $url_seance = ($https ? 'https' : 'http') . '://' . hote_verif_reseau() . photos
         <span class="ph-badge badge <?= $e['photo'] ? 'bg-success' : 'bg-warning text-dark' ?>" id="phBadge<?= $e['id'] ?>">
           <?= $e['photo'] ? '<i class="bi bi-check-lg"></i>' : 'Sans photo' ?>
         </span>
+        <button type="button" class="ph-retoucher btn btn-sm btn-light text-primary <?= $e['photo'] ? '' : 'd-none' ?>" id="phRetouche<?= $e['id'] ?>"
+                title="Retoucher cette photo (fond, éclairage, cadrage)" onclick="event.stopPropagation(); photosRetoucherUne(<?= $e['id'] ?>)">
+          <i class="bi bi-magic"></i>
+        </button>
         <button type="button" class="ph-suppr btn btn-sm btn-light text-danger <?= $e['photo'] ? '' : 'd-none' ?>" id="phSuppr<?= $e['id'] ?>"
                 title="Supprimer la photo" onclick="event.stopPropagation(); photosSupprimer(<?= $e['id'] ?>)">
           <i class="bi bi-trash"></i>

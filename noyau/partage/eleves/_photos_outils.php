@@ -16,7 +16,8 @@ require_once __DIR__ . '/_photos_depot_lib.php';
   .ph-cadre img { width:100%; height:100%; object-fit:cover; display:block; }
   .ph-badge { position:absolute; top:4px; right:4px; font-size:.62rem; }
   .ph-suppr { position:absolute; bottom:4px; right:4px; padding:1px 6px; font-size:.75rem; opacity:.85; }
-  .ph-suppr:hover { opacity:1; }
+  .ph-suppr:hover, .ph-retoucher:hover { opacity:1; }
+  .ph-retoucher { position:absolute; bottom:4px; left:4px; padding:1px 6px; font-size:.75rem; opacity:.85; }
   .ph-carte.ph-envoi .ph-cadre::after { content:''; position:absolute; inset:0; background:rgba(255,255,255,.6) url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 50 50"><circle cx="25" cy="25" r="20" fill="none" stroke="%231e4fd8" stroke-width="5" stroke-dasharray="90 60"><animateTransform attributeName="transform" type="rotate" from="0 25 25" to="360 25 25" dur="0.8s" repeatCount="indefinite"/></circle></svg>') center no-repeat; }
   .ph-revue-mini { width:54px; height:72px; object-fit:cover; border-radius:4px; border:1px solid #ddd; }
   #phPlancheCanvas { max-width:100%; border:1px solid #ddd; background:#fafafa; }
@@ -220,6 +221,7 @@ function phMarquerCarte(id, etat, url) {
     carte.classList.toggle('ph-sans', !avec);
     document.getElementById('phImg' + id).src = url;
     document.getElementById('phSuppr' + id).classList.toggle('d-none', !avec);
+    document.getElementById('phRetouche' + id)?.classList.toggle('d-none', !avec);
     const b = document.getElementById('phBadge' + id);
     b.className = 'ph-badge badge ' + (avec ? 'bg-success' : 'bg-warning text-dark');
     b.innerHTML = avec ? '<i class="bi bi-check-lg"></i>' : 'Sans photo';
@@ -263,9 +265,10 @@ async function photosFichierUnique(input) {
   } catch (err) { alert(err.message); }
 }
 
-// ── Revue commune (import en lot / planche) ─────────────────────────
+// ── Revue commune (import en lot / planche / photos enregistrées) ───
 // Élément : { src (base du recadrage manuel), data (300×400), libelle,
-//             id (élève ou 0 = ignorer), methode, vide }
+//             id (élève ou 0 = ignorer), methode, vide,
+//             existante (photo déjà enregistrée : renvoyée seulement si modifiée) }
 let phRevue = [];
 function phOrdreCibles(exclus) {
   const d = phDonnees(), seul = document.getElementById('phSansPhoto')?.checked;
@@ -275,6 +278,7 @@ function phOuvrirRevue(titre, aide) {
   document.getElementById('phRevueTitre').textContent = titre;
   document.getElementById('phRevueAide').innerHTML = aide;
   document.getElementById('phRevueBtn').disabled = false;
+  document.getElementById('phLotCadre').checked = true;   // décoché ensuite pour les photos enregistrées
   phRendreRevue();
   bootstrap.Modal.getOrCreateInstance(document.getElementById('phModalRevue')).show();
 }
@@ -282,23 +286,24 @@ function phRendreRevue() {
   const d = phDonnees();
   const opts = ['<option value="0">— Ignorer cette photo —</option>']
     .concat(d.eleves.map(e => '<option value="' + e.id + '">' + phEchapper(e.nom + (e.niu || e.mat ? ' (' + (e.niu || e.mat) + ')' : '')) + (e.photo ? ' • a déjà une photo' : '') + '</option>'));
-  const badge = { niu: ['success', 'NIU'], matricule: ['success', 'matricule'], nom: ['success', 'nom'], ordre: ['warning text-dark', 'par ordre — à vérifier'], manuel: ['primary', 'choix manuel'], vide: ['secondary', 'case vide'], aucun: ['secondary', 'non associée'] };
+  const badge = { existante: ['secondary', 'photo enregistrée'], niu: ['success', 'NIU'], matricule: ['success', 'matricule'], nom: ['success', 'nom'], ordre: ['warning text-dark', 'par ordre — à vérifier'], manuel: ['primary', 'choix manuel'], vide: ['secondary', 'case vide'], aucun: ['secondary', 'non associée'] };
   const comptes = {};
   phRevue.forEach(it => { if (it.id) comptes[it.id] = (comptes[it.id] || 0) + 1; });
   document.getElementById('phRevueCorps').innerHTML = phRevue.map((it, i) => {
     const e = it.id ? phEleve(it.id) : null, b = badge[it.methode] || badge.aucun;
     const alerte = it.id && comptes[it.id] > 1 ? '<div class="text-danger" style="font-size:.7rem"><i class="bi bi-exclamation-triangle"></i> élève choisi plusieurs fois</div>'
-                 : (e && e.photo ? '<div class="text-warning" style="font-size:.7rem"><i class="bi bi-arrow-repeat"></i> remplacera la photo existante</div>' : '');
+                 : (e && e.photo && !it.existante ? '<div class="text-warning" style="font-size:.7rem"><i class="bi bi-arrow-repeat"></i> remplacera la photo existante</div>' : '');
     return '<tr class="' + (it.id ? '' : 'opacity-50') + '">' +
       '<td><img class="ph-revue-mini" src="' + it.data + '" alt=""></td>' +
       '<td style="font-size:.74rem"><div class="text-truncate" style="max-width:190px" title="' + phEchapper(it.libelle) + '">' + phEchapper(it.libelle) + '</div>' +
       '<span class="badge bg-' + b[0] + '" style="font-size:.62rem">' + b[1] + '</span>' + (it.etat ? ' ' + it.etat : '') + '</td>' +
-      '<td><select class="form-select form-select-sm" onchange="phChangerEleve(' + i + ', this.value)">' +
-      opts.join('').replace('value="' + it.id + '"', 'value="' + it.id + '" selected') + '</select>' + alerte + '</td>' +
+      (it.existante ? '<td class="fw-semibold" style="font-size:.78rem">' + phEchapper(it.libelle) + '</td>'
+       : '<td><select class="form-select form-select-sm" onchange="phChangerEleve(' + i + ', this.value)">' +
+      opts.join('').replace('value="' + it.id + '"', 'value="' + it.id + '" selected') + '</select>' + alerte + '</td>') +
       '<td><button type="button" class="btn btn-sm btn-light" title="Recadrer" onclick="phRecadrerRevue(' + i + ')"><i class="bi bi-crop"></i></button></td></tr>';
   }).join('');
   document.getElementById('phLotAnnuler').classList.toggle('d-none', !phRevue.some(it => it.avant && !it.envoye));
-  const n = phRevue.filter(it => it.id).length;
+  const n = phAEnvoyer().length;
   document.getElementById('phRevueEtat').textContent = n + ' photo(s) à enregistrer sur ' + phRevue.length;
 }
 function phChangerEleve(i, v) { phRevue[i].id = parseInt(v, 10) || 0; if (phRevue[i].id && !['niu', 'matricule', 'nom'].includes(phRevue[i].methode)) phRevue[i].methode = 'manuel'; phRendreRevue(); }
@@ -343,12 +348,15 @@ function phAnnulerLot() {
   phRevue.forEach(it => { if (it.avant && !it.envoye) { it.data = it.avant; it.avant = null; it.etat = ''; } });
   phRendreRevue();
 }
+// Photos à enregistrer : associées à un élève, pas encore envoyées ; une photo
+// déjà enregistrée seulement si elle a été modifiée.
+function phAEnvoyer() { return phRevue.filter(it => it.id && !it.envoye && (!it.existante || it.data !== it.origine)); }
 async function photosEnregistrerRevue() {
-  const aEnvoyer = phRevue.filter(it => it.id && !it.envoye);
-  if (!aEnvoyer.length) { alert('Aucune photo associée à un élève.'); return; }
+  const aEnvoyer = phAEnvoyer();
+  if (!aEnvoyer.length) { alert(phRevue.some(it => it.existante) ? 'Aucune photo modifiée : appliquez d\'abord une retouche.' : 'Aucune photo associée à un élève.'); return; }
   const vus = new Set();
   for (const it of aEnvoyer) { if (vus.has(it.id)) { alert('Un même élève est choisi pour plusieurs photos : corrigez avant d\'enregistrer.'); return; } vus.add(it.id); }
-  const remplace = aEnvoyer.filter(it => phEleve(it.id)?.photo).length;
+  const remplace = aEnvoyer.filter(it => !it.existante && phEleve(it.id)?.photo).length;
   if (remplace && !confirm(remplace + ' élève(s) ont déjà une photo, elle sera remplacée. Continuer ?')) return;
   const btn = document.getElementById('phRevueBtn'), lotBtns = ['phLotBtn', 'phLotAnnuler'].map(i => document.getElementById(i));
   btn.disabled = true; lotBtns.forEach(b => { b.disabled = true; });
@@ -362,6 +370,47 @@ async function photosEnregistrerRevue() {
   }
   document.getElementById('phRevueEtat').textContent = ok + ' enregistrée(s)' + (ko ? ', ' + ko + ' en échec (corrigez puis relancez)' : ' — terminé');
   btn.disabled = false; lotBtns.forEach(b => { b.disabled = false; });
+}
+
+// ── Photos DÉJÀ enregistrées : retouche (fond, éclairage, cadrage) ───
+// Photo actuelle d'un élève en canvas (page protégée photo.php, même session).
+async function phPhotoActuelle(e) {
+  const r = await fetch(e.url, { credentials: 'same-origin' });
+  if (!r.ok) throw new Error('photo de ' + e.nom + ' illisible');
+  return PhotosEleves.reduire(await PhotosEleves.chargerImage(await r.blob()), 1600);
+}
+// Toute la classe : revue habituelle, chaque ligne déjà liée à son élève.
+// Cadrage décoché par défaut : la photo enregistrée est déjà cadrée, et
+// recadrer une photo de 300×400 ne peut que la grossir.
+async function photosRetoucherExistantes() {
+  const d = phDonnees(); if (!d) return;
+  const eleves = d.eleves.filter(e => e.photo);
+  if (!eleves.length) { alert('Aucune photo enregistrée dans cette classe.'); return; }
+  phRevue = [];
+  phOuvrirRevue('Retoucher ' + eleves.length + ' photo(s) enregistrée(s)',
+    'Choisissez le fond puis <strong>Appliquer à toutes les photos</strong> ; contrôlez les miniatures, ajustez une photo avec <i class="bi bi-crop"></i> au besoin, ' +
+    'puis <strong>Enregistrer</strong> : seules les photos modifiées remplacent les actuelles. Évitez de retoucher deux fois la même photo (netteté cumulée).');
+  document.getElementById('phLotCadre').checked = false;
+  document.getElementById('phRevueEtat').textContent = 'Chargement des photos…';
+  const lot = phRevue;
+  for (const e of eleves) {
+    if (phRevue !== lot) return;
+    try {
+      const url = (await phPhotoActuelle(e)).toDataURL('image/jpeg', 0.95);
+      lot.push({ src: url, data: url, origine: url, libelle: e.nom, id: e.id, methode: 'existante', existante: true });
+    } catch (err) { console.error(err); }
+  }
+  if (phRevue === lot) phRendreRevue();
+}
+// Un élève : fenêtre de retouche avec aperçu, enregistrement à la validation.
+async function photosRetoucherUne(id) {
+  const e = phEleve(id); if (!e || !e.photo) return;
+  let c;
+  try { c = await phPhotoActuelle(e); } catch (err) { alert(err.message); return; }
+  PhotosRetouche.ouvrir(c, async url => {
+    const r = await phEnvoyer(id, url);
+    if (!r.ok) alert('Photo non enregistrée : ' + r.message);
+  }, e.nom);   // sans cadrage : déjà cadrée, l'agrandir la rendrait floue
 }
 
 // ── 2. Import en lot (appareil numérique / dossier) ─────────────────

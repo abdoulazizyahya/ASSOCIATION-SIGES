@@ -27,7 +27,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $_SESSION['gab_brouillon'][$type] = gab_nettoyer($type, json_decode((string) ($_POST['gabarit'] ?? ''), true) ?: []);
         echo json_encode(['ok' => 1]); exit;
     }
+    if ($action === 'dispo_brouillon') {   // modèles 1 à 5 et 7 : aperçu des blocs réglés, rien d'enregistré
+        if (!hash_equals($_SESSION['csrf'] ?? '', (string) ($_POST['csrf'] ?? ''))) { echo json_encode(['erreur' => 'Session expirée, rechargez la page.']); exit; }
+        require_once __DIR__ . '/../../pdf/cartes_dispositions.php';
+        $_SESSION['cartes_dispo_brouillon'] = cm_dispo_nettoyer(json_decode((string) ($_POST['dispo'] ?? ''), true) ?: []);
+        echo json_encode(['ok' => 1]); exit;
+    }
     csrf_verifier();
+    if ($action === 'dispo_enregistrer') {
+        require_once __DIR__ . '/../../pdf/cartes_dispositions.php';
+        cm_dispo_enregistrer(json_decode((string) ($_POST['dispo'] ?? ''), true) ?: []);
+        $msg = 'Disposition enregistrée : l\'aperçu et l\'impression des cartes l\'appliquent.';
+        $m = (int) ($_POST['modele'] ?? 0);
+        if (!empty($_POST['defaut']) && in_array($m, CM_MODELES_DISPO, true)) {
+            $r = app_reglages('cartes'); $r['modele'] = $m; app_enregistrer('cartes', $r);
+            $msg .= ' Le modèle ' . $m . ' est maintenant proposé par défaut.';
+        }
+        echo json_encode(['ok' => 1, 'message' => $msg]); exit;
+    }
     if ($action === 'televerser') { echo json_encode(gab_televerser($_FILES['image'] ?? [])); exit; }
     if ($action === 'reinitialiser') { gab_enregistrer($type, null); echo json_encode(['ok' => 1, 'gabarit' => gab_depart($type)]); exit; }
     if ($action === 'enregistrer') {
@@ -127,6 +144,35 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
   <li class="nav-item"><a class="nav-link <?= $type === $k ? 'active' : '' ?>" href="?type=<?= $k ?>"><?= h($t[0]) ?><?= gab_existe($k) ? ' <i class="bi bi-check-circle-fill text-success" title="Modèle personnalisé enregistré"></i>' : '' ?></a></li>
   <?php endforeach; ?>
 </ul>
+
+<?php
+// Carte scolaire du secondaire : choix du modèle à personnaliser (1 à 5, 7)
+// ou du modèle libre (6, dessiné de zéro ci-dessous).
+if ($type === 'carte' && $sec) {
+    require_once __DIR__ . '/../../pdf/cartes_dispositions.php';
+    $modeles_carte = app_cartes_modeles(true);
+    $choix = (string) ($_GET['modele'] ?? '');
+    if ($choix === '') { $mr = (int) (app_reglages('cartes')['modele'] ?? 1); $choix = $mr === 6 ? 'libre' : (string) $mr; }
+    if ($choix !== 'libre' && !in_array((int) $choix, CM_MODELES_DISPO, true)) $choix = '1';
+    $dispo_tout = ed_reglages('cartes_dispositions', []);
+    ?>
+    <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+      <span class="text-muted" style="font-size:.8rem"><i class="bi bi-collection me-1"></i>Modèle à personnaliser :</span>
+      <?php foreach (CM_MODELES_DISPO as $mm): ?>
+        <a href="?type=carte&modele=<?= $mm ?>" class="btn btn-sm <?= $choix === (string) $mm ? 'btn-primary' : 'btn-outline-primary' ?>">
+          <?= $mm ?> — <?= h($modeles_carte[$mm]) ?><?= !empty($dispo_tout['m' . $mm]) ? ' <i class="bi bi-pencil-fill" title="Disposition personnalisée enregistrée"></i>' : '' ?>
+        </a>
+      <?php endforeach; ?>
+      <a href="?type=carte&modele=libre" class="btn btn-sm <?= $choix === 'libre' ? 'btn-primary' : 'btn-outline-secondary' ?>"><i class="bi bi-vector-pen me-1"></i>6 — Modèle libre</a>
+    </div>
+    <?php
+    if ($choix !== 'libre') {
+        require __DIR__ . '/_concepteur_cartes.php';
+        require_once __DIR__ . '/../../../../noyau/layout/footer.php';
+        exit;
+    }
+}
+?>
 
 <div class="row g-3">
   <div class="col-xl-8">
