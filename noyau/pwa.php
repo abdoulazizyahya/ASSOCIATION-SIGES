@@ -170,12 +170,14 @@ function pwa_apk_version(): int {
 // page Mise à jour n'accepte pas l'extension .apk ; index.php?pwa=apk les rend
 // sous leur vrai nom. « cert » : empreinte du certificat de signature, pour
 // .well-known/assetlinks.json (sans lui, l'application montre la barre d'adresse).
-// promeducam : application créée par Chrome (WebAPK signée par Google) — elle
-// exige Chrome sur le téléphone et n'utilise pas assetlinks.json.
+// Les deux sont des applications PWABuilder (TWA) signées par nous ; la clé de
+// signature n'est JAMAIS dans le dépôt ni sur le site (à garder hors ligne).
+// promeducam : refaite le 18/12/2026 (l'ancienne était une WebAPK de Chrome).
 const PWA_APK = [
     'siges.beero.cm' => ['fichier' => 'siges-v1.apk.txt', 'version' => 1, 'nom' => 'SIGES', 'paquet' => 'cm.beero.siges',
         'cert' => '91:1A:33:73:09:07:49:35:5C:5E:7A:C3:66:83:37:C1:56:9C:FF:20:BF:09:56:A5:57:24:0D:BF:B8:AA:63:98'],
-    'promeducam.beero.cm' => ['fichier' => 'promeducam-v1.apk.txt', 'version' => 1, 'nom' => 'PROMEDUCAM', 'paquet' => '', 'cert' => ''],
+    'promeducam.beero.cm' => ['fichier' => 'promeducam-v1.apk.txt', 'version' => 1, 'nom' => 'PROMEDUCAM', 'paquet' => 'cm.beero.promeducam',
+        'cert' => '9C:6E:CB:21:30:C8:FF:2B:EF:9B:20:0F:F7:6B:1F:DB:DE:5A:C9:F1:DE:E8:9F:0C:39:FB:C3:A3:F9:42:4C:56'],
 ];
 
 function pwa_site(): string {
