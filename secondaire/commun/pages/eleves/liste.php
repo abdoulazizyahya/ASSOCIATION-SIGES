@@ -488,13 +488,8 @@ require_once __DIR__ . '/../../../../noyau/layout/header.php';
       <div class="modal-body py-2">
         <label class="form-label">Modèle</label>
         <select id="selModele" class="form-select form-select-sm mb-2" onchange="if (this.value === '7') { var v = document.getElementById('chkVerso'); v.checked = true; document.getElementById('optFlip').classList.remove('d-none'); }">
-          <option value="1">Modèle 1 — Officiel bilingue</option>
-          <option value="2">Modèle 2 — Encadré classique</option>
-          <option value="3">Modèle 3 — Bandeau année</option>
-          <option value="4">Modèle 4 — Badge centré</option>
-          <option value="5">Modèle 5 — Minimaliste</option>
-          <option value="6">Modèle 6 — Mon modèle (concepteur)</option>
-          <option value="7">Modèle 7 — Lycée bilingue illustré (recto-verso)</option>
+          <?php require_once __DIR__ . '/../../../../noyau/partage/apparence_docs.php';
+          foreach (app_cartes_modeles(true) as $__n => $__l): ?><option value="<?= $__n ?>">Modèle <?= $__n ?> — <?= h($__l) ?></option><?php endforeach; ?>
         </select>
         <label class="form-label">Format</label>
         <select id="selFormat" class="form-select form-select-sm mb-2">

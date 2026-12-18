@@ -8,9 +8,8 @@ require_once __DIR__ . '/../apparence_docs.php';
 $doc_sec  = photos_est_secondaire();
 $doc_pdf  = APP_URL . ($doc_sec ? '/secondaire/commun/pdf' : '/primaire/pdf');
 $doc_def  = app_reglages('cartes');
-$doc_modeles = [1 => 'Modèle 1 — Officiel bilingue', 2 => 'Modèle 2 — Encadré classique', 3 => 'Modèle 3 — Bandeau année',
-                4 => 'Modèle 4 — Badge centré', 5 => 'Modèle 5 — Minimaliste', 6 => 'Modèle 6 — Mon modèle (concepteur)']
-             + ($doc_sec ? [7 => 'Modèle 7 — Lycée bilingue illustré (recto-verso)'] : []);
+$doc_modeles = [];
+foreach (app_cartes_modeles($doc_sec) as $__n => $__l) $doc_modeles[$__n] = 'Modèle ' . $__n . ' — ' . $__l;
 $doc_formats = $doc_sec
     ? array_map(fn($l) => str_replace('?', '×', $l), array_column(db_all("SELECT id, libelle FROM format_carte ORDER BY id"), 'libelle', 'id'))
     : [1 => 'Carte bancaire (CR80)', 2 => 'ISO carte étudiant', 3 => 'A4 pleine page'];

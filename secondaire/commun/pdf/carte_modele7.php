@@ -22,6 +22,8 @@
 // assets/fonts/carte_script.ttf) ; à défaut, repli Times gras italique.
 // ════════════════════════════════════════════════════════════════════
 
+require_once __DIR__ . '/cartes_dispositions.php';   // blocs réglables dans le concepteur
+
 const C7_VERSION = 'c7v2';
 
 // ── Utilitaires ──────────────────────────────────────────────────────
@@ -290,6 +292,42 @@ function c7_fond_recto(array $etab, float $cW, float $cH): string {
     }, 'jpg');
 }
 
+// ── Blocs du modèle 7 (concepteur, 18/12/2026) ─────────────────────────
+// Chaque partie est dessinée dans un repère (x, y, cW, cH, s) déplacé et mis
+// à l'échelle selon le réglage de l'école ; le code de dessin est inchangé.
+function c7_ctx(?array $v = null, bool $fixer = false): ?array {
+    static $c = null;
+    if ($fixer) $c = $v;
+    return $c;
+}
+/** Texte du bloc en cours : celui de l'école s'il est saisi, sinon le texte par défaut. */
+function c7_t(string $cle, string $defaut): string {
+    $c = c7_ctx();
+    if (!$c) return $defaut;
+    cm_plan($c['face'], $c['id'], [], [$cle => $defaut]);
+    $v = trim((string) ($c['tx'][$cle] ?? ''));
+    return $v !== '' ? $v : $defaut;
+}
+/** Couleur du texte : celle choisie pour le bloc, sinon $rgb. */
+function c7_couleur(FPDF $pdf, array $rgb): void {
+    $c = c7_ctx()['coul'] ?? null;
+    [$r, $g, $b] = $c ?? $rgb;
+    $pdf->SetTextColor($r, $g, $b);
+}
+/** $bb : cadre par défaut (mm de la carte 85,6 × 54) ; $f($x, $y, $cW, $cH, $s). */
+function c7_bloc(string $face, string $id, array $bb, float $x, float $y, float $cW, float $cH, callable $f): void {
+    cm_plan($face, $id, $bb);
+    $r = cm_dispo(7, $face)['blocs'][$id] ?? [];
+    if (!empty($r['masque'])) return;
+    $k = (float) ($r['k'] ?? 1); $sx = $cW / 85.6; $sy = $cH / 54;
+    $X = $x + ($bb[0] * (1 - $k) + (float) ($r['dx'] ?? 0)) * $sx;
+    $Y = $y + ($bb[1] * (1 - $k) + (float) ($r['dy'] ?? 0)) * $sy;
+    $coul = !empty($r['c']) && preg_match('/^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i', $r['c'], $m) ? [hexdec($m[1]), hexdec($m[2]), hexdec($m[3])] : null;
+    c7_ctx(['face' => $face, 'id' => $id, 'tx' => (array) ($r['t'] ?? []), 'coul' => $coul], true);
+    try { $f($X, $Y, $cW * $k, $cH * $k, min($cW * $k / 85.6, $cH * $k / 54)); }
+    finally { c7_ctx(null, true); }
+}
+
 function dessiner_carte_7(FPDF $pdf, array $el, array $etab, array $annee,
                           float $x, float $y, float $cW, float $cH): void
 {
@@ -301,128 +339,143 @@ function dessiner_carte_7(FPDF $pdf, array $el, array $etab, array $annee,
     $pdf->SetDrawColor(200, 204, 214);
     $pdf->SetLineWidth(0.2);
     $pdf->RoundedRect($x, $y, $cW, $cH, 2.2 * $s, 'D');
+    $B = fn(string $id, array $bb, callable $f) => c7_bloc('recto', $id, $bb, $x, $y, $cW, $cH, $f);
+    $x0 = $x; $y0 = $y; $cW0 = $cW; $cH0 = $cH;
 
     // ── Photo (coins arrondis, liseré blanc + ombre portée) ────────────
-    $px = $x + $cW * 0.085; $py = $y + $cH * 0.150;
-    $pw = $cW * 0.255;      $ph = $cH * 0.475;
-    $pdf->SetFillColor(214, 218, 228);
-    $pdf->RoundedRect($px + 0.55 * $s, $py + 0.65 * $s, $pw, $ph, 2.6 * $s, 'F');
-    $pdf->SetFillColor(255, 255, 255);
-    $pdf->SetDrawColor(225, 228, 236);
-    $pdf->RoundedRect($px - 0.6 * $s, $py - 0.6 * $s, $pw + 1.2 * $s, $ph + 1.2 * $s, 3.0 * $s, 'FD');
-    $pdf->Image(c7_photo_arrondie(carte_photo_path($el), $pw / $ph, 0.11), $px, $py, $pw, $ph, 'PNG');
-    $pcx = $px + $pw / 2;
+    $B('photo', [6.6, 7.4, 23.2, 27.0], function ($x, $y, $cW, $cH, $s) use ($pdf, $el) {
+        $px = $x + $cW * 0.085; $py = $y + $cH * 0.150;
+        $pw = $cW * 0.255;      $ph = $cH * 0.475;
+        $pdf->SetFillColor(214, 218, 228);
+        $pdf->RoundedRect($px + 0.55 * $s, $py + 0.65 * $s, $pw, $ph, 2.6 * $s, 'F');
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->SetDrawColor(225, 228, 236);
+        $pdf->RoundedRect($px - 0.6 * $s, $py - 0.6 * $s, $pw + 1.2 * $s, $ph + 1.2 * $s, 3.0 * $s, 'FD');
+        $pdf->Image(c7_photo_arrondie(carte_photo_path($el), $pw / $ph, 0.11), $px, $py, $pw, $ph, 'PNG');
+    });
 
     // ── Année scolaire (vert, ombre portée) au-dessus de la photo ──────
     $an = str_replace('/', '-', (string) ($annee['libelle'] ?? ''));
-    if ($an !== '') {
+    if ($an !== '') $B('annee', [7.0, 1.4, 22.4, 5.6], function ($x, $y, $cW, $cH, $s) use ($pdf, $an) {
+        $an = c7_t('texte', $an);
+        $pw = $cW * 0.255; $pcx = $x + $cW * 0.085 + $pw / 2;
         $pt = c7_taille($pdf, $an, 'Times', 'BI', 15 * $s, $pw * 1.05, 6);
         $w = $pdf->GetStringWidth(pdf_u($an));
         $yb = $y + $cH * 0.118;
         $pdf->SetTextColor(12, 70, 22);
         $pdf->Text($pcx - $w / 2 + 0.3 * $s, $yb + 0.3 * $s, pdf_u($an));
-        $pdf->SetTextColor(34, 150, 52);
+        c7_couleur($pdf, [34, 150, 52]);
         $pdf->Text($pcx - $w / 2, $yb, pdf_u($an));
-    }
+    });
 
     // ── Champs bilingues : libellé + valeur (gras marine), légende italique ──
-    $xi   = $x + $cW * 0.385;
-    $lbl  = 7.0 * $s;  $val = 7.4 * $s;  $sub = 5.0 * $s;
     $encre = [28, 30, 38]; $marine = [16, 46, 118]; $grisL = [92, 96, 110];
     $date_naiss = !empty($el['date_naiss']) ? date('d/m/Y', strtotime($el['date_naiss'])) : '—';
     $lignes = [
-        [0.225, 'Nom :', 'Name', trim(mb_strtoupper((string) $el['nom']) . ' ' . ($el['prenom'] ?? '')), 0.895],
-        [0.335, 'Né(e) le :', 'Born on', $date_naiss, 0.965],
-        [0.445, 'À :', 'At', (string) ($el['lieu_naiss'] ?: '—'), 0.965],
-        [0.555, 'Identifiant unique :', 'Unique ID', niu_eleve($el) ?: '—', 0.965],
+        ['c_nom', 0.225, 'Nom', 'Name', trim(mb_strtoupper((string) $el['nom']) . ' ' . ($el['prenom'] ?? '')), 0.895],
+        ['c_ne', 0.335, 'Né(e) le', 'Born on', $date_naiss, 0.965],
+        ['c_a', 0.445, 'À', 'At', (string) ($el['lieu_naiss'] ?: '—'), 0.965],
+        ['c_id', 0.555, 'Identifiant unique', 'Unique ID', niu_eleve($el) ?: '—', 0.965],
     ];
-    foreach ($lignes as [$fy, $fr, $en, $valeur, $droite]) {
-        [$principal, $legende] = bulletin_en() ? [$en . ' :', rtrim($fr, ' :')] : [$fr, $en];
-        $yb = $y + $cH * $fy;
-        $pdf->SetFont('Helvetica', '', $lbl);
-        $pdf->SetTextColor($encre[0], $encre[1], $encre[2]);
-        $pdf->Text($xi, $yb, pdf_u($principal));
-        $wl = $pdf->GetStringWidth(pdf_u($principal)) + 1.4 * $s;
-        $dispo = $x + $cW * $droite - ($xi + $wl);
-        c7_taille($pdf, $valeur, 'Helvetica', 'B', $val, $dispo, 4.2 * $s);
-        $pdf->SetTextColor($marine[0], $marine[1], $marine[2]);
-        $pdf->Text($xi + $wl, $yb, pdf_u($valeur));
-        // filet pointillé discret sous la valeur (lecture guidée)
-        $pdf->SetDrawColor(196, 202, 216);
-        $pdf->SetLineWidth(0.12 * $s);
-        pdf_ligne_pointillee($pdf, $xi + $wl, $yb + 0.9 * $s, $x + $cW * $droite, $yb + 0.9 * $s, 0.5 * $s, 0.6 * $s);
-        $pdf->SetFont('Helvetica', 'I', $sub);
-        $pdf->SetTextColor($grisL[0], $grisL[1], $grisL[2]);
-        $pdf->Text($xi + 0.3 * $s, $yb + 3.1 * $s, pdf_u($legende));
+    foreach ($lignes as [$id, $fy, $fr, $en, $valeur, $droite]) {
+        $B($id, [32.96, 54 * $fy - 2.7, 85.6 * $droite - 32.96, 6.4], function ($x, $y, $cW, $cH, $s) use ($pdf, $fy, $fr, $en, $valeur, $droite, $encre, $marine, $grisL) {
+            $fr = c7_t('fr', $fr); $en = c7_t('en', $en);
+            [$principal, $legende] = bulletin_en() ? [$en . ' :', $fr] : [$fr . ' :', $en];
+            $xi = $x + $cW * 0.385;
+            $yb = $y + $cH * $fy;
+            $pdf->SetFont('Helvetica', '', 7.0 * $s);
+            c7_couleur($pdf, $encre);
+            $pdf->Text($xi, $yb, pdf_u($principal));
+            $wl = $pdf->GetStringWidth(pdf_u($principal)) + 1.4 * $s;
+            $dispo = $x + $cW * $droite - ($xi + $wl);
+            c7_taille($pdf, $valeur, 'Helvetica', 'B', 7.4 * $s, $dispo, 4.2 * $s);
+            c7_couleur($pdf, $marine);
+            $pdf->Text($xi + $wl, $yb, pdf_u($valeur));
+            // filet pointillé discret sous la valeur (lecture guidée)
+            $pdf->SetDrawColor(196, 202, 216);
+            $pdf->SetLineWidth(0.12 * $s);
+            pdf_ligne_pointillee($pdf, $xi + $wl, $yb + 0.9 * $s, $x + $cW * $droite, $yb + 0.9 * $s, 0.5 * $s, 0.6 * $s);
+            $pdf->SetFont('Helvetica', 'I', 5.0 * $s);
+            c7_couleur($pdf, $grisL);
+            $pdf->Text($xi + 0.3 * $s, $yb + 3.1 * $s, pdf_u($legende));
+        });
     }
 
     // ── QR de vérification + équerres bleues ───────────────────────────
-    $q  = min($cH * 0.225, $cW * 0.150);
-    $qx = $xi + 0.6 * $s; $qy = $y + $cH * 0.675;
-    $pdf->SetFillColor(255, 255, 255);
-    $pdf->Rect($qx - 0.5 * $s, $qy - 0.5 * $s, $q + 1.0 * $s, $q + 1.0 * $s, 'F');
-    $qr_tmp = carte_qr_tmp($el, $annee);
-    try {
-        $pdf->Image($qr_tmp, $qx, $qy, $q, $q, 'PNG');
-    } finally {
-        if (is_file($qr_tmp)) unlink($qr_tmp);
-    }
-    $pdf->SetDrawColor(30, 120, 232);
-    $pdf->SetLineWidth(0.55 * $s);
-    $e = $q * 0.22; $o = 1.1 * $s;
-    $pdf->Line($qx + $q + $o, $qy + $q + $o - $e, $qx + $q + $o, $qy + $q + $o);
-    $pdf->Line($qx + $q + $o - $e, $qy + $q + $o, $qx + $q + $o, $qy + $q + $o);
-    $pdf->Line($qx - $o, $qy - $o + $e, $qx - $o, $qy - $o);
-    $pdf->Line($qx - $o, $qy - $o, $qx - $o + $e, $qy - $o);
+    $B('qr', [32.4, 35.3, 14.4, 14.4], function ($x, $y, $cW, $cH, $s) use ($pdf, $el, $annee) {
+        $q  = min($cH * 0.225, $cW * 0.150);
+        $qx = $x + $cW * 0.385 + 0.6 * $s; $qy = $y + $cH * 0.675;
+        $pdf->SetFillColor(255, 255, 255);
+        $pdf->Rect($qx - 0.5 * $s, $qy - 0.5 * $s, $q + 1.0 * $s, $q + 1.0 * $s, 'F');
+        $qr_tmp = carte_qr_tmp($el, $annee);
+        $pdf->Image($qr_tmp, $qx, $qy, $q, $q, 'PNG');   // fichier supprimé en fin de requête (carte_qr_tmp)
+        $pdf->SetDrawColor(30, 120, 232);
+        $pdf->SetLineWidth(0.55 * $s);
+        $e = $q * 0.22; $o = 1.1 * $s;
+        $pdf->Line($qx + $q + $o, $qy + $q + $o - $e, $qx + $q + $o, $qy + $q + $o);
+        $pdf->Line($qx + $q + $o - $e, $qy + $q + $o, $qx + $q + $o, $qy + $q + $o);
+        $pdf->Line($qx - $o, $qy - $o + $e, $qx - $o, $qy - $o);
+        $pdf->Line($qx - $o, $qy - $o, $qx - $o + $e, $qy - $o);
+    });
 
     // ── Classe (libellés cursifs, valeur en gras) ──────────────────────
-    $xc = $qx + $q + 2.4 * $s;
-    [$c1, $c2] = bulletin_en() ? ['Class:', 'Classe'] : ['Classe:', 'Class'];
-    $yb1 = $qy + $q * 0.45;
-    $wl = c7_script($pdf, $c1, $xc, $yb1, 4.6 * $s, [30, 30, 36]);
-    $classe = (string) ($el['classe'] ?: '—');
-    c7_taille($pdf, $classe, 'Helvetica', 'B', 8.2 * $s, $x + $cW * 0.965 - ($xc + $wl + 1.4 * $s), 4.5 * $s);
-    $pdf->SetTextColor($marine[0], $marine[1], $marine[2]);
-    $pdf->Text($xc + $wl + 1.4 * $s, $yb1, pdf_u($classe));
-    c7_script($pdf, $c2, $xc + 0.8 * $s, $qy + $q * 0.92, 3.6 * $s, [95, 98, 112]);
+    $B('c_classe', [48.1, 38.4, 34.5, 10.4], function ($x, $y, $cW, $cH, $s) use ($pdf, $el, $marine) {
+        $q  = min($cH * 0.225, $cW * 0.150);
+        $qx = $x + $cW * 0.385 + 0.6 * $s; $qy = $y + $cH * 0.675;
+        $xc = $qx + $q + 2.4 * $s;
+        $fr = c7_t('fr', 'Classe'); $en = c7_t('en', 'Class');
+        [$c1, $c2] = bulletin_en() ? [$en . ':', $fr] : [$fr . ':', $en];
+        $yb1 = $qy + $q * 0.45;
+        $coul = c7_ctx()['coul'] ?? null;
+        $wl = c7_script($pdf, $c1, $xc, $yb1, 4.6 * $s, $coul ?? [30, 30, 36]);
+        $classe = (string) ($el['classe'] ?: '—');
+        c7_taille($pdf, $classe, 'Helvetica', 'B', 8.2 * $s, $x + $cW * 0.965 - ($xc + $wl + 1.4 * $s), 4.5 * $s);
+        c7_couleur($pdf, $marine);
+        $pdf->Text($xc + $wl + 1.4 * $s, $yb1, pdf_u($classe));
+        c7_script($pdf, $c2, $xc + 0.8 * $s, $qy + $q * 0.92, 3.6 * $s, $coul ?? [95, 98, 112]);
+    });
 
     // ── Bloc signature du chef d'établissement (sous la photo) ─────────
-    $lieu = trim((string) (($etab['lieu_edition'] ?? '') ?: ($etab['ville'] ?? '')));
-    $wb = $cW * 0.31;
-    $yS = $y + $cH * 0.700;
-    $pdf->SetTextColor($encre[0], $encre[1], $encre[2]);
-    $pdf->SetFont('Helvetica', 'B', 5.6 * $s);
-    $ligneLieu = ($lieu !== '' ? $lieu . ', ' : '') . bt('le ', 'on ') . date('d/m/Y');
-    $w = $pdf->GetStringWidth(pdf_u($ligneLieu));
-    $pdf->Text($pcx - $w / 2, $yS, pdf_u($ligneLieu));
+    $B('signature', [4.9, 35.4, 26.6, 15.0], function ($x, $y, $cW, $cH, $s) use ($pdf, $etab, $encre, $x0, $y0, $cW0, $cH0) {
+        $pcx = $x + $cW * 0.085 + $cW * 0.255 / 2;
+        $lieu = trim((string) (($etab['lieu_edition'] ?? '') ?: ($etab['ville'] ?? '')));
+        $wb = $cW * 0.31;
+        $yS = $y + $cH * 0.700;
+        c7_couleur($pdf, $encre);
+        $pdf->SetFont('Helvetica', 'B', 5.6 * $s);
+        $ligneLieu = ($lieu !== '' ? $lieu . ', ' : '') . bt('le ', 'on ') . date('d/m/Y');
+        $w = $pdf->GetStringWidth(pdf_u($ligneLieu));
+        $pdf->Text($pcx - $w / 2, $yS, pdf_u($ligneLieu));
 
-    $role_fr = trim((string) ($etab['chef_etablissement'] ?? '')) ?: 'Le Proviseur';
-    $role_en = trim((string) ($etab['chef_etablissement_en'] ?? '')) ?: 'The Principal';
-    [$r1, $r2] = bulletin_en() ? [$role_en, $role_fr] : [$role_fr, $role_en];
-    $pt1 = c7_taille($pdf, $r1 . ' / ' . $r2, 'Helvetica', 'B', 6.2 * $s, $wb, 4 * $s);
-    $pdf->SetFont('Helvetica', 'B', $pt1);  $w1 = $pdf->GetStringWidth(pdf_u($r1 . ' / '));
-    $pdf->SetFont('Times', 'I', $pt1 * 1.05); $w2 = $pdf->GetStringWidth(pdf_u($r2));
-    $x0 = $pcx - ($w1 + $w2) / 2; $yR = $yS + 3.0 * $s;
-    $pdf->SetFont('Helvetica', 'B', $pt1); $pdf->Text($x0, $yR, pdf_u($r1 . ' / '));
-    $pdf->SetFont('Times', 'I', $pt1 * 1.05); $pdf->Text($x0 + $w1, $yR, pdf_u($r2));
+        $role_fr = c7_t('fr', trim((string) ($etab['chef_etablissement'] ?? '')) ?: 'Le Proviseur');
+        $role_en = c7_t('en', trim((string) ($etab['chef_etablissement_en'] ?? '')) ?: 'The Principal');
+        [$r1, $r2] = bulletin_en() ? [$role_en, $role_fr] : [$role_fr, $role_en];
+        $pt1 = c7_taille($pdf, $r1 . ' / ' . $r2, 'Helvetica', 'B', 6.2 * $s, $wb, 4 * $s);
+        $pdf->SetFont('Helvetica', 'B', $pt1);  $w1 = $pdf->GetStringWidth(pdf_u($r1 . ' / '));
+        $pdf->SetFont('Times', 'I', $pt1 * 1.05); $w2 = $pdf->GetStringWidth(pdf_u($r2));
+        $xr = $pcx - ($w1 + $w2) / 2; $yR = $yS + 3.0 * $s;
+        $pdf->SetFont('Helvetica', 'B', $pt1); $pdf->Text($xr, $yR, pdf_u($r1 . ' / '));
+        $pdf->SetFont('Times', 'I', $pt1 * 1.05); $pdf->Text($xr + $w1, $yR, pdf_u($r2));
 
-    $nom_chef = '';
-    try { if (function_exists('nom_chef_etablissement')) $nom_chef = nom_chef_etablissement(); } catch (Throwable $e) { $nom_chef = ''; }
-    if ($nom_chef !== '') {
-        c7_taille($pdf, $nom_chef, 'Helvetica', 'B', 8.4 * $s, $wb, 4.5 * $s);
-        $w = $pdf->GetStringWidth(pdf_u($nom_chef));
-        $pdf->SetTextColor(28, 98, 226);
-        $pdf->Text($pcx - $w / 2, $y + $cH * 0.905, pdf_u($nom_chef));
-    }
+        $nom_chef = '';
+        try { if (function_exists('nom_chef_etablissement')) $nom_chef = nom_chef_etablissement(); } catch (Throwable $e) { $nom_chef = ''; }
+        if ($nom_chef !== '') {
+            c7_taille($pdf, $nom_chef, 'Helvetica', 'B', 8.4 * $s, $wb, 4.5 * $s);
+            $w = $pdf->GetStringWidth(pdf_u($nom_chef));
+            c7_couleur($pdf, [28, 98, 226]);
+            $pdf->Text($pcx - $w / 2, $y + $cH * 0.905, pdf_u($nom_chef));
+        }
 
-    // Signature numérique (uniquement si demandée — jamais automatique).
-    if (($_GET['signature'] ?? (app_reglages('cartes')['signature'] ? '1' : '0')) === '1') {
-        $sig_w = $cW * 0.20; $sig_h = $cH * 0.15;
-        pdf_signature_appliquer($pdf, 'carte_7', 'chef_etablissement', $x, $y, $cW, $cH, [
-            'x_pct' => ($pcx - $sig_w / 2 - $x) / $cW * 100, 'y_pct' => 75.5,
-            'w_pct' => $sig_w / $cW * 100, 'h_pct' => $sig_h / $cH * 100,
-        ]);
-    }
+        // Signature numérique (uniquement si demandée — jamais automatique).
+        if (($_GET['signature'] ?? (app_reglages('cartes')['signature'] ? '1' : '0')) === '1') {
+            $sig_w = $cW * 0.20; $sig_h = $cH * 0.15;
+            pdf_signature_appliquer($pdf, 'carte_7', 'chef_etablissement', $x0, $y0, $cW0, $cH0, [
+                'x_pct' => ($pcx - $sig_w / 2 - $x0) / $cW0 * 100, 'y_pct' => ($y + $cH * 0.755 - $y0) / $cH0 * 100,
+                'w_pct' => $sig_w / $cW0 * 100, 'h_pct' => $sig_h / $cH0 * 100,
+            ]);
+        }
+    });
+    cm_textes_libres($pdf, cm_dispo(7, 'recto')['textes'], $el, $etab, $annee, $x0, $y0, $cW0, $cH0);
     $pdf->SetTextColor(0);
 }
 
@@ -562,30 +615,35 @@ function dessiner_carte_7_verso(FPDF $pdf, array $el, array $etab, array $annee,
     $pdf->SetDrawColor(200, 204, 214);
     $pdf->SetLineWidth(0.2);
     $pdf->RoundedRect($x, $y, $cW, $cH, 2.2 * $s, 'D');
+    $B = fn(string $id, array $bb, callable $f) => c7_bloc('verso', $id, $bb, $x, $y, $cW, $cH, $f);
 
-    // ── En-tête bilingue FR (gauche) / EN (droite) + logo au centre ────
-    $colW = $cW * 0.355;
-    $xFr = $x + $cW * 0.012; $xEn = $x + $cW - $colW - $cW * 0.012;
-    if (bulletin_en()) [$xFr, $xEn] = [$xEn, $xFr];
-    $blocs = [
-        [$xFr, ['REPUBLIQUE DU CAMEROUN', 'Paix-Travail-Patrie', $etab['region_fr'] ?? '', $etab['departement_fr'] ?? '', $etab['arrondissement_fr'] ?? '']],
-        [$xEn, ['REPUBLIC OF CAMEROON', 'Peace-Work-Fatherland', $etab['region_en'] ?? '', $etab['division_en'] ?? '', $etab['subdivision_en'] ?? '']],
-    ];
-    foreach ($blocs as [$bx, $l]) {
-        $yy = $y + $cH * 0.075;
-        foreach ($l as $n => $txt) {
-            $txt = trim((string) $txt);
-            if ($txt === '') continue;
-            $txt = $n === 1 ? $txt : mb_strtoupper($txt);
-            $pt = c7_taille($pdf, $txt, 'Helvetica', $n === 1 ? '' : 'B', ($n === 1 ? 4.6 : 4.9) * $s, $colW, 3 * $s);
-            $pdf->SetTextColor(40, 42, 52);
-            $w = $pdf->GetStringWidth(pdf_u($txt));
-            $pdf->Text($bx + ($colW - $w) / 2, $yy, pdf_u($txt));
-            $yy += ($n === 1 ? 2.9 : 2.25) * $s;
+    // ── En-tête bilingue FR (gauche) / EN (droite) ─────────────────────
+    $B('entete', [1.0, 2.2, 83.6, 12.4], function ($x, $y, $cW, $cH, $s) use ($pdf, $etab) {
+        $colW = $cW * 0.355;
+        $xFr = $x + $cW * 0.012; $xEn = $x + $cW - $colW - $cW * 0.012;
+        if (bulletin_en()) [$xFr, $xEn] = [$xEn, $xFr];
+        $blocs = [
+            [$xFr, ['REPUBLIQUE DU CAMEROUN', 'Paix-Travail-Patrie', $etab['region_fr'] ?? '', $etab['departement_fr'] ?? '', $etab['arrondissement_fr'] ?? '']],
+            [$xEn, ['REPUBLIC OF CAMEROON', 'Peace-Work-Fatherland', $etab['region_en'] ?? '', $etab['division_en'] ?? '', $etab['subdivision_en'] ?? '']],
+        ];
+        foreach ($blocs as [$bx, $l]) {
+            $yy = $y + $cH * 0.075;
+            foreach ($l as $n => $txt) {
+                $txt = trim((string) $txt);
+                if ($txt === '') continue;
+                $txt = $n === 1 ? $txt : mb_strtoupper($txt);
+                $pt = c7_taille($pdf, $txt, 'Helvetica', $n === 1 ? '' : 'B', ($n === 1 ? 4.6 : 4.9) * $s, $colW, 3 * $s);
+                c7_couleur($pdf, [40, 42, 52]);
+                $w = $pdf->GetStringWidth(pdf_u($txt));
+                $pdf->Text($bx + ($colW - $w) / 2, $yy, pdf_u($txt));
+                $yy += ($n === 1 ? 2.9 : 2.25) * $s;
+            }
         }
-    }
-    $logo = c7_logo($etab);
-    if ($logo !== '') {
+    });
+    // ── Logo au centre ─────────────────────────────────────────────────
+    $B('logo', [32.5, 2.4, 20.6, 12.7], function ($x, $y, $cW, $cH, $s) use ($pdf, $etab) {
+        $logo = c7_logo($etab);
+        if ($logo === '') return;
         $dim = @getimagesize($logo);
         $bw = $cW * 0.24; $bh = $cH * 0.235;
         $r = ($dim && $dim[0] > 0 && $dim[1] > 0) ? min($bw / $dim[0], $bh / $dim[1]) : 0;
@@ -593,67 +651,76 @@ function dessiner_carte_7_verso(FPDF $pdf, array $el, array $etab, array $annee,
             $lw = $dim[0] * $r; $lh = $dim[1] * $r;
             $pdf->Image($logo, $x + ($cW - $lw) / 2, $y + $cH * 0.045 + ($bh - $lh) / 2, $lw, $lh);
         }
-    }
+    });
 
     // ── Nom de l'établissement le long du bandeau incurvé ──────────────
-    $nom = mb_strtoupper(trim((string) (bulletin_en() && !empty($etab['nom_en']) ? $etab['nom_en'] : ($etab['nom_fr'] ?? APP_NOM))));
-    $nomPdf = pdf_u($nom);
-    $u0 = 0.20; $u1 = 0.80;
-    $ligne = fn(float $u) => $y + $cH * (c7_bandeau_haut($u) + c7_bandeau_ep($u) * 0.66);
-    // longueur d'arc échantillonnée
-    $N = 300; $arc = [0.0]; $px = []; $py = [];
-    for ($k = 0; $k <= $N; $k++) {
-        $u = $u0 + ($u1 - $u0) * $k / $N;
-        $px[$k] = $x + $cW * $u; $py[$k] = $ligne($u);
-        if ($k > 0) $arc[$k] = $arc[$k - 1] + hypot($px[$k] - $px[$k - 1], $py[$k] - $py[$k - 1]);
-    }
-    $total = $arc[$N];
-    $pt = c7_taille($pdf, $nom, 'Helvetica', 'B', 9.6 * $s, $total * 0.98, 4.5 * $s);
-    $pdf->SetFont('Helvetica', 'B', $pt);
-    $pdf->SetTextColor(24, 96, 205);
-    $largeur = $pdf->GetStringWidth($nomPdf);
-    $pos = ($total - $largeur) / 2;
-    $point = function (float $d) use ($arc, $px, $py, $N): array {
-        $k = 1; while ($k < $N && $arc[$k] < $d) $k++;
-        $t = ($d - $arc[$k - 1]) / max(1e-9, $arc[$k] - $arc[$k - 1]);
-        $t = c7_clamp($t);
-        return [$px[$k - 1] + ($px[$k] - $px[$k - 1]) * $t, $py[$k - 1] + ($py[$k] - $py[$k - 1]) * $t,
-                atan2($py[$k] - $py[$k - 1], $px[$k] - $px[$k - 1])];
-    };
-    for ($i = 0, $n = strlen($nomPdf); $i < $n; $i++) {
-        $ch = $nomPdf[$i];
-        $cw = $pdf->GetStringWidth($ch);
-        [$cx, $cy, $a] = $point($pos + $cw / 2);
-        [$sx, $sy] = [$cx - cos($a) * $cw / 2, $cy - sin($a) * $cw / 2];
-        if ($ch !== ' ') $pdf->RotatedText($sx, $sy, $ch, -rad2deg($a));
-        $pos += $cw;
-    }
+    $B('nom_ecole', [17.1, 19.4, 51.4, 7.6], function ($x, $y, $cW, $cH, $s) use ($pdf, $etab) {
+        $nom = c7_t('texte', mb_strtoupper(trim((string) (bulletin_en() && !empty($etab['nom_en']) ? $etab['nom_en'] : ($etab['nom_fr'] ?? APP_NOM)))));
+        $nomPdf = pdf_u($nom);
+        $u0 = 0.20; $u1 = 0.80;
+        $ligne = fn(float $u) => $y + $cH * (c7_bandeau_haut($u) + c7_bandeau_ep($u) * 0.66);
+        // longueur d'arc échantillonnée
+        $N = 300; $arc = [0.0]; $px = []; $py = [];
+        for ($k = 0; $k <= $N; $k++) {
+            $u = $u0 + ($u1 - $u0) * $k / $N;
+            $px[$k] = $x + $cW * $u; $py[$k] = $ligne($u);
+            if ($k > 0) $arc[$k] = $arc[$k - 1] + hypot($px[$k] - $px[$k - 1], $py[$k] - $py[$k - 1]);
+        }
+        $total = $arc[$N];
+        $pt = c7_taille($pdf, $nom, 'Helvetica', 'B', 9.6 * $s, $total * 0.98, 4.5 * $s);
+        $pdf->SetFont('Helvetica', 'B', $pt);
+        c7_couleur($pdf, [24, 96, 205]);
+        $largeur = $pdf->GetStringWidth($nomPdf);
+        $pos = ($total - $largeur) / 2;
+        $point = function (float $d) use ($arc, $px, $py, $N): array {
+            $k = 1; while ($k < $N && $arc[$k] < $d) $k++;
+            $t = ($d - $arc[$k - 1]) / max(1e-9, $arc[$k] - $arc[$k - 1]);
+            $t = c7_clamp($t);
+            return [$px[$k - 1] + ($px[$k] - $px[$k - 1]) * $t, $py[$k - 1] + ($py[$k] - $py[$k - 1]) * $t,
+                    atan2($py[$k] - $py[$k - 1], $px[$k] - $px[$k - 1])];
+        };
+        for ($i = 0, $n = strlen($nomPdf); $i < $n; $i++) {
+            $ch = $nomPdf[$i];
+            $cw = $pdf->GetStringWidth($ch);
+            [$cx, $cy, $a] = $point($pos + $cw / 2);
+            [$sx, $sy] = [$cx - cos($a) * $cw / 2, $cy - sin($a) * $cw / 2];
+            if ($ch !== ' ') $pdf->RotatedText($sx, $sy, $ch, -rad2deg($a));
+            $pos += $cw;
+        }
+    });
 
     // ── B.P. / coordonnées ─────────────────────────────────────────────
     $bp = trim((string) ($etab['boite_postale'] ?? ''));
     $ville = trim((string) ($etab['ville'] ?? ''));
     $coord = $bp !== '' ? 'B.P/P.O.Box: ' . $bp . ($ville !== '' && stripos($bp, $ville) === false ? ' ' . $ville : '')
                         : ($ville . (!empty($etab['telephone']) ? ' · Tél./Tel. ' . $etab['telephone'] : ''));
-    if (trim($coord) !== '') {
+    if (trim($coord) !== '') $B('coord', [12.8, 35.2, 42.8, 3.0], function ($x, $y, $cW, $cH, $s) use ($pdf, $coord) {
+        $coord = c7_t('texte', $coord);
         c7_taille($pdf, $coord, 'Helvetica', 'I', 6.0 * $s, $cW * 0.50, 4 * $s);
-        $pdf->SetTextColor(38, 38, 46);
+        c7_couleur($pdf, [38, 38, 46]);
         $pdf->Text($x + $cW * 0.150, $y + $cH * 0.695, pdf_u($coord));
-    }
+    });
 
     // ── Titre cursif ───────────────────────────────────────────────────
-    [$t1, $t2] = bulletin_en() ? ['School identity card', 'Carte d’Identité Scolaire'] : ['Carte d’Identité Scolaire', 'School identity card'];
-    c7_script($pdf, $t1, $x + $cW * 0.030, $y + $cH * 0.810, 6.2 * $s, [58, 46, 50]);
-    c7_script($pdf, $t2, $x + $cW * 0.130, $y + $cH * 0.925, 5.4 * $s, [58, 46, 50]);
+    $B('titre', [2.5, 38.6, 56, 12.6], function ($x, $y, $cW, $cH, $s) use ($pdf) {
+        $fr = c7_t('fr', 'Carte d’Identité Scolaire'); $en = c7_t('en', 'School identity card');
+        [$t1, $t2] = bulletin_en() ? [$en, $fr] : [$fr, $en];
+        $coul = c7_ctx()['coul'] ?? [58, 46, 50];
+        c7_script($pdf, $t1, $x + $cW * 0.030, $y + $cH * 0.810, 6.2 * $s, $coul);
+        c7_script($pdf, $t2, $x + $cW * 0.130, $y + $cH * 0.925, 5.4 * $s, $coul);
+    });
 
     // ── Année en relief (argent, ombre + rehaut) ───────────────────────
     $an = str_replace('/', '-', (string) ($annee['libelle'] ?? ''));
-    if ($an !== '') {
+    if ($an !== '') $B('annee', [50.9, 31.0, 26.6, 6.4], function ($x, $y, $cW, $cH, $s) use ($pdf, $an) {
+        $an = c7_t('texte', $an);
         c7_taille($pdf, $an, 'Times', 'B', 16 * $s, $cW * 0.31, 7);
         $w = $pdf->GetStringWidth(pdf_u($an));
         $ax = $x + $cW * 0.905 - $w; $ay = $y + $cH * 0.680;
         $pdf->SetTextColor(255, 255, 255); $pdf->Text($ax - 0.28 * $s, $ay - 0.28 * $s, pdf_u($an));
         $pdf->SetTextColor(78, 78, 92);   $pdf->Text($ax + 0.35 * $s, $ay + 0.35 * $s, pdf_u($an));
-        $pdf->SetTextColor(196, 196, 208); $pdf->Text($ax, $ay, pdf_u($an));
-    }
+        c7_couleur($pdf, [196, 196, 208]); $pdf->Text($ax, $ay, pdf_u($an));
+    });
+    cm_textes_libres($pdf, cm_dispo(7, 'verso')['textes'], $el, $etab, $annee, $x, $y, $cW, $cH);
     $pdf->SetTextColor(0);
 }
