@@ -303,7 +303,7 @@ function mat_avg_bull(int $eid, int $id_mat, array $seq_ids, array $ni, array $a
 
 function fmt_note_b(?float $v): string {
     if ($v === null) return '';
-    $s = rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+    $s = number_format($v, 2, '.', '');
     // Zéro de tête sur la partie entière (demande explicite) : "4" -> "04",
     // "8.75" -> "08.75" — appliqué à toutes les notes/NxC/moyennes du bulletin.
     [$int, $dec] = array_pad(explode('.', $s, 2), 2, null);
@@ -957,7 +957,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
         if ($is_seq) {
             $sid0 = $seq_ids[0] ?? 0;
             [$nv, $ex] = note_eff_bull($id_eleve, $id_mat, $sid0, $notes_idx, $abs_just, $notes_count, $nb_inscrits);
-            $ns = $ex ? 'Abs.J' : ($nv !== null ? fmt_note_b($nv) : '');
+            $ns = $ex ? '' : ($nv !== null ? fmt_note_b($nv) : '');
             $pdf->SetFont('Arial', 'B', 8);
             if ($avg !== null && $avg < 10) $pdf->SetTextColor(180, 0, 0);
             elseif ($avg !== null)          $pdf->SetTextColor(0, 100, 0);
@@ -968,7 +968,7 @@ foreach ($groupes_tries as $groupe_lib => $mats) {
             $pdf->SetFont('Arial', 'B', 8);
             foreach ($seq_ids as $sid) {
                 [$nv, $ex] = note_eff_bull($id_eleve, $id_mat, $sid, $notes_idx, $abs_just, $notes_count, $nb_inscrits);
-                $ns = $ex ? 'Abs.J' : ($nv !== null ? fmt_note_b($nv) : '');
+                $ns = $ex ? '' : ($nv !== null ? fmt_note_b($nv) : '');
                 $pdf->Cell($cEval, $row_h, $ns, 1, 0, 'C', true);
             }
             if ($avg !== null) {

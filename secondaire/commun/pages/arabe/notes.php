@@ -158,7 +158,7 @@ if ($onglet === 'non_saisis' && $id_seq) {
     }
 }
 
-$fmt = fn(?float $v) => $v === null ? '' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+$fmt = fn(?float $v) => $v === null ? '' : number_format($v, 2, '.', '');
 $grille_js = [];
 foreach (GRILLE_APPRECIATION as [$seuil, $fr]) $grille_js[] = [(float) $seuil, GRILLE_APPRECIATION_AR[$fr] ?? ''];
 

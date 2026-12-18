@@ -523,7 +523,7 @@ foreach ($disciplines as $d) {
 // Helpers
 $fmt = function (?float $v): string {
     if ($v === null) return '';
-    $s = rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+    $s = number_format($v, 2, '.', '');
     // Zéro de tête sur la partie entière (demande explicite) : "4" -> "04",
     // "8.75" -> "08.75" — appliqué à toutes les notes/NxC/moyennes du bulletin,
     // identique à secondaire/general/pages/bulletins/pdf.php (fmt_note_b()).

@@ -34,14 +34,17 @@ $annee_act = get_annee_active();
 $id_annee  = (int)($annee_act['id'] ?? 0);
 $val_annee = $annee_act['libelle'] ?? '';
 
-// Défense en profondeur : l'écran ne propose plus de choix de séquence,
-// on revérifie côté serveur que la séquence postée est bien l'active.
-$seq_active_id = (int)db_val(
-    "SELECT s.id FROM sequence s JOIN trimestre t ON t.id=s.id_trim WHERE s.active=1 AND t.id_annee=? LIMIT 1",
-    [$id_annee]
+// Défense en profondeur : la séquence postée doit appartenir au trimestre de
+// la séquence active (les deux séquences du trimestre en cours, 18/12/2026).
+$seq_ok = (int)db_val(
+    "SELECT 1 FROM sequence s
+     JOIN sequence sa ON sa.id_trim=s.id_trim AND sa.active=1
+     JOIN trimestre t ON t.id=sa.id_trim AND t.id_annee=?
+     WHERE s.id=? LIMIT 1",
+    [$id_annee, $id_seq]
 );
-if ($id_seq !== $seq_active_id) {
-    flash_set('erreur', 'La séquence active a changé, veuillez réessayer.');
+if (!$seq_ok) {
+    flash_set('erreur', 'Cette séquence n\'est pas dans le trimestre en cours, veuillez réessayer.');
     rediriger('secondaire/commun/pages/absences/index.php');
 }
 

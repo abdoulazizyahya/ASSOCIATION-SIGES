@@ -105,7 +105,7 @@ $mat_info = null;
 foreach ($mats as $m) if ((int) $m['id'] === $id_mat) $mat_info = $m;
 $classe_info = null;
 foreach ($classes as $c) if ((int) $c['id'] === $id_classe) $classe_info = $c;
-$fmt = fn(?float $v) => $v === null ? '' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+$fmt = fn(?float $v) => $v === null ? '' : number_format($v, 2, '.', '');
 
 $grille_js = [];
 foreach (GRILLE_APPRECIATION as [$seuil, $fr]) $grille_js[] = [(float) $seuil, GRILLE_APPRECIATION_AR[$fr] ?? ''];

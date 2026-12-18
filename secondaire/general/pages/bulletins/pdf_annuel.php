@@ -310,7 +310,7 @@ function bulletin_appreciation_annuelle(array $m, array $matieres_faibles): stri
 
 function fmt_note_b(?float $v): string {
     if ($v === null) return '';
-    $s = rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+    $s = number_format($v, 2, '.', '');
     // Zéro de tête sur la partie entière (demande explicite) : "4" -> "04",
     // "8.75" -> "08.75" — appliqué à toutes les notes/NxC/moyennes du bulletin.
     [$int, $dec] = array_pad(explode('.', $s, 2), 2, null);

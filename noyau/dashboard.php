@@ -264,7 +264,7 @@ if ($peut_voir_paie) {
 $taux_bulletins_payes = ($derniere_periode && (int) $derniere_periode['nb_bulletins'] > 0)
     ? round((int) $derniere_periode['nb_payes'] / (int) $derniere_periode['nb_bulletins'] * 100, 1) : 0;
 
-$fmt_moy = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.');
+$fmt_moy = fn(?float $v): string => $v === null ? '—' : number_format($v, 2, '.', '');
 $fmt_f   = fn(float $v): string => number_format($v, 0, ',', ' ') . ' F';
 
 // Couleurs des diagrammes (Chart.js) reprises telles quelles du système de

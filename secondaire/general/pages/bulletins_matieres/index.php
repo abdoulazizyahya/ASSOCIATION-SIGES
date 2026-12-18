@@ -241,7 +241,7 @@ if ($id_classe && $periode_choisie) {
     }
 }
 
-$fmt = fn(?float $v): string => $v === null ? '—' : rtrim(rtrim(number_format($v,2,'.',''),'0'),'.');
+$fmt = fn(?float $v): string => $v === null ? '—' : number_format($v, 2, '.', '');
 $etab_sig_bull = signature_configuree('chef_etablissement');
 
 function pdf_url_bull(int $id_eleve, string $vue, int $id_trim, int $id_seq, int $id_annee, bool $dl=false): string {
